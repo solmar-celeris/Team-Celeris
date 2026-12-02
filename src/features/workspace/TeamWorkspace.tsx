@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -42,9 +42,7 @@ import PerformancePanel from '../dashboard/PerformancePanel';
 import { flushPendingWorkspacePushEvents, notifyActivityChange, notifyWorkspacePush } from '../../lib/notifications';
 import InventoryWorkspace from './InventoryWorkspace';
 import EcoCelerisPanel from './EcoCelerisPanel';
-import DriveAgentPanel from './DriveAgentPanel';
 import './workspace.css';
-import './drive-agent-launcher.css';
 
 type TeamWorkspaceProps = {
   client: SupabaseClient;
@@ -429,7 +427,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [meetingsOpen, setMeetingsOpen] = useState(() => Boolean(meetingInviteId) || new URLSearchParams(window.location.search).get('tab') === 'meetings');
   const [meetingsFullscreen, setMeetingsFullscreen] = useState(false);
   const [chatOpen, setChatOpen] = useState(() => pushTarget?.type === 'chat' || new URLSearchParams(window.location.search).get('tab') === 'chat');
-  const [driveAgentOpen, setDriveAgentOpen] = useState(() => ['connected', 'error'].includes(new URLSearchParams(window.location.search).get('drive') || ''));
+  const [filesSubtab, setFilesSubtab] = useState<'drive' | 'assistant'>(() => ['connected', 'error'].includes(new URLSearchParams(window.location.search).get('drive') || '') ? 'assistant' : 'drive');
   const [activeChannel, setActiveChannel] = useState<WorkspaceChannel | null>(null);
   const [manualSection, setManualSection] = useState<'normas' | 'funcoes'>('funcoes');
   const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
@@ -1718,7 +1716,21 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           )}
           {tab === 'ecoceleris' && <EcoCelerisPanel client={client} userId={userId} />}
           {tab === 'files' && (
-            <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
+            <section className="workspace-files-module" aria-label="Central de arquivos">
+              <div className="workspace-module-tabs workspace-files-tabs" role="tablist" aria-label="Guias de arquivos">
+                <button type="button" role="tab" aria-selected={filesSubtab === 'drive'} className={filesSubtab === 'drive' ? 'is-active' : ''} onClick={() => setFilesSubtab('drive')}>
+                  <Folder aria-hidden="true" /><span>Drive</span>
+                </button>
+                <button type="button" role="tab" aria-selected={filesSubtab === 'assistant'} className={filesSubtab === 'assistant' ? 'is-active' : ''} onClick={() => setFilesSubtab('assistant')}>
+                  <Bot aria-hidden="true" /><span>SolMarIA Drive</span>
+                </button>
+              </div>
+              {filesSubtab === 'drive' ? (
+                <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
+              ) : (
+                <DriveAgentPanel client={client} isAdmin={profile.role === 'admin'} embedded />
+              )}
+            </section>
           )}
           {tab === 'conversations' && (
             <SharedContentWorkspace client={client} mode="announcements" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} targetAnnouncementId={pushTarget?.type === 'announcement' ? pushTarget.itemId : undefined} />
@@ -1756,8 +1768,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       <button className="workspace-chat-launcher workspace-chat-launcher-mobile-floating" type="button" aria-label="Abrir Chat" title="Chat" onClick={() => setChatOpen(true)}>
         <MessageCircle aria-hidden="true" />
       </button>
-      <button className="workspace-drive-agent-launcher" type="button" aria-label="Abrir SolMarIA Drive" title="SolMarIA Drive" onClick={() => setDriveAgentOpen(true)}><Bot aria-hidden="true" /><span>SolMarIA Drive</span></button>
-      {driveAgentOpen && <DriveAgentPanel client={client} isAdmin={profile.role === 'admin'} onClose={() => setDriveAgentOpen(false)} />}
 
       {meetingsOpen && (
         <section className={`workspace-meetings-overlay${meetingsFullscreen ? " is-fullscreen" : ""}`} role="dialog" aria-modal="true" aria-label="Reuniões Team Celeris">
