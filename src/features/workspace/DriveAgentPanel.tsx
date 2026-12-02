@@ -5,7 +5,7 @@ import "./drive-agent.css";
 
 type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string };
 
-export default function DriveAgentPanel({ client, isAdmin, onClose }: { client: SupabaseClient; isAdmin: boolean; onClose: () => void }) {
+export default function DriveAgentPanel({ client, isAdmin, embedded = false, onClose }: { client: SupabaseClient; isAdmin: boolean; embedded?: boolean; onClose?: () => void }) {
   const [connected, setConnected] = useState(false);
   const [googleEmail, setGoogleEmail] = useState("");
   const [loading, setLoading] = useState(true);
@@ -101,9 +101,9 @@ export default function DriveAgentPanel({ client, isAdmin, onClose }: { client: 
     finally { setBusy(false); }
   }
 
-  return <section className="drive-agent-overlay" role="dialog" aria-modal="true" aria-labelledby="drive-agent-title">
+  return <section className={embedded ? "drive-agent-embedded" : "drive-agent-overlay"} role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : "true"} aria-labelledby="drive-agent-title">
     <div className="drive-agent-window">
-      <header className="drive-agent-header"><div className="drive-agent-brand"><span><FolderOpen size={20}/></span><div><p>TEAM CELERIS</p><h2 id="drive-agent-title">SolMarIA Drive</h2></div></div><button className="drive-agent-close" type="button" onClick={onClose} aria-label="Fechar"><X size={20}/></button></header>
+      <header className="drive-agent-header"><div className="drive-agent-brand"><span><FolderOpen size={20}/></span><div><p>TEAM CELERIS</p><h2 id="drive-agent-title">SolMarIA Drive</h2></div></div>{!embedded && <button className="drive-agent-close" type="button" onClick={onClose} aria-label="Fechar"><X size={20}/></button>}</header>
       <div className="drive-agent-body">
         {loading ? <div className="drive-agent-loading"><LoaderCircle className="is-spinning"/> Verificando conexão…</div> : connected ? <>
           <div className="drive-agent-connection"><div><span className="drive-agent-status"><i/> DRIVE INSTITUCIONAL CONECTADO</span><strong>{googleEmail || "Conta Google institucional"}</strong></div>{isAdmin && <div className="drive-agent-connection-actions"><button type="button" className="drive-agent-secondary" onClick={() => void connect()} disabled={busy}><ArrowLeftRight size={15}/>{busy ? " Trocando…" : " Trocar conta"}</button><button type="button" className="drive-agent-secondary" onClick={() => void disconnect()} disabled={busy}><LogOut size={15}/> Desconectar</button></div>}</div>
