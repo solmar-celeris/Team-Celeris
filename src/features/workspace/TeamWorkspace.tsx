@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -42,6 +42,7 @@ import PerformancePanel from '../dashboard/PerformancePanel';
 import { flushPendingWorkspacePushEvents, notifyActivityChange, notifyWorkspacePush } from '../../lib/notifications';
 import InventoryWorkspace from './InventoryWorkspace';
 import EcoCelerisPanel from './EcoCelerisPanel';
+import DriveAgentPanel from './DriveAgentPanel';
 import './workspace.css';
 
 type TeamWorkspaceProps = {
