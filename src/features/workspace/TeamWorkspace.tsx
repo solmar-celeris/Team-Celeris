@@ -1756,7 +1756,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       <button className="workspace-chat-launcher workspace-chat-launcher-mobile-floating" type="button" aria-label="Abrir Chat" title="Chat" onClick={() => setChatOpen(true)}>
         <MessageCircle aria-hidden="true" />
       </button>
-      <button className="workspace-drive-agent-launcher" type="button" aria-label="Abrir Agente do Google Drive" title="Agente Drive" onClick={() => setDriveAgentOpen(true)}><Bot aria-hidden="true" /><span>Agente Drive</span></button>
+      <button className="workspace-drive-agent-launcher" type="button" aria-label="Abrir SolMarIA Drive" title="SolMarIA Drive" onClick={() => setDriveAgentOpen(true)}><Bot aria-hidden="true" /><span>SolMarIA Drive</span></button>
       {driveAgentOpen && <DriveAgentPanel client={client} isAdmin={profile.role === 'admin'} onClose={() => setDriveAgentOpen(false)} />}
 
       {meetingsOpen && (
