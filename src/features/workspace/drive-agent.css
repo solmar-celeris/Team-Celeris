@@ -18,3 +18,11 @@
 .drive-agent-notice,.drive-agent-error{display:flex;align-items:flex-start;gap:8px;margin:14px 0 0;padding:10px 12px;border-radius:9px;font-size:11px;line-height:1.5}.drive-agent-notice{color:#13754e;background:rgba(28,160,104,.1)}.drive-agent-error{color:#b33b36;background:rgba(198,64,58,.1)}
 .is-spinning{animation:drive-agent-spin 1s linear infinite}@keyframes drive-agent-spin{to{transform:rotate(360deg)}}
 @media(max-width:760px){.drive-agent-overlay{padding:0}.drive-agent-window{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.drive-agent-header{padding:13px 15px}.drive-agent-body{padding:14px}.drive-agent-columns{grid-template-columns:1fr;gap:12px}.drive-agent-files{min-height:220px}.drive-agent-file-list{max-height:210px}.drive-agent-editor textarea{min-height:260px}.drive-agent-connection{align-items:flex-start;flex-direction:column}}
+
+
+/* SolMarIA Drive incorporada à guia Arquivos. */
+.drive-agent-embedded{width:100%;min-width:0;}
+.drive-agent-embedded .drive-agent-window{width:100%;max-height:none;border:1px solid var(--line);border-radius:14px;box-shadow:none;}
+.drive-agent-embedded .drive-agent-body{max-height:none;overflow:visible;}
+.drive-agent-embedded .drive-agent-columns{min-height:380px;}
+@media(max-width:760px){.drive-agent-embedded .drive-agent-window{height:auto;max-height:none;border-radius:12px;}.drive-agent-embedded .drive-agent-body{padding:12px;}.drive-agent-embedded .drive-agent-columns{grid-template-columns:minmax(0,1fr);}.drive-agent-embedded .drive-agent-files{min-height:180px;}}
