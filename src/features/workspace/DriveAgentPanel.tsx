@@ -5,7 +5,7 @@ import "./drive-agent.css";
 
 type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string };
 
-export default function DriveAgentPanel({ client, onClose }: { client: SupabaseClient; onClose: () => void }) {
+export default function DriveAgentPanel({ client, isAdmin, onClose }: { client: SupabaseClient; isAdmin: boolean; onClose: () => void }) {
   const [connected, setConnected] = useState(false);
   const [googleEmail, setGoogleEmail] = useState("");
   const [loading, setLoading] = useState(true);
@@ -106,7 +106,7 @@ export default function DriveAgentPanel({ client, onClose }: { client: SupabaseC
       <header className="drive-agent-header"><div className="drive-agent-brand"><span><FolderOpen size={20}/></span><div><p>TEAM CELERIS</p><h2 id="drive-agent-title">Agente do Google Drive</h2></div></div><button className="drive-agent-close" type="button" onClick={onClose} aria-label="Fechar"><X size={20}/></button></header>
       <div className="drive-agent-body">
         {loading ? <div className="drive-agent-loading"><LoaderCircle className="is-spinning"/> Verificando conexão…</div> : connected ? <>
-          <div className="drive-agent-connection"><div><span className="drive-agent-status"><i/> CONECTADO</span><strong>{googleEmail || "Conta Google autorizada"}</strong></div><button type="button" className="drive-agent-secondary" onClick={() => void disconnect()} disabled={busy}><LogOut size={15}/> Desconectar</button></div>
+          <div className="drive-agent-connection"><div><span className="drive-agent-status"><i/> DRIVE INSTITUCIONAL CONECTADO</span><strong>{googleEmail || "Conta Google institucional"}</strong></div>{isAdmin && <button type="button" className="drive-agent-secondary" onClick={() => void disconnect()} disabled={busy}><LogOut size={15}/> Desconectar</button>}</div>
           <div className="drive-agent-columns">
             <section className="drive-agent-files"><div className="drive-agent-section-heading"><div><p>ARQUIVOS</p><h3>Pesquisar no Drive</h3></div><button type="button" onClick={() => void loadFiles()} disabled={busy} aria-label="Atualizar"><RefreshCw size={16}/></button></div>
               <form className="drive-agent-search" onSubmit={(event) => { event.preventDefault(); void loadFiles(); }}><Search size={16}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome do documento…"/><button type="submit" disabled={busy}>Buscar</button></form>
@@ -126,7 +126,7 @@ export default function DriveAgentPanel({ client, onClose }: { client: SupabaseC
               </form>
             </>}</section>
           </div>
-        </> : <div className="drive-agent-connect"><span className="drive-agent-connect-icon"><FolderOpen size={30}/></span><p className="drive-agent-kicker">CONEXÃO INSTITUCIONAL</p><h3>Conecte seu Google Drive</h3><p>Autorize o Team Celeris a pesquisar arquivos, ler documentos compatíveis, criar Google Docs e atualizar documentos existentes aos quais sua conta tenha acesso.</p><button type="button" className="drive-agent-primary" onClick={() => void connect()} disabled={busy}><FolderOpen size={17}/>{busy ? " Conectando…" : " Conectar Google Drive"}</button><small>A conexão pode ser revogada a qualquer momento.</small></div>}
+        </> : <div className="drive-agent-connect"><span className="drive-agent-connect-icon"><FolderOpen size={30}/></span><p className="drive-agent-kicker">CONEXÃO INSTITUCIONAL</p><h3>{isAdmin ? "Conecte o Drive institucional" : "Drive institucional ainda não conectado"}</h3><p>{isAdmin ? "Selecione a conta Google oficial do Team Celeris. Essa única conta será utilizada pelo agente para atender todos os setores e membros autorizados." : "A conta Google institucional ainda não foi conectada. Solicite a um administrador que realize essa configuração; você não precisa conectar uma conta pessoal."}</p>{isAdmin && <><button type="button" className="drive-agent-primary" onClick={() => void connect()} disabled={busy}><FolderOpen size={17}/>{busy ? " Conectando…" : " Conectar conta institucional"}</button><small>Somente administradores podem conectar, substituir ou desconectar a conta institucional.</small></>}</div>}
         {notice && <p className="drive-agent-notice" role="status"><Check size={15}/>{notice}</p>}
         {error && <p className="drive-agent-error" role="alert">{error}</p>}
       </div>

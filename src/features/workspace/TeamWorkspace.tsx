@@ -1757,7 +1757,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <MessageCircle aria-hidden="true" />
       </button>
       <button className="workspace-drive-agent-launcher" type="button" aria-label="Abrir Agente do Google Drive" title="Agente Drive" onClick={() => setDriveAgentOpen(true)}><Bot aria-hidden="true" /><span>Agente Drive</span></button>
-      {driveAgentOpen && <DriveAgentPanel client={client} onClose={() => setDriveAgentOpen(false)} />}
+      {driveAgentOpen && <DriveAgentPanel client={client} isAdmin={profile.role === 'admin'} onClose={() => setDriveAgentOpen(false)} />}
 
       {meetingsOpen && (
         <section className={`workspace-meetings-overlay${meetingsFullscreen ? " is-fullscreen" : ""}`} role="dialog" aria-modal="true" aria-label="Reuniões Team Celeris">

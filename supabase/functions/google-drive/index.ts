@@ -69,10 +69,10 @@ async function google(token: string, url: string, init: RequestInit = {}) {
   }
   return result;
 }
-async function getToken(admin: ReturnType<typeof createClient>, userId: string) {
-  const { data, error } = await admin.from("google_drive_connections")
+async function getToken(admin: ReturnType<typeof createClient>) {
+  const { data, error } = await admin.from("google_drive_institutional_connection")
     .select("encrypted_access_token,encrypted_refresh_token,token_expires_at")
-    .eq("user_id", userId).maybeSingle();
+    .eq("id", "institutional").maybeSingle();
   if (error || !data) throw new Error("google_drive_not_connected");
   if (Date.parse(data.token_expires_at) > Date.now() + 60000) return decrypt(data.encrypted_access_token);
   const refresh = await decrypt(data.encrypted_refresh_token);
@@ -82,11 +82,11 @@ async function getToken(admin: ReturnType<typeof createClient>, userId: string) 
   });
   const payload = await refreshed.json();
   if (!refreshed.ok || !payload.access_token) throw new Error("google_reauthorization_required");
-  await admin.from("google_drive_connections").update({
+  await admin.from("google_drive_institutional_connection").update({
     encrypted_access_token: await encrypt(payload.access_token),
     token_expires_at: new Date(Date.now() + Number(payload.expires_in || 3600) * 1000).toISOString(),
     updated_at: new Date().toISOString(),
-  }).eq("user_id", userId);
+  }).eq("id", "institutional");
   return payload.access_token as string;
 }
 async function handleCallback(request: Request, admin: ReturnType<typeof createClient>) {
@@ -101,8 +101,8 @@ async function handleCallback(request: Request, admin: ReturnType<typeof createC
       .eq("state_hash", stateHash).gt("expires_at", new Date().toISOString()).maybeSingle();
     await admin.from("google_drive_oauth_states").delete().eq("state_hash", stateHash);
     if (!pending) return appRedirect("error");
-    const { data: profile } = await admin.from("profiles").select("status").eq("user_id", pending.user_id).maybeSingle();
-    if (profile?.status !== "active") return appRedirect("error");
+    const { data: profile } = await admin.from("profiles").select("status,role").eq("user_id", pending.user_id).maybeSingle();
+    if (profile?.status !== "active" || profile?.role !== "admin") return appRedirect("error");
     const exchanged = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ code, client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), redirect_uri: redirectUri(), grant_type: "authorization_code" }),
@@ -111,13 +111,13 @@ async function handleCallback(request: Request, admin: ReturnType<typeof createC
     if (!exchanged.ok || !tokens.access_token || !tokens.refresh_token) throw new Error("google_token_exchange_failed");
     const infoResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + tokens.access_token } });
     const info = await infoResponse.json();
-    const { error } = await admin.from("google_drive_connections").upsert({
-      user_id: pending.user_id, google_email: info.email || "",
+    const { error } = await admin.from("google_drive_institutional_connection").upsert({
+      id: "institutional", connected_by: pending.user_id, google_email: info.email || "",
       encrypted_access_token: await encrypt(tokens.access_token),
       encrypted_refresh_token: await encrypt(tokens.refresh_token),
       token_expires_at: new Date(Date.now() + Number(tokens.expires_in || 3600) * 1000).toISOString(),
       scopes: String(tokens.scope || SCOPES).split(" "), updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" });
+    }, { onConflict: "id" });
     if (error) throw new Error("google_connection_save_failed");
     return appRedirect("connected");
   } catch (error) {
@@ -149,11 +149,13 @@ Deno.serve(async (request) => {
   const { data: { user } } = await userClient.auth.getUser();
   if (!user) return response(401, { error: "unauthorized" }, origin);
   const admin = createClient(projectUrl, serviceKey, { auth: { persistSession: false } });
-  const { data: profile } = await admin.from("profiles").select("status").eq("user_id", user.id).maybeSingle();
+  const { data: profile } = await admin.from("profiles").select("status,role").eq("user_id", user.id).maybeSingle();
   if (profile?.status !== "active") return response(403, { error: "active_member_required" }, origin);
+  const isAdmin = profile.role === "admin";
 
   try {
     if (body.action === "start") {
+      if (!isAdmin) return response(403, { error: "admin_required_to_connect_drive" }, origin);
       const stateBytes = crypto.getRandomValues(new Uint8Array(32));
       const state = toB64(stateBytes).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
       const { error } = await admin.from("google_drive_oauth_states").insert({
@@ -168,16 +170,17 @@ Deno.serve(async (request) => {
       return response(200, { auth_url: authUrl.toString() }, origin);
     }
     if (body.action === "status") {
-      const { data, error } = await admin.from("google_drive_connections").select("google_email,created_at,updated_at").eq("user_id", user.id).maybeSingle();
+      const { data, error } = await admin.from("google_drive_institutional_connection").select("google_email,created_at,updated_at").eq("id", "institutional").maybeSingle();
       if (error) throw new Error("connection_status_failed");
-      return response(200, { connected: Boolean(data), connection: data || null }, origin);
+      return response(200, { connected: Boolean(data), connection: data || null, can_manage: isAdmin }, origin);
     }
     if (body.action === "disconnect") {
-      const { error } = await admin.from("google_drive_connections").delete().eq("user_id", user.id);
+      if (!isAdmin) return response(403, { error: "admin_required_to_disconnect_drive" }, origin);
+      const { error } = await admin.from("google_drive_institutional_connection").delete().eq("id", "institutional");
       if (error) throw new Error("disconnect_failed");
       return response(200, { disconnected: true }, origin);
     }
-    const token = await getToken(admin, user.id);
+    const token = await getToken(admin);
     if (body.action === "list_files") {
       const search = typeof body.search === "string" ? body.search.trim().slice(0, 100) : "";
       const q = "trashed = false" + (search ? " and name contains '" + search.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'" : "");
