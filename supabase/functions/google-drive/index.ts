@@ -165,7 +165,7 @@ Deno.serve(async (request) => {
       const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       authUrl.search = new URLSearchParams({
         client_id: env("GOOGLE_CLIENT_ID"), redirect_uri: redirectUri(), response_type: "code",
-        scope: SCOPES, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state,
+        scope: SCOPES, access_type: "offline", prompt: "select_account consent", include_granted_scopes: "true", state,
       }).toString();
       return response(200, { auth_url: authUrl.toString() }, origin);
     }
