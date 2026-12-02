@@ -5772,3 +5772,12 @@ body:has(.workspace-frame.is-popup),
     min-height: 42px !important;
   }
 }
+
+
+/* Guias internas do módulo Arquivos: Drive compartilhado e assistente. */
+.workspace-files-module{display:grid;gap:14px;min-width:0;width:100%;}
+.workspace-files-tabs{display:flex;align-items:center;gap:7px;margin:0;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--card);}
+.workspace-files-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 15px;border:0;border-radius:8px;color:var(--muted);background:transparent;font-size:12px;font-weight:750;cursor:pointer;}
+.workspace-files-tabs button svg{width:16px;height:16px;}
+.workspace-files-tabs button.is-active{color:var(--ink);background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.09);}
+@media(max-width:600px){.workspace-files-tabs{display:grid;grid-template-columns:1fr 1fr;}.workspace-files-tabs button{min-width:0;padding:0 7px;font-size:11px;}}
