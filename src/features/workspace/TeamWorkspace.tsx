@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -42,7 +42,9 @@ import PerformancePanel from '../dashboard/PerformancePanel';
 import { flushPendingWorkspacePushEvents, notifyActivityChange, notifyWorkspacePush } from '../../lib/notifications';
 import InventoryWorkspace from './InventoryWorkspace';
 import EcoCelerisPanel from './EcoCelerisPanel';
+import DriveAgentPanel from './DriveAgentPanel';
 import './workspace.css';
+import './drive-agent-launcher.css';
 
 type TeamWorkspaceProps = {
   client: SupabaseClient;
@@ -427,6 +429,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [meetingsOpen, setMeetingsOpen] = useState(() => Boolean(meetingInviteId) || new URLSearchParams(window.location.search).get('tab') === 'meetings');
   const [meetingsFullscreen, setMeetingsFullscreen] = useState(false);
   const [chatOpen, setChatOpen] = useState(() => pushTarget?.type === 'chat' || new URLSearchParams(window.location.search).get('tab') === 'chat');
+  const [driveAgentOpen, setDriveAgentOpen] = useState(() => ['connected', 'error'].includes(new URLSearchParams(window.location.search).get('drive') || ''));
   const [activeChannel, setActiveChannel] = useState<WorkspaceChannel | null>(null);
   const [manualSection, setManualSection] = useState<'normas' | 'funcoes'>('funcoes');
   const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
@@ -1753,6 +1756,8 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       <button className="workspace-chat-launcher workspace-chat-launcher-mobile-floating" type="button" aria-label="Abrir Chat" title="Chat" onClick={() => setChatOpen(true)}>
         <MessageCircle aria-hidden="true" />
       </button>
+      <button className="workspace-drive-agent-launcher" type="button" aria-label="Abrir Agente do Google Drive" title="Agente Drive" onClick={() => setDriveAgentOpen(true)}><Bot aria-hidden="true" /><span>Agente Drive</span></button>
+      {driveAgentOpen && <DriveAgentPanel client={client} onClose={() => setDriveAgentOpen(false)} />}
 
       {meetingsOpen && (
         <section className={`workspace-meetings-overlay${meetingsFullscreen ? " is-fullscreen" : ""}`} role="dialog" aria-modal="true" aria-label="Reuniões Team Celeris">
