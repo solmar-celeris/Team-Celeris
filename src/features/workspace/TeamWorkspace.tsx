@@ -1416,7 +1416,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
         <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setMeetingsOpen(true); }}><Video/> Reunião</button>
         <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setChatOpen(true); }}><MessageCircle/> Chat</button>
-      </div>}}
+      </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />
       </button>
