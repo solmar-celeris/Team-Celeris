@@ -32,7 +32,9 @@ function env(name: string) {
   return value;
 }
 function redirectUri() {
-  return Deno.env.get("GOOGLE_DRIVE_REDIRECT_URI") || env("SUPABASE_URL") + "/functions/v1/google-drive";
+  // Canonical OAuth callback for the Team Celeris Supabase project.
+  // Keep this identical to the Authorized redirect URI in Google Cloud.
+  return "https://kmiugljweahzfhtmbvwl.supabase.co/functions/v1/google-drive";
 }
 function toB64(bytes: Uint8Array) {
   let binary = "";
