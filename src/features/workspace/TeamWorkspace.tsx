@@ -1351,9 +1351,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
 
         <div className="workspace-top-actions">
           <span className={`workspace-role workspace-role-${profile.role}`} title={`Nível de acesso: ${profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}`}>{profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}</span>
-          <button type="button" className={`workspace-theme-toggle ${theme === 'dark' ? 'is-on' : 'is-off'}`} role="switch" aria-checked={theme === 'dark'} aria-label={theme === 'dark' ? 'Desativar tema escuro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Tema escuro ligado' : 'Tema claro ligado'} onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}>
-            <span className="workspace-theme-toggle-thumb">{theme === 'dark' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}</span>
-          </button>
           <ProfileMenu
             client={client}
             userId={userId}
@@ -1397,6 +1394,16 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </nav>
       </header>
 
+      <button
+        type="button"
+        className="workspace-theme-action"
+        aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
+        title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+        onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+      >
+        {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+      </button>
+
       <nav className="workspace-nav workspace-bottom-nav" aria-label="Navegação principal">
         <button type="button" title="Feed" aria-label="Feed" className={tab === 'home' ? 'is-active' : ''} onClick={() => navigateToTab('home')} aria-current={tab === 'home' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><Newspaper aria-hidden="true" /></span><span className="workspace-nav-label">Feed</span>
@@ -1428,15 +1435,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       <div className={`workspace-frame${workspacePopupOpen ? ' is-popup' : ''}`} role={workspacePopupOpen ? 'dialog' : undefined} aria-modal={workspacePopupOpen || undefined} aria-label={workspacePopupOpen ? contextualPageHeading.title : undefined}>
         <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}`} id="workspace">
           <div className={`workspace-page-heading${tab === 'agenda' ? ' is-calendar-heading' : ''}${tab === 'activities' ? ' is-activities-heading' : ''}`}>
-            <button
-              type="button"
-              className="workspace-theme-action"
-              aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-              title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
-              onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-            >
-              {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-            </button>
             <div className="workspace-heading-identity">
               <span className="workspace-heading-icon" aria-hidden="true">
                 {tab === 'home' ? <Newspaper /> : tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : tab === 'inventory' ? <Package /> : <BookOpen />}

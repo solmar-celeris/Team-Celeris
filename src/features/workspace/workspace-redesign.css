@@ -833,3 +833,100 @@
   }
   .workspace-screen>.workspace-frame{grid-column:2!important}
 }
+
+
+/* Corrige controles sobrepostos e padroniza o estado selecionado da navegação. */
+.workspace-screen>.workspace-app-sidebar .workspace-theme-toggle{display:none!important}
+.workspace-screen .workspace-theme-action{
+  display:grid!important;
+  position:fixed!important;
+  z-index:300!important;
+  top:14px!important;
+  right:20px!important;
+  width:40px!important;
+  height:40px!important;
+  min-width:40px!important;
+  min-height:40px!important;
+  place-items:center!important;
+  padding:0!important;
+  border:1px solid rgba(255,255,255,.18)!important;
+  border-radius:11px!important;
+  color:#fff!important;
+  background:rgba(7,30,57,.86)!important;
+  box-shadow:0 3px 12px rgba(0,20,45,.16)!important;
+  cursor:pointer!important;
+}
+.workspace-screen .workspace-theme-action svg{
+  display:block!important;
+  width:19px!important;
+  height:19px!important;
+}
+.workspace-screen .workspace-theme-action:hover{
+  background:#174c85!important;
+  transform:translateY(-1px);
+}
+.workspace-screen .workspace-desktop-nav>button{
+  position:relative!important;
+  border:1px solid transparent!important;
+  color:rgba(255,255,255,.88)!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  transition:background .16s ease,border-color .16s ease,color .16s ease!important;
+}
+.workspace-screen .workspace-desktop-nav>button:hover:not(.is-active){
+  color:#fff!important;
+  background:rgba(255,255,255,.08)!important;
+}
+.workspace-screen .workspace-desktop-nav>button.is-active{
+  color:#fff!important;
+  border-color:rgba(255,255,255,.18)!important;
+  background:rgba(255,255,255,.13)!important;
+  box-shadow:inset 0 -3px 0 #f28a32!important;
+}
+.workspace-screen .workspace-desktop-nav>button.is-active::after{
+  content:none!important;
+  display:none!important;
+}
+.workspace-screen .workspace-bottom-nav>button{
+  position:relative!important;
+  border:1px solid transparent!important;
+  box-shadow:none!important;
+  transition:background .16s ease,color .16s ease!important;
+}
+.workspace-screen .workspace-bottom-nav>button.is-active{
+  color:#075fc4!important;
+  border-color:rgba(7,95,196,.12)!important;
+  background:#edf4ff!important;
+  box-shadow:inset 0 2px 0 #f28a32!important;
+}
+.workspace-screen .workspace-bottom-nav>button.is-active::after{
+  content:none!important;
+  display:none!important;
+}
+/* O conteúdo continua rolável, mas a barra vertical não ocupa espaço visual. */
+.workspace-screen>.workspace-frame,
+.workspace-screen>.workspace-frame>.workspace-main{
+  scrollbar-width:none!important;
+  -ms-overflow-style:none!important;
+}
+.workspace-screen>.workspace-frame::-webkit-scrollbar,
+.workspace-screen>.workspace-frame>.workspace-main::-webkit-scrollbar{
+  display:none!important;
+  width:0!important;
+  height:0!important;
+}
+@media(max-width:900px){
+  .workspace-screen .workspace-theme-action{
+    top:11px!important;
+    right:58px!important;
+    width:36px!important;
+    height:36px!important;
+    min-width:36px!important;
+    min-height:36px!important;
+    border-color:rgba(255,255,255,.16)!important;
+    border-radius:10px!important;
+    color:#fff!important;
+    background:rgba(255,255,255,.10)!important;
+    box-shadow:none!important;
+  }
+}
