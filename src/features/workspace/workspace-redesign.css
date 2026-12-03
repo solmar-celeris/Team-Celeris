@@ -956,3 +956,64 @@ body:has(.workspace-screen){
   width:100%!important;height:100%!important;
   min-height:0!important;overflow:hidden!important;
 }
+
+
+/* Sidebar desktop 150px e controle de tema ancorado ao frame persistente, não à guia. */
+@media(min-width:901px){
+  .workspace-screen{grid-template-columns:150px minmax(0,1fr)!important}
+  .workspace-screen>.workspace-app-sidebar{
+    width:150px!important;min-width:150px!important;max-width:150px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-brand img{
+    max-width:118px!important;
+  }
+  .workspace-screen>.workspace-more-menu{
+    left:150px!important;right:auto!important;
+    max-width:calc(100vw - 164px)!important;
+  }
+  .workspace-screen>.workspace-frame{
+    position:relative!important;
+    grid-column:2!important;
+    min-width:0!important;
+  }
+  .workspace-screen>.workspace-frame>.workspace-theme-action{
+    position:absolute!important;
+    top:14px!important;
+    right:22px!important;
+    z-index:80!important;
+    display:grid!important;
+    width:40px!important;height:40px!important;
+    min-width:40px!important;min-height:40px!important;
+    place-items:center!important;
+    padding:0!important;
+    border:1px solid #d5dfed!important;
+    border-radius:11px!important;
+    color:#223b5c!important;
+    background:#fff!important;
+    box-shadow:0 3px 12px rgba(13,45,80,.12)!important;
+  }
+  .workspace-screen>.workspace-frame>.workspace-theme-action svg{
+    display:block!important;width:19px!important;height:19px!important;
+  }
+  .workspace-screen>.workspace-frame>.workspace-theme-action:hover{
+    border-color:#9db8d9!important;background:#f7faff!important;
+  }
+}
+@media(max-width:900px){
+  .workspace-screen>.workspace-frame>.workspace-theme-action{
+    position:fixed!important;
+    top:11px!important;right:58px!important;
+    z-index:300!important;
+    display:grid!important;
+    width:36px!important;height:36px!important;
+    min-width:36px!important;min-height:36px!important;
+    place-items:center!important;padding:0!important;
+    border:1px solid rgba(255,255,255,.16)!important;
+    border-radius:10px!important;
+    color:#fff!important;background:rgba(255,255,255,.10)!important;
+    box-shadow:none!important;
+  }
+  .workspace-screen>.workspace-frame>.workspace-theme-action svg{
+    display:block!important;width:18px!important;height:18px!important;
+  }
+}
