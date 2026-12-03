@@ -930,3 +930,29 @@
     box-shadow:none!important;
   }
 }
+
+
+/* Seletor com a mesma especificidade das regras antigas: impede duplicação do marcador ativo. */
+.workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>button.is-active{
+  color:#fff!important;
+  border-color:rgba(255,255,255,.18)!important;
+  background:rgba(255,255,255,.13)!important;
+  box-shadow:inset 0 -3px 0 #f28a32!important;
+}
+.workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>button.is-active::after{
+  content:none!important;display:none!important;
+}
+.workspace-screen>.workspace-bottom-nav>button.is-active{
+  color:#075fc4!important;
+  border-color:rgba(7,95,196,.12)!important;
+  background:#edf4ff!important;
+  box-shadow:inset 0 2px 0 #f28a32!important;
+}
+.workspace-screen>.workspace-bottom-nav>button.is-active::after{
+  content:none!important;display:none!important;
+}
+html:has(.workspace-screen),
+body:has(.workspace-screen){
+  width:100%!important;height:100%!important;
+  min-height:0!important;overflow:hidden!important;
+}
