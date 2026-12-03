@@ -1393,9 +1393,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <button type="button" title="Reunião" aria-label="Reunião" onClick={() => setMeetingsOpen(true)}>
             <span className="workspace-nav-icon"><Video aria-hidden="true" /></span><span className="workspace-nav-label">Reunião</span>
           </button>
-          <button type="button" title="Reunião" aria-label="Reunião" onClick={() => setMeetingsOpen(true)}>
-            <span className="workspace-nav-icon"><Video aria-hidden="true" /></span><span className="workspace-nav-label">Reunião</span>
-          </button>
           <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
             <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
           </button>
