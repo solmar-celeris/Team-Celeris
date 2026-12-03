@@ -560,3 +560,64 @@
 @media(max-width:900px){
   .workspace-screen .workspace-theme-action{display:none!important}
 }
+
+/* Ajuste fino: sidebar estreita, marca SolMar Celeris, Chat e Reunião sempre visíveis. */
+@media(min-width:901px){
+  .workspace-screen{grid-template-columns:180px minmax(0,1fr)!important}
+  .workspace-screen>.workspace-app-sidebar{
+    width:180px!important;min-width:180px!important;max-width:180px!important;
+    padding:10px 9px 12px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-brand{
+    min-height:56px!important;max-height:56px!important;flex-basis:56px!important;
+    justify-content:flex-start!important;padding:0 1px 9px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-brand img{
+    width:auto!important;max-width:158px!important;height:48px!important;max-height:48px!important;
+    object-fit:contain!important;object-position:left center!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav{
+    display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
+    justify-content:flex-start!important;align-items:stretch!important;
+    height:auto!important;min-height:0!important;max-height:none!important;
+    margin:15px 0 8px!important;gap:5px!important;overflow:visible!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>button{
+    flex:0 0 38px!important;width:100%!important;height:38px!important;min-height:38px!important;max-height:38px!important;
+    padding:0 9px!important;gap:10px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav .workspace-nav-icon{
+    flex:0 0 22px!important;width:22px!important;height:22px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav .workspace-nav-icon svg{
+    width:19px!important;height:19px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav .workspace-nav-label{
+    font-size:11px!important;white-space:nowrap!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>.workspace-more-trigger{margin-top:3px!important}
+  .workspace-screen>.workspace-more-menu{
+    left:180px!important;right:auto!important;width:224px!important;max-width:calc(100vw - 194px)!important;
+  }
+  .workspace-screen>.workspace-app-sidebar .workspace-top-actions{margin-top:auto!important}
+  .workspace-screen>.workspace-frame{grid-column:2!important}
+}
+@media(max-width:900px){
+  .workspace-screen>.workspace-app-sidebar>.workspace-brand img{max-width:min(150px,42vw)!important}
+  .workspace-screen>.workspace-app-sidebar .workspace-theme-toggle{display:inline-flex!important}
+  .workspace-screen>.workspace-meetings-launcher,
+  .workspace-screen>.workspace-chat-launcher-mobile-floating{
+    position:fixed!important;z-index:145!important;display:grid!important;
+    right:14px!important;left:auto!important;top:auto!important;
+    width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
+    place-items:center!important;padding:0!important;border:0!important;border-radius:50%!important;
+    color:#fff!important;box-shadow:0 5px 16px rgba(9,34,62,.22)!important;
+  }
+  .workspace-screen>.workspace-meetings-launcher{bottom:134px!important;background:#ed7c20!important}
+  .workspace-screen>.workspace-chat-launcher-mobile-floating{bottom:82px!important;background:#075b9d!important}
+  .workspace-screen>.workspace-meetings-launcher svg,
+  .workspace-screen>.workspace-chat-launcher-mobile-floating svg{
+    display:block!important;width:20px!important;height:20px!important;
+  }
+  .workspace-screen>.workspace-chat-launcher-desktop{display:none!important}
+}

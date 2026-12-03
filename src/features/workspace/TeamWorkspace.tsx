@@ -1345,8 +1345,8 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   return (
     <section className="workspace-screen" aria-label="Espaço de trabalho Team Celeris">
       <header className="workspace-topbar workspace-app-sidebar">
-        <a className="workspace-brand" href="#workspace" aria-label="Team Celeris">
-          <img src="/assets/teamceleris-app-wordmark.png" alt="" />
+        <a className="workspace-brand" href="#workspace" aria-label="SolMar Celeris">
+          <img src="/assets/solmar-celeris-logo.png" alt="SolMar Celeris" />
         </a>
 
         <div className="workspace-top-actions">
@@ -1385,6 +1385,12 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             </Fragment>
           ))}
 
+          <button type="button" title="Reunião" aria-label="Reunião" onClick={() => setMeetingsOpen(true)}>
+            <span className="workspace-nav-icon"><Video aria-hidden="true" /></span><span className="workspace-nav-label">Reunião</span>
+          </button>
+          <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
+            <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
+          </button>
           <button type="button" className={moreMenuOpen ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
             <span className="workspace-nav-icon"><MoreHorizontal aria-hidden="true" /></span><span className="workspace-nav-label">Mais</span>
           </button>
@@ -1414,8 +1420,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
         <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Inventário</button>
         <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
-        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setMeetingsOpen(true); }}><Video/> Reunião</button>
-        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setChatOpen(true); }}><MessageCircle/> Chat</button>
       </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />
