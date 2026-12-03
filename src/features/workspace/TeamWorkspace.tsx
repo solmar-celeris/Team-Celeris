@@ -1351,6 +1351,9 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </a>
 
         <div className="workspace-top-actions">
+          <button type="button" className="workspace-theme-toggle" aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}>
+            {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+          </button>
           <span className={`workspace-role workspace-role-${profile.role}`} title={`Nível de acesso: ${profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}`}>{profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}</span>
           <ProfileMenu
             client={client}
@@ -1429,18 +1432,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <Folder aria-hidden="true" />
       </button>
 
-      {createPortal(
-        <button
-          type="button"
-          className="workspace-theme-action-portal"
-          aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-          title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
-          onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-        >
-          {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-        </button>,
-        document.body
-      )}
       <div className={`workspace-frame${workspacePopupOpen ? ' is-popup' : ''}`} role={workspacePopupOpen ? 'dialog' : undefined} aria-modal={workspacePopupOpen || undefined} aria-label={workspacePopupOpen ? contextualPageHeading.title : undefined}>
         <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}`} id="workspace">
           <div className={`workspace-page-heading${tab === 'agenda' ? ' is-calendar-heading' : ''}${tab === 'activities' ? ' is-activities-heading' : ''}`}>
