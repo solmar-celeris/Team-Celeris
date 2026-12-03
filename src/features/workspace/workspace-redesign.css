@@ -621,3 +621,33 @@
   }
   .workspace-screen>.workspace-chat-launcher-desktop{display:none!important}
 }
+
+
+/* Refinamento final da barra lateral: recuo menor e logo SolMar sem caixa preta aparente. */
+.workspace-screen>.workspace-app-sidebar>.workspace-brand img{
+  mix-blend-mode:screen!important;
+  background:transparent!important;
+}
+@media(min-width:901px){
+  .workspace-screen>.workspace-app-sidebar{
+    padding-left:5px!important;
+    padding-right:9px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>button{
+    padding-left:3px!important;
+    padding-right:7px!important;
+    gap:9px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav .workspace-nav-icon{
+    margin-left:0!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-brand{
+    padding-left:2px!important;
+  }
+}
+@media(max-width:900px){
+  .workspace-screen>.workspace-app-sidebar>.workspace-brand img{
+    mix-blend-mode:screen!important;
+    background:transparent!important;
+  }
+}
