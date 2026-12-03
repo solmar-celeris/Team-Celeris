@@ -1,5 +1,4 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
