@@ -19,10 +19,11 @@ function response(status: number, body: Record<string, unknown>, origin: string)
     "Vary": "Origin",
   }});
 }
-function appRedirect(result: string) {
+function appRedirect(result: string, reason?: string) {
   const configured = Deno.env.get("APP_LOGIN_URL") || FALLBACK_ORIGIN;
   const url = new URL(configured);
   url.searchParams.set("drive", result);
+  if (reason) url.searchParams.set("drive_reason", reason.slice(0, 100));
   return Response.redirect(url.toString(), 302);
 }
 function env(name: string) {
@@ -91,26 +92,38 @@ async function getToken(admin: ReturnType<typeof createClient>) {
 }
 async function handleCallback(request: Request, admin: ReturnType<typeof createClient>) {
   const url = new URL(request.url);
-  if (url.searchParams.has("error")) return appRedirect("error");
+  if (url.searchParams.has("error")) {
+    const googleError = url.searchParams.get("error") || "unknown";
+    console.error("google_drive_authorization_denied", googleError);
+    return appRedirect("error", "google_" + googleError);
+  }
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  if (!code || !state) return appRedirect("error");
+  if (!code || !state) {
+    console.error("google_drive_callback_missing_parameters");
+    return appRedirect("error", "callback_missing_parameters");
+  }
   try {
     const stateHash = await hash(state);
     const { data: pending } = await admin.from("google_drive_oauth_states").select("user_id")
       .eq("state_hash", stateHash).gt("expires_at", new Date().toISOString()).maybeSingle();
     await admin.from("google_drive_oauth_states").delete().eq("state_hash", stateHash);
-    if (!pending) return appRedirect("error");
+    if (!pending) return appRedirect("error", "oauth_state_missing_or_expired");
     const { data: profile } = await admin.from("profiles").select("status,role").eq("user_id", pending.user_id).maybeSingle();
-    if (profile?.status !== "active" || profile?.role !== "admin") return appRedirect("error");
+    if (profile?.status !== "active" || profile?.role !== "admin") return appRedirect("error", "admin_session_invalid");
     const exchanged = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ code, client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), redirect_uri: redirectUri(), grant_type: "authorization_code" }),
     });
     const tokens = await exchanged.json();
-    if (!exchanged.ok || !tokens.access_token || !tokens.refresh_token) throw new Error("google_token_exchange_failed");
+    if (!exchanged.ok || !tokens.access_token || !tokens.refresh_token) {
+      const tokenError = typeof tokens.error === "string" ? tokens.error : "unknown";
+      console.error("google_drive_token_exchange_failed", exchanged.status, tokenError);
+      throw new Error("google_token_exchange_" + tokenError);
+    }
     const infoResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + tokens.access_token } });
     const info = await infoResponse.json();
+    if (!infoResponse.ok || !info.email) throw new Error("google_userinfo_failed");
     const { error } = await admin.from("google_drive_institutional_connection").upsert({
       id: "institutional", connected_by: pending.user_id, google_email: info.email || "",
       encrypted_access_token: await encrypt(tokens.access_token),
@@ -121,8 +134,9 @@ async function handleCallback(request: Request, admin: ReturnType<typeof createC
     if (error) throw new Error("google_connection_save_failed");
     return appRedirect("connected");
   } catch (error) {
-    console.error("google_drive_callback_failed", error instanceof Error ? error.message : "unknown");
-    return appRedirect("error");
+    const reason = error instanceof Error ? error.message : "unexpected_error";
+    console.error("google_drive_callback_failed", reason);
+    return appRedirect("error", reason);
   }
 }
 
@@ -130,7 +144,7 @@ Deno.serve(async (request) => {
   const projectUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (request.method === "GET") {
-    if (!projectUrl || !serviceKey) return appRedirect("error");
+    if (!projectUrl || !serviceKey) return appRedirect("error", "supabase_server_not_configured");
     return handleCallback(request, createClient(projectUrl, serviceKey, { auth: { persistSession: false } }));
   }
   const origin = originFor(request);

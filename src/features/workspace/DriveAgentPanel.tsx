@@ -18,6 +18,7 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
   const [newContent, setNewContent] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [driveError, setDriveError] = useState("");
 
   const call = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     const { data, error: invokeError } = await client.functions.invoke("google-drive", { body: { action, ...extra } });
@@ -49,8 +50,28 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
     void refreshStatus();
     const params = new URLSearchParams(window.location.search);
     if (params.get("drive") === "connected") setNotice("Google Drive conectado com sucesso.");
+    if (params.get("drive") === "error") {
+      const reason = params.get("drive_reason") || "unknown";
+      const messages: Record<string, string> = {
+        google_access_denied: "A autorização foi recusada ou cancelada na conta Google.",
+        google_invalid_request: "O Google recusou os parâmetros da autorização. Confira o Client ID e o URI de redirecionamento.",
+        google_unauthorized_client: "Este cliente OAuth não está autorizado para este tipo de acesso.",
+        google_redirect_uri_mismatch: "O URI de redirecionamento cadastrado no Google Cloud não corresponde ao URI usado pelo Team Celeris.",
+        oauth_state_missing_or_expired: "A solicitação de autorização expirou ou perdeu a sessão. Inicie a conexão novamente.",
+        admin_session_invalid: "A sessão administrativa expirou ou o usuário não tem permissão para conectar o Drive.",
+        callback_missing_parameters: "O Google retornou sem o código de autorização necessário.",
+        google_token_exchange_invalid_client: "O Client ID ou Client Secret configurado no Supabase não corresponde ao cliente OAuth do Google.",
+        google_token_exchange_redirect_uri_mismatch: "O URI de redirecionamento usado na troca do código não corresponde ao cadastrado no Google Cloud.",
+        google_token_exchange_invalid_grant: "O código expirou ou já foi utilizado. Inicie a conexão novamente.",
+        google_userinfo_failed: "O Google autorizou, mas não foi possível identificar a conta conectada.",
+        google_connection_save_failed: "A conta foi autorizada, mas não foi possível salvar a conexão no Supabase.",
+        supabase_server_not_configured: "A função do Supabase está sem configuração obrigatória.",
+      };
+      setDriveError(messages[reason] || ("Falha na etapa de autorização: " + reason));
+    }
     if (params.has("drive")) {
       params.delete("drive");
+      params.delete("drive_reason");
       const next = window.location.pathname + (params.toString() ? "?" + params.toString() : "") + window.location.hash;
       window.history.replaceState(window.history.state, "", next);
     }
@@ -128,6 +149,7 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
           </div>
         </> : <div className="drive-agent-connect"><span className="drive-agent-connect-icon"><FolderOpen size={30}/></span><p className="drive-agent-kicker">CONEXÃO INSTITUCIONAL</p><h3>{isAdmin ? "Conecte o Drive institucional" : "Drive institucional ainda não conectado"}</h3><p>{isAdmin ? "Selecione a conta Google oficial do Team Celeris. Essa única conta será utilizada pelo agente para atender todos os setores e membros autorizados." : "A conta Google institucional ainda não foi conectada. Solicite a um administrador que realize essa configuração; você não precisa conectar uma conta pessoal."}</p>{isAdmin && <><button type="button" className="drive-agent-primary" onClick={() => void connect()} disabled={busy}><FolderOpen size={17}/>{busy ? " Conectando…" : " Conectar conta institucional"}</button><small>Somente administradores podem conectar, substituir ou desconectar a conta institucional.</small></>}</div>}
         {notice && <p className="drive-agent-notice" role="status"><Check size={15}/>{notice}</p>}
+        {driveError && <p className="drive-agent-error" role="alert">{driveError}</p>}
         {error && <p className="drive-agent-error" role="alert">{error}</p>}
       </div>
     </div>
