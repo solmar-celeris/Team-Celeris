@@ -70,42 +70,20 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
   });
 
   const positionPopover = useCallback(() => {
-    const trigger = triggerRef.current;
-    const panel = popoverRef.current;
-    if (!trigger || !panel) return;
-
-    const anchor = trigger.getBoundingClientRect();
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    const isMobile = window.matchMedia('(max-width: 760px), (hover: none) and (pointer: coarse)').matches;
-    const width = Math.min(360, Math.max(240, viewportWidth - 24));
-    const height = Math.min(panel.scrollHeight, viewportHeight - 24);
-    const edge = 12;
-    let left: number;
-    let top: number;
-
-    if (isMobile) {
-      left = Math.max(edge, Math.min(viewportWidth - width - edge, anchor.right - width));
-      top = anchor.bottom + 8;
-      if (top + height > viewportHeight - edge) top = viewportHeight - height - edge;
-    } else {
-      left = Math.max(edge, Math.min(viewportWidth - width - edge, anchor.left));
-      top = anchor.top - height - 10;
-      if (top < edge) top = anchor.bottom + 10;
-      if (top + height > viewportHeight - edge) top = viewportHeight - height - edge;
-    }
-
     setPopoverStyle({
-      position: 'fixed',
-      top: Math.max(edge, top),
-      left,
+      position: 'relative',
+      top: 'auto',
+      left: 'auto',
       right: 'auto',
-      width,
-      maxHeight: viewportHeight - edge * 2,
+      width: Math.min(420, Math.max(0, viewportWidth - 24)),
+      maxHeight: Math.max(180, viewportHeight - 24),
       overflowY: 'auto',
       boxSizing: 'border-box',
       visibility: 'visible',
-      zIndex: 10000,
+      zIndex: 10001,
+      margin: 'auto',
     });
   }, []);
 
@@ -113,10 +91,8 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
     if (!open) return;
     positionPopover();
     window.addEventListener('resize', positionPopover);
-    window.addEventListener('scroll', positionPopover, true);
     return () => {
       window.removeEventListener('resize', positionPopover);
-      window.removeEventListener('scroll', positionPopover, true);
     };
   }, [open, positionPopover, loading, desktopPushStatus, desktopPushMessage, notice, errorMessage]);
 
@@ -349,12 +325,19 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
       </button>
 
       {open && createPortal(
+        <div
+          className="profile-menu-overlay"
+          role="presentation"
+          onPointerDown={() => setOpen(false)}
+        >
         <section
           ref={popoverRef}
           className="profile-menu-popover"
           style={popoverStyle}
           role="dialog"
+          aria-modal="true"
           aria-label="Configurações de perfil"
+          onPointerDown={(event) => event.stopPropagation()}
         >
           <div className="profile-menu-heading">
             <div>
@@ -446,7 +429,8 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
               <LogOut size={15} aria-hidden="true" /> Sair
             </button>
           </div>
-        </section>,
+        </section>
+        </div>,
         document.body
       )}
     </div>

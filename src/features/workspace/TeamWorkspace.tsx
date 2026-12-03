@@ -1404,14 +1404,23 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" title="Calendário" aria-label="Calendário" className={tab === 'agenda' && agendaSubtab === 'calendar' ? 'is-active' : ''} onClick={() => navigateToAgendaSubtab('calendar')} aria-current={tab === 'agenda' && agendaSubtab === 'calendar' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><CalendarDays aria-hidden="true" /></span><span className="workspace-nav-label">Calendário</span>
         </button>
-        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
+        <button type="button" title="Chat" aria-label="Chat" className={chatOpen ? 'is-active' : ''} aria-pressed={chatOpen} onClick={() => setChatOpen(true)}>
+          <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
+        </button>
+        <button type="button" title="Reunião" aria-label="Reunião" className={meetingsOpen ? 'is-active' : ''} aria-pressed={meetingsOpen} onClick={() => setMeetingsOpen(true)}>
+          <span className="workspace-nav-icon"><Video aria-hidden="true" /></span><span className="workspace-nav-label">Reunião</span>
+        </button>
+        <button type="button" title="Normas" aria-label="Normas" className={tab === 'manual' ? 'is-active' : ''} onClick={() => navigateToTab('manual')} aria-current={tab === 'manual' ? 'page' : undefined}>
+          <span className="workspace-nav-icon"><BookOpen aria-hidden="true" /></span><span className="workspace-nav-label">Normas</span>
+        </button>
+        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
           <span className="workspace-nav-icon"><span className="workspace-more-dots">•••</span></span><span className="workspace-nav-label">Mais</span>
         </button>
       </nav>
       {moreMenuOpen && <div className="workspace-more-menu" role="menu" aria-label="Mais seções">
         <button type="button" role="menuitem" className={tab === 'agenda' && agendaSubtab === 'availability' ? 'is-active' : ''} aria-current={tab === 'agenda' && agendaSubtab === 'availability' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
         <button type="button" role="menuitem" className={tab === 'conversations' ? 'is-active' : ''} aria-current={tab === 'conversations' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
-        <button type="button" role="menuitem" className={tab === 'manual' ? 'is-active' : ''} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
+        <button type="button" role="menuitem" className={`workspace-more-desktop-only ${tab === 'manual' ? 'is-active' : ''}`} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
         <button type="button" role="menuitem" className={tab === 'inventory' ? 'is-active' : ''} aria-current={tab === 'inventory' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Inventário</button>
         <button type="button" role="menuitem" className={tab === 'ecoceleris' ? 'is-active' : ''} aria-current={tab === 'ecoceleris' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
       </div>}
