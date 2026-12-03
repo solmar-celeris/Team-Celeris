@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ChevronDown, LogOut } from 'lucide-react';
 import {
@@ -58,6 +59,78 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
   const [errorMessage, setErrorMessage] = useState('');
   const photoUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLElement>(null);
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    visibility: 'hidden',
+    zIndex: 10000,
+  });
+
+  const positionPopover = useCallback(() => {
+    const trigger = triggerRef.current;
+    const panel = popoverRef.current;
+    if (!trigger || !panel) return;
+
+    const anchor = trigger.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const isMobile = window.matchMedia('(max-width: 760px), (hover: none) and (pointer: coarse)').matches;
+    const width = Math.min(360, Math.max(240, viewportWidth - 24));
+    const height = Math.min(panel.scrollHeight, viewportHeight - 24);
+    const edge = 12;
+    let left: number;
+    let top: number;
+
+    if (isMobile) {
+      left = Math.max(edge, Math.min(viewportWidth - width - edge, anchor.right - width));
+      top = anchor.bottom + 8;
+      if (top + height > viewportHeight - edge) top = viewportHeight - height - edge;
+    } else {
+      left = Math.max(edge, Math.min(viewportWidth - width - edge, anchor.left));
+      top = anchor.top - height - 10;
+      if (top < edge) top = anchor.bottom + 10;
+      if (top + height > viewportHeight - edge) top = viewportHeight - height - edge;
+    }
+
+    setPopoverStyle({
+      position: 'fixed',
+      top: Math.max(edge, top),
+      left,
+      right: 'auto',
+      width,
+      maxHeight: viewportHeight - edge * 2,
+      overflowY: 'auto',
+      boxSizing: 'border-box',
+      visibility: 'visible',
+      zIndex: 10000,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    positionPopover();
+    window.addEventListener('resize', positionPopover);
+    window.addEventListener('scroll', positionPopover, true);
+    return () => {
+      window.removeEventListener('resize', positionPopover);
+      window.removeEventListener('scroll', positionPopover, true);
+    };
+  }, [open, positionPopover, loading, desktopPushStatus, desktopPushMessage, notice, errorMessage]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
 
   const replacePhotoUrl = useCallback((nextUrl: string | null) => {
     if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
@@ -259,6 +332,7 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
   return (
     <div className="profile-menu">
       <button
+        ref={triggerRef}
         className="profile-menu-trigger"
         type="button"
         aria-expanded={open}
@@ -274,8 +348,14 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
         <ChevronDown className="profile-menu-trigger-chevron" aria-hidden="true" />
       </button>
 
-      {open && (
-        <section className="profile-menu-popover" role="dialog" aria-label="Configurações de perfil">
+      {open && createPortal(
+        <section
+          ref={popoverRef}
+          className="profile-menu-popover"
+          style={popoverStyle}
+          role="dialog"
+          aria-label="Configurações de perfil"
+        >
           <div className="profile-menu-heading">
             <div>
               <p className="workspace-kicker">SUA CONTA</p>
@@ -366,7 +446,8 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
               <LogOut size={15} aria-hidden="true" /> Sair
             </button>
           </div>
-        </section>
+        </section>,
+        document.body
       )}
     </div>
   );

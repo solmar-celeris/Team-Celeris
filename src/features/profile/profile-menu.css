@@ -111,3 +111,15 @@
 }
 
 @media(max-width:760px){.profile-developer-tools{display:none!important}}
+
+
+/* O painel de perfil é renderizado no body para escapar do recorte da barra lateral. */
+.profile-menu-popover{
+  z-index:10000!important;
+  box-sizing:border-box!important;
+  max-width:calc(100vw - 24px)!important;
+  overscroll-behavior:contain!important;
+  -webkit-overflow-scrolling:touch!important;
+}
+.profile-menu-popover form{min-width:0!important}
+.profile-menu-popover :is(input,button,section,div){max-width:100%}
