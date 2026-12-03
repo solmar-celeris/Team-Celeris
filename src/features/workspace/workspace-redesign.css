@@ -553,3 +553,10 @@
   }
   .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav{display:none!important}
 }
+
+@media(min-width:901px){
+  .workspace-screen .workspace-theme-action{display:grid!important}
+}
+@media(max-width:900px){
+  .workspace-screen .workspace-theme-action{display:none!important}
+}
