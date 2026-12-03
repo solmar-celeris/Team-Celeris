@@ -44,6 +44,7 @@ import InventoryWorkspace from './InventoryWorkspace';
 import EcoCelerisPanel from './EcoCelerisPanel';
 import DriveAgentPanel from './DriveAgentPanel';
 import './workspace.css';
+import './workspace-redesign.css';
 
 type TeamWorkspaceProps = {
   client: SupabaseClient;
@@ -429,6 +430,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [meetingsFullscreen, setMeetingsFullscreen] = useState(false);
   const [chatOpen, setChatOpen] = useState(() => pushTarget?.type === 'chat' || new URLSearchParams(window.location.search).get('tab') === 'chat');
   const [filesSubtab, setFilesSubtab] = useState<'drive' | 'assistant'>(() => ['connected', 'error'].includes(new URLSearchParams(window.location.search).get('drive') || '') ? 'assistant' : 'drive');
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeChannel, setActiveChannel] = useState<WorkspaceChannel | null>(null);
   const [manualSection, setManualSection] = useState<'normas' | 'funcoes'>('funcoes');
   const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
@@ -1364,7 +1366,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           />
         </div>
         <nav className="workspace-nav workspace-desktop-nav" aria-label="Navegação principal">
-          {workspaceTabs.filter((item) => item.id !== 'files').map((item) => (
+          {workspaceTabs.map((item) => (
             <Fragment key={item.id}>
               {item.id === 'agenda' ? (
                 <>
@@ -1385,6 +1387,12 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               )}
             </Fragment>
           ))}
+          <button type="button" title="Reunião" aria-label="Reunião" onClick={() => setMeetingsOpen(true)}>
+            <span className="workspace-nav-icon"><Video aria-hidden="true" /></span><span className="workspace-nav-label">Reunião</span>
+          </button>
+          <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
+            <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
+          </button>
         </nav>
       </header>
 
@@ -1392,28 +1400,28 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" title="Feed" aria-label="Feed" className={tab === 'home' ? 'is-active' : ''} onClick={() => navigateToTab('home')} aria-current={tab === 'home' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><Newspaper aria-hidden="true" /></span><span className="workspace-nav-label">Feed</span>
         </button>
+        <button type="button" title="Arquivos" aria-label="Arquivos" className={tab === 'files' ? 'is-active' : ''} onClick={() => navigateToTab('files')} aria-current={tab === 'files' ? 'page' : undefined}>
+          <span className="workspace-nav-icon"><Folder aria-hidden="true" /></span><span className="workspace-nav-label">Arquivos</span>
+        </button>
         <button type="button" title="Atividades" aria-label="Atividades" className={tab === 'activities' ? 'is-active' : ''} onClick={() => navigateToTab('activities')} aria-current={tab === 'activities' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><ClipboardList aria-hidden="true" /></span><span className="workspace-nav-label">Atividades</span>
         </button>
         <button type="button" title="Calendário" aria-label="Calendário" className={tab === 'agenda' && agendaSubtab === 'calendar' ? 'is-active' : ''} onClick={() => navigateToAgendaSubtab('calendar')} aria-current={tab === 'agenda' && agendaSubtab === 'calendar' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><CalendarDays aria-hidden="true" /></span><span className="workspace-nav-label">Calendário</span>
         </button>
-        <button type="button" title="Disponibilidades" aria-label="Disponibilidades" className={tab === 'agenda' && agendaSubtab === 'availability' ? 'is-active' : ''} onClick={() => navigateToAgendaSubtab('availability')} aria-current={tab === 'agenda' && agendaSubtab === 'availability' ? 'page' : undefined}>
-          <span className="workspace-nav-icon"><ClockWithArrowsIcon aria-hidden="true" /></span><span className="workspace-nav-label">Disponibilidades</span>
-        </button>
-        <button type="button" title="Comunicados" aria-label="Comunicados" className={tab === 'conversations' ? 'is-active' : ''} onClick={() => navigateToTab('conversations')} aria-current={tab === 'conversations' ? 'page' : undefined}>
-          <span className="workspace-nav-icon"><Megaphone aria-hidden="true" /></span><span className="workspace-nav-label">Comunicados</span>
-        </button>
-        <button type="button" title="Normas" aria-label="Normas" className={tab === 'manual' ? 'is-active' : ''} onClick={() => navigateToTab('manual')} aria-current={tab === 'manual' ? 'page' : undefined}>
-          <span className="workspace-nav-icon"><BookOpen aria-hidden="true" /></span><span className="workspace-nav-label">Normas</span>
-        </button>
-        <button type="button" title="Inventário" aria-label="Inventário" className={tab === 'inventory' ? 'is-active' : ''} onClick={() => navigateToTab('inventory')} aria-current={tab === 'inventory' ? 'page' : undefined}>
-          <span className="workspace-nav-icon"><Package aria-hidden="true" /></span><span className="workspace-nav-label">Inventário</span>
-        </button>
-        <button type="button" title="BSC Sustentável" aria-label="BSC Sustentável" className={tab === 'ecoceleris' ? 'is-active' : ''} onClick={() => navigateToTab('ecoceleris')} aria-current={tab === 'ecoceleris' ? 'page' : undefined}>
-          <span className="workspace-nav-icon"><Leaf aria-hidden="true" /></span><span className="workspace-nav-label">BSC Sust.</span>
+        <button type="button" title="Mais" aria-label="Mais opções" aria-expanded={moreMenuOpen} className={moreMenuOpen ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
+          <span className="workspace-nav-icon"><span className="workspace-more-dots">•••</span></span><span className="workspace-nav-label">Mais</span>
         </button>
       </nav>
+      {moreMenuOpen && <div className="workspace-more-menu" role="menu" aria-label="Mais seções">
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Inventário</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setMeetingsOpen(true); }}><Video/> Reunião</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setChatOpen(true); }}><MessageCircle/> Chat</button>
+      </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />
       </button>
