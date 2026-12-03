@@ -651,3 +651,41 @@
     background:transparent!important;
   }
 }
+
+
+/* Alinhamento da navegação: faixa clicável ocupa a lateral e o conteúdo parte da esquerda. */
+@media(min-width:901px){
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav{
+    box-sizing:border-box!important;
+    display:flex!important;
+    width:100%!important;
+    max-width:100%!important;
+    align-self:stretch!important;
+    align-items:stretch!important;
+    justify-content:flex-start!important;
+    padding:0!important;
+    margin-left:0!important;
+    margin-right:0!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>button{
+    box-sizing:border-box!important;
+    display:flex!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    align-self:stretch!important;
+    justify-content:flex-start!important;
+    padding-left:2px!important;
+    padding-right:4px!important;
+    margin-left:0!important;
+    margin-right:0!important;
+    text-align:left!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>button .workspace-nav-icon{
+    margin-left:0!important;
+    justify-self:start!important;
+  }
+  .workspace-screen>.workspace-app-sidebar>.workspace-desktop-nav>button .workspace-nav-label{
+    text-align:left!important;
+  }
+}
