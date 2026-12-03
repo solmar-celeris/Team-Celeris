@@ -1363,7 +1363,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           />
         </div>
         <nav className="workspace-nav workspace-desktop-nav" aria-label="Navegação principal">
-          {(['home', 'files', 'activities', 'agenda'] as WorkspaceTab[]).map((id) => workspaceTabs.find((item) => item.id === id)!).map((item) => (
+          {(['files', 'activities', 'agenda'] as WorkspaceTab[]).map((id) => workspaceTabs.find((item) => item.id === id)!).map((item) => (
             <Fragment key={item.id}>
               {item.id === 'agenda' ? (
                 <>
@@ -1395,9 +1395,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       </header>
 
       <nav className="workspace-nav workspace-bottom-nav" aria-label="Navegação principal">
-        <button type="button" title="Feed" aria-label="Feed" className={tab === 'home' ? 'is-active' : ''} onClick={() => navigateToTab('home')} aria-current={tab === 'home' ? 'page' : undefined}>
-          <span className="workspace-nav-icon"><Newspaper aria-hidden="true" /></span><span className="workspace-nav-label">Feed</span>
-        </button>
         <button type="button" title="Arquivos" aria-label="Arquivos" className={tab === 'files' ? 'is-active' : ''} onClick={() => navigateToTab('files')} aria-current={tab === 'files' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><Folder aria-hidden="true" /></span><span className="workspace-nav-label">Arquivos</span>
         </button>

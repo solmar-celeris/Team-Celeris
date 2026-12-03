@@ -1227,3 +1227,16 @@ body:has(.workspace-screen){
   .workspace-screen>.workspace-app-sidebar .profile-menu-trigger-name{max-width:56px!important;font-size:8px!important}
   .workspace-screen>.workspace-frame>.workspace-theme-action{right:112px!important}
 }
+
+
+/* Sem atalho Feed: quatro destinos repartem igualmente a barra inferior mobile. */
+@media(max-width:900px){
+  .workspace-screen>.workspace-bottom-nav{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  }
+  .workspace-screen>.workspace-bottom-nav>button{
+    width:100%!important;
+    min-width:0!important;
+    justify-content:center!important;
+  }
+}
