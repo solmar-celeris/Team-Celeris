@@ -1369,7 +1369,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           </button>
         </div>
         <nav className="workspace-nav workspace-desktop-nav" aria-label="Navegação principal">
-          {workspaceTabs.filter((item) => ['home', 'files', 'activities', 'agenda', 'inventory', 'ecoceleris'].includes(item.id)).map((item) => (
+          {(['home', 'files', 'activities', 'agenda', 'inventory', 'ecoceleris'] as WorkspaceTab[]).map((id) => workspaceTabs.find((item) => item.id === id)!).map((item) => (
             <Fragment key={item.id}>
               {item.id === 'agenda' ? (
                 <>
