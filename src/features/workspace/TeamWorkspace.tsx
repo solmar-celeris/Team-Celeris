@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, Menu as MenuIcon, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -1364,12 +1364,9 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             onOpenDeveloperStudio={() => setVisualEditorOpen(true)}
             onLogout={handleProfileLogout}
           />
-          <button type="button" className="workspace-mobile-menu" aria-label="Abrir mais opções" aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
-            <MenuIcon aria-hidden="true" />
-          </button>
         </div>
         <nav className="workspace-nav workspace-desktop-nav" aria-label="Navegação principal">
-          {(['home', 'files', 'activities', 'agenda', 'inventory', 'ecoceleris'] as WorkspaceTab[]).map((id) => workspaceTabs.find((item) => item.id === id)!).map((item) => (
+          {(['home', 'files', 'activities', 'agenda'] as WorkspaceTab[]).map((id) => workspaceTabs.find((item) => item.id === id)!).map((item) => (
             <Fragment key={item.id}>
               {item.id === 'agenda' ? (
                 <>
@@ -1377,10 +1374,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                     <span className="workspace-nav-icon"><CalendarDays aria-hidden="true" /></span>
                     <span className="workspace-nav-label">Calendário</span>
                   </button>
-                  <button type="button" title="Disponibilidades" aria-label="Disponibilidades" className={tab === 'agenda' && agendaSubtab === 'availability' ? 'is-active' : ''} onClick={() => navigateToAgendaSubtab('availability')} aria-current={tab === 'agenda' && agendaSubtab === 'availability' ? 'page' : undefined}>
-                    <span className="workspace-nav-icon"><ClockWithArrowsIcon aria-hidden="true" /></span>
-                    <span className="workspace-nav-label">Disponibilidades</span>
-                  </button>
+
                 </>
               ) : (
                 <button type="button" title={item.label} aria-label={item.label} className={tab === item.id ? 'is-active' : ''} onClick={() => navigateToTab(item.id)} aria-current={tab === item.id ? 'page' : undefined}>
@@ -1390,12 +1384,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               )}
             </Fragment>
           ))}
-          <button type="button" title="Reunião" aria-label="Reunião" onClick={() => setMeetingsOpen(true)}>
-            <span className="workspace-nav-icon"><Video aria-hidden="true" /></span><span className="workspace-nav-label">Reunião</span>
-          </button>
-          <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
-            <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
-          </button>
+
           <button type="button" className={moreMenuOpen ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
             <span className="workspace-nav-icon"><MoreHorizontal aria-hidden="true" /></span><span className="workspace-nav-label">Mais</span>
           </button>
@@ -1420,16 +1409,14 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </button>
       </nav>
       {moreMenuOpen && <div className="workspace-more-menu" role="menu" aria-label="Mais seções">
-        <button className="workspace-more-mobile-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
-        <button className="workspace-more-desktop-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
-        <button className="workspace-more-mobile-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
-        <button className="workspace-more-desktop-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
-        <button className="workspace-more-mobile-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
-        <button className="workspace-more-mobile-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Inventário</button>
-        <button className="workspace-more-mobile-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
-        <button className="workspace-more-mobile-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setMeetingsOpen(true); }}><Video/> Reunião</button>
-        <button className="workspace-more-mobile-only" type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setChatOpen(true); }}><MessageCircle/> Chat</button>
-      </div>}
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Inventário</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setMeetingsOpen(true); }}><Video/> Reunião</button>
+        <button type="button" role="menuitem" onClick={() => { setMoreMenuOpen(false); setChatOpen(true); }}><MessageCircle/> Chat</button>
+      </div>}}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />
       </button>
@@ -1437,6 +1424,15 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       <div className={`workspace-frame${workspacePopupOpen ? ' is-popup' : ''}`} role={workspacePopupOpen ? 'dialog' : undefined} aria-modal={workspacePopupOpen || undefined} aria-label={workspacePopupOpen ? contextualPageHeading.title : undefined}>
         <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}`} id="workspace">
           <div className={`workspace-page-heading${tab === 'agenda' ? ' is-calendar-heading' : ''}${tab === 'activities' ? ' is-activities-heading' : ''}`}>
+            <button
+              type="button"
+              className="workspace-theme-action"
+              aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
+              title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}
+              onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+            >
+              {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </button>
             <div className="workspace-heading-identity">
               <span className="workspace-heading-icon" aria-hidden="true">
                 {tab === 'home' ? <Newspaper /> : tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : tab === 'inventory' ? <Package /> : <BookOpen />}
