@@ -1418,3 +1418,32 @@ body:has(.workspace-screen){
     font-size:7px!important;
   }
 }
+
+
+/* Mobile: posiciona o seletor de tema logo abaixo do cabeçalho, como no desktop. */
+@media(max-width:900px){
+  .workspace-screen>.workspace-frame>.workspace-theme-action{
+    position:fixed!important;
+    top:calc(66px + 10px)!important;
+    right:14px!important;
+    z-index:140!important;
+    display:grid!important;
+    width:40px!important;height:40px!important;
+    min-width:40px!important;min-height:40px!important;
+    place-items:center!important;padding:0!important;
+    border:1px solid #d5dfed!important;
+    border-radius:11px!important;
+    color:#223b5c!important;
+    background:#fff!important;
+    box-shadow:0 3px 12px rgba(13,45,80,.12)!important;
+  }
+  .workspace-screen>.workspace-frame>.workspace-theme-action svg{
+    display:block!important;width:19px!important;height:19px!important;
+  }
+}
+@media(max-width:390px){
+  .workspace-screen>.workspace-frame>.workspace-theme-action{
+    top:calc(60px + 8px)!important;
+    right:12px!important;
+  }
+}
