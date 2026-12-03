@@ -1507,3 +1507,36 @@ body:has(.workspace-screen){
   .workspace-screen .workspace-main{overflow-x:hidden;overscroll-behavior-x:contain}
   .workspace-screen .workspace-main :is(pre,code){overflow-wrap:anywhere}
 }
+
+
+/* Controle de tema em portal direto no body: fixo à viewport, fora de qualquer scroll container. */
+.workspace-theme-action-portal{
+  position:fixed!important;
+  top:14px!important;
+  right:22px!important;
+  z-index:2147483000!important;
+  display:grid!important;
+  box-sizing:border-box!important;
+  width:40px!important;height:40px!important;
+  min-width:40px!important;min-height:40px!important;
+  max-width:40px!important;max-height:40px!important;
+  place-items:center!important;
+  margin:0!important;padding:0!important;
+  border:1px solid #d5dfed!important;
+  border-radius:11px!important;
+  color:#223b5c!important;
+  background:#fff!important;
+  box-shadow:0 3px 12px rgba(13,45,80,.16)!important;
+  cursor:pointer!important;
+  transform:none!important;
+}
+.workspace-theme-action-portal svg{display:block!important;width:19px!important;height:19px!important}
+.workspace-theme-action-portal:hover{border-color:#9db8d9!important;background:#f7faff!important}
+.workspace-theme-action-portal:focus-visible{outline:3px solid #4b9be8!important;outline-offset:3px!important}
+:root[data-theme="dark"] .workspace-theme-action-portal{
+  border-color:#405673!important;color:#e8f2ff!important;background:#17283d!important;
+  box-shadow:0 3px 14px rgba(0,0,0,.32)!important;
+}
+:root[data-theme="dark"] .workspace-theme-action-portal:hover{border-color:#6387b1!important;background:#203954!important}
+@media(max-width:900px){.workspace-theme-action-portal{top:82px!important;right:14px!important;z-index:2147483000!important}}
+@media(max-width:390px){.workspace-theme-action-portal{top:72px!important;right:12px!important}}
