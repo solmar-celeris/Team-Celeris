@@ -1447,3 +1447,63 @@ body:has(.workspace-screen){
     right:12px!important;
   }
 }
+
+
+/* Correção estrutural: o seletor de tema fica fora da área rolável e preso à viewport. */
+.workspace-screen>.workspace-theme-action{
+  position:fixed!important;
+  inset:14px 22px auto auto!important;
+  z-index:160!important;
+  display:grid!important;
+  box-sizing:border-box!important;
+  width:40px!important;height:40px!important;
+  min-width:40px!important;min-height:40px!important;
+  place-items:center!important;
+  margin:0!important;padding:0!important;
+  border:1px solid #d5dfed!important;
+  border-radius:11px!important;
+  color:#223b5c!important;
+  background:#fff!important;
+  box-shadow:0 3px 12px rgba(13,45,80,.12)!important;
+  cursor:pointer!important;
+  flex:0 0 auto!important;
+}
+.workspace-screen>.workspace-theme-action svg{
+  display:block!important;width:19px!important;height:19px!important;
+}
+.workspace-screen>.workspace-theme-action:hover{
+  border-color:#9db8d9!important;background:#f7faff!important;
+  transform:translateY(-1px);
+}
+.workspace-screen>.workspace-theme-action:focus-visible{
+  outline:3px solid #4b9be8!important;outline-offset:3px!important;
+}
+:root[data-theme="dark"] .workspace-screen>.workspace-theme-action{
+  border-color:#405673!important;color:#e8f2ff!important;
+  background:#17283d!important;box-shadow:0 3px 14px rgba(0,0,0,.28)!important;
+}
+:root[data-theme="dark"] .workspace-screen>.workspace-theme-action:hover{
+  border-color:#6387b1!important;background:#203954!important;
+}
+@media(max-width:900px){
+  .workspace-screen>.workspace-theme-action{
+    inset:82px 14px auto auto!important;
+    z-index:160!important;
+    width:40px!important;height:40px!important;
+    min-width:40px!important;min-height:40px!important;
+  }
+  .workspace-screen>.workspace-theme-action svg{width:19px!important;height:19px!important}
+}
+@media(max-width:390px){
+  .workspace-screen>.workspace-theme-action{inset:72px 12px auto auto!important}
+}
+/* Evita que componentes largos criem rolagem horizontal ou comprimam a navegação. */
+.workspace-screen,.workspace-screen *{box-sizing:border-box}
+.workspace-screen>.workspace-frame,.workspace-screen .workspace-main{min-width:0;max-width:100%}
+.workspace-screen .workspace-main :is(img,video,canvas,iframe){max-width:100%}
+.workspace-screen .workspace-main :is(input,select,textarea){max-width:100%;min-width:0}
+.workspace-screen .workspace-main :is(table,[role="table"]){max-width:100%}
+@media(max-width:900px){
+  .workspace-screen .workspace-main{overflow-x:hidden;overscroll-behavior-x:contain}
+  .workspace-screen .workspace-main :is(pre,code){overflow-wrap:anywhere}
+}
