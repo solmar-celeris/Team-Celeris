@@ -1350,9 +1350,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </a>
 
         <div className="workspace-top-actions">
-          <button type="button" className="workspace-theme-toggle" aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}>
-            {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-          </button>
           <span className={`workspace-role workspace-role-${profile.role}`} title={`Nível de acesso: ${profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}`}>{profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}</span>
           <ProfileMenu
             client={client}
@@ -1396,6 +1393,10 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           </button>
         </nav>
       </header>
+
+      <button type="button" className="workspace-theme-action" aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}>
+        {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+      </button>
 
       <nav className="workspace-nav workspace-bottom-nav" aria-label="Navegação principal">
         <button type="button" title="Arquivos" aria-label="Arquivos" className={tab === 'files' ? 'is-active' : ''} onClick={() => navigateToTab('files')} aria-current={tab === 'files' ? 'page' : undefined}>
