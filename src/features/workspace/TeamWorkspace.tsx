@@ -43,7 +43,7 @@ import PerformancePanel from '../dashboard/PerformancePanel';
 import { flushPendingWorkspacePushEvents, notifyActivityChange, notifyWorkspacePush } from '../../lib/notifications';
 import InventoryWorkspace from './InventoryWorkspace';
 import EcoCelerisPanel from './EcoCelerisPanel';
-import DriveAgentPanel from './DriveAgentPanel';
+import SolmariaWorkspace from "./SolmariaWorkspace";
 import './workspace.css';
 import './workspace-redesign.css';
 
@@ -1752,7 +1752,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               {filesSubtab === 'drive' ? (
                 <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
               ) : (
-                <DriveAgentPanel client={client} isAdmin={profile.role === 'admin'} embedded />
+                <SolmariaWorkspace client={client} userId={userId} isAdmin={profile.role === 'admin'} />
               )}
             </section>
           )}
