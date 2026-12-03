@@ -1160,3 +1160,70 @@ body:has(.workspace-screen){
   }
   .workspace-screen>.workspace-app-sidebar .profile-menu-trigger-chevron{display:none!important}
 }
+
+
+/* Mobile: foto + nome também visíveis, com espaço reservado para o botão de tema. */
+@media(max-width:900px){
+  .workspace-screen>.workspace-app-sidebar>.workspace-top-actions{
+    flex:0 0 auto!important;
+    width:auto!important;
+    min-width:0!important;
+    margin-left:auto!important;
+  }
+  .workspace-screen>.workspace-app-sidebar .profile-menu{
+    display:block!important;
+    flex:0 0 104px!important;
+    width:104px!important;
+    min-width:104px!important;
+    max-width:104px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar .profile-menu-trigger{
+    display:flex!important;
+    flex-direction:row!important;
+    align-items:center!important;
+    justify-content:flex-start!important;
+    width:104px!important;
+    min-width:104px!important;
+    max-width:104px!important;
+    height:36px!important;
+    min-height:36px!important;
+    padding:2px 4px 2px 2px!important;
+    gap:5px!important;
+    border:0!important;
+    background:transparent!important;
+  }
+  .workspace-screen>.workspace-app-sidebar .profile-menu-trigger-avatar{
+    display:inline-grid!important;
+    flex:0 0 30px!important;
+    width:30px!important;height:30px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar .profile-menu-trigger-name{
+    display:block!important;
+    flex:1 1 auto!important;
+    min-width:0!important;
+    max-width:68px!important;
+    overflow:hidden!important;
+    color:#fff!important;
+    font-size:9px!important;
+    line-height:1.1!important;
+    font-weight:750!important;
+    text-overflow:ellipsis!important;
+    white-space:nowrap!important;
+  }
+  .workspace-screen>.workspace-app-sidebar .profile-menu-trigger-chevron{display:none!important}
+  .workspace-screen>.workspace-frame>.workspace-theme-action{
+    top:11px!important;
+    right:124px!important;
+  }
+}
+@media(max-width:360px){
+  .workspace-screen>.workspace-app-sidebar .profile-menu,
+  .workspace-screen>.workspace-app-sidebar .profile-menu-trigger{
+    flex-basis:92px!important;
+    width:92px!important;
+    min-width:92px!important;
+    max-width:92px!important;
+  }
+  .workspace-screen>.workspace-app-sidebar .profile-menu-trigger-name{max-width:56px!important;font-size:8px!important}
+  .workspace-screen>.workspace-frame>.workspace-theme-action{right:112px!important}
+}
