@@ -544,6 +544,38 @@ Deno.serve(async (request) => {
           }
           xml = xml.slice(0, row.start) + rowXml + xml.slice(row.end);
         }
+        // Também preenche áreas em que o rótulo ocupa uma linha e o espaço de conteúdo fica na linha seguinte.
+        // Só escreve quando a linha seguinte tem exatamente uma célula vazia, evitando sobrescrever outros campos.
+        const tablesForSections = getElements(xml, "w:tbl").sort((a, b) => b.start - a.start);
+        for (const table of tablesForSections) {
+          let tableXml = xml.slice(table.start, table.end);
+          const sectionRows = getElements(tableXml, "w:tr");
+          for (let rowIndex = sectionRows.length - 2; rowIndex >= 0; rowIndex--) {
+            const currentRow = sectionRows[rowIndex];
+            const nextRow = getElements(tableXml, "w:tr")[rowIndex + 1];
+            if (!nextRow) continue;
+            const currentRowXml = tableXml.slice(currentRow.start, currentRow.end);
+            const currentCells = getElements(currentRowXml, "w:tc");
+            const sectionLabel = currentCells.map((cell) => textOfCell(currentRowXml.slice(cell.start, cell.end))).find((label) =>
+              /procedimento|passo a passo|etapas|execucao|metodo operacional/i.test(normalize(label))
+            );
+            if (!sectionLabel) continue;
+            const value = findValue(sectionLabel);
+            if (!value) continue;
+            const nextRowXml = tableXml.slice(nextRow.start, nextRow.end);
+            const nextCells = getElements(nextRowXml, "w:tc");
+            const blankCells = nextCells.filter((cell) => isPlaceholder(textOfCell(nextRowXml.slice(cell.start, cell.end))));
+            if (blankCells.length !== 1) continue;
+            const targetCell = blankCells[0];
+            const updatedCell = writeCell(nextRowXml.slice(targetCell.start, targetCell.end), value);
+            if (!updatedCell) continue;
+            const updatedRow = nextRowXml.slice(0, targetCell.start) + updatedCell + nextRowXml.slice(targetCell.end);
+            tableXml = tableXml.slice(0, nextRow.start) + updatedRow + tableXml.slice(nextRow.end);
+            totalFilled++;
+            filledLabels.push(sectionLabel);
+          }
+          xml = xml.slice(0, table.start) + tableXml + xml.slice(table.end);
+        }
         xml = xml.replace(/<w:t\b([^>]*)>([\s\S]*?)<\/w:t>/g, (full, attrs, rawText) => {
           const decoded = decodeXml(rawText);
           const next = decoded.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, label) => {
