@@ -194,10 +194,10 @@ async function detectSourceMetadata(env:any,analysis:any,files:any[]){
  return {
   document_type:documentType,sector,
   title:String(parsed.title||"").trim().slice(0,180),
-  procedure_title:String(parsed.procedure_title||"").trim().slice(0,140),
-  meeting_name:String(parsed.meeting_name||"").trim().slice(0,140),
+  procedure_title:String(parsed.procedure_title||(documentType==="POP"?parsed.title:"")).trim().slice(0,140),
+  meeting_name:String(parsed.meeting_name||(["Ata de reunião","Apresentação PowerPoint"].includes(documentType)?parsed.title:"")).trim().slice(0,140),
   meeting_date:date,
-  document_title:String(parsed.document_title||"").trim().slice(0,140),
+  document_title:String(parsed.document_title||(["Relatório técnico preliminar","Documento livre"].includes(documentType)?parsed.title:"")).trim().slice(0,140),
   subject:String(parsed.subject||"").trim().slice(0,1000),
   summary:String(parsed.summary||"").trim().slice(0,3000),
   objective:String(parsed.objective||analysis.objective||"").trim().slice(0,3000),
