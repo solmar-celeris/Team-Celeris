@@ -5847,43 +5847,99 @@ body:has(.workspace-frame.is-popup),
 
 
 
-/* SolMarIA como módulo independente e acesso flutuante à ajuda. */
+/* SolMarIA como módulo independente e chat de ajuda com IA. */
 .workspace-help-floater{
   position:fixed!important;z-index:140!important;right:22px!important;bottom:22px!important;left:auto!important;
-  display:flex!important;align-items:center!important;justify-content:center!important;gap:0!important;
-  width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;border:1px solid rgba(255,255,255,.16)!important;
-  border-radius:50%!important;color:#fff!important;background:#075c9e!important;
-  box-shadow:0 8px 24px rgba(5,35,70,.25)!important;cursor:pointer!important;font-size:12px!important;font-weight:750!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;
+  border:1px solid rgba(255,255,255,.16)!important;border-radius:50%!important;color:#fff!important;background:#075c9e!important;
+  box-shadow:0 8px 24px rgba(5,35,70,.25)!important;cursor:pointer!important;
 }
-.workspace-help-floater svg{width:19px!important;height:19px!important}
+.workspace-help-floater svg{width:20px!important;height:20px!important}
 .workspace-help-floater:hover{background:#0874bd!important;transform:translateY(-1px)}
 .workspace-help-panel{
   position:fixed!important;z-index:145!important;right:22px!important;bottom:78px!important;left:auto!important;
-  display:grid!important;gap:10px!important;width:min(320px,calc(100vw - 250px))!important;
-  padding:15px!important;border:1px solid #d8e2ef!important;border-radius:15px!important;
-  color:#1b2b42!important;background:#fff!important;box-shadow:0 18px 48px rgba(8,30,58,.22)!important;
+  display:flex!important;flex-direction:column!important;gap:0!important;
+  width:min(390px,calc(100vw - 32px))!important;height:min(620px,calc(100dvh - 120px))!important;
+  min-height:320px!important;max-height:calc(100dvh - 110px)!important;overflow:hidden!important;
+  padding:0!important;border:1px solid #d8e2ef!important;border-radius:18px!important;
+  color:#1b2b42!important;background:#fff!important;box-shadow:0 18px 48px rgba(8,30,58,.24)!important;
 }
-.workspace-help-panel header,.workspace-help-panel header>div{display:flex!important;align-items:center!important;gap:9px!important}
-.workspace-help-panel header{justify-content:space-between!important}
-.workspace-help-panel header>div{font-size:13px!important}
-.workspace-help-panel header>div svg{color:#0874bd!important}
-.workspace-help-panel header>button{display:grid!important;place-items:center!important;width:30px!important;height:30px!important;border:0!important;border-radius:8px!important;color:#50627a!important;background:#eef3f9!important;cursor:pointer!important}
-.workspace-help-panel p{margin:0!important;color:#5c6c81!important;font-size:11px!important;line-height:1.55!important}
-.workspace-help-panel>button{display:flex!important;align-items:center!important;gap:9px!important;min-height:39px!important;padding:0 10px!important;border:1px solid #e0e8f1!important;border-radius:9px!important;color:#263a53!important;background:#fff!important;text-align:left!important;font-size:11px!important;font-weight:700!important;cursor:pointer!important}
-.workspace-help-panel>button.workspace-help-primary{border-color:#075c9e!important;color:#fff!important;background:#075c9e!important}
-.workspace-help-panel>button svg{flex:none!important}
+.workspace-help-panel .workspace-help-header{
+  display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:space-between!important;
+  gap:12px!important;padding:13px 15px!important;color:#fff!important;background:#075c9e!important;
+}
+.workspace-help-identity{display:flex!important;align-items:center!important;gap:10px!important;min-width:0!important}
+.workspace-help-robot{display:grid!important;place-items:center!important;width:38px!important;height:38px!important;flex:0 0 38px!important;border-radius:12px!important;color:#075c9e!important;background:#fff!important}
+.workspace-help-identity>span:last-child{display:grid!important;gap:3px!important;min-width:0!important}
+.workspace-help-identity strong{font-size:13px!important;font-weight:800!important}
+.workspace-help-identity small{font-size:10px!important;color:rgba(255,255,255,.78)!important}
+.workspace-help-header-actions{display:flex!important;align-items:center!important;gap:5px!important}
+.workspace-help-header-actions button{
+  display:grid!important;place-items:center!important;width:32px!important;height:32px!important;
+  border:0!important;border-radius:8px!important;color:#fff!important;background:rgba(255,255,255,.13)!important;cursor:pointer!important;
+}
+.workspace-help-header-actions button:hover{background:rgba(255,255,255,.23)!important}
+.workspace-help-messages{
+  display:flex!important;flex:1 1 auto!important;flex-direction:column!important;gap:12px!important;
+  min-height:100px!important;overflow-y:auto!important;padding:15px!important;background:#f3f6fa!important;
+  overscroll-behavior:contain!important;
+}
+.workspace-help-message{display:flex!important;align-items:flex-end!important;gap:7px!important;max-width:94%!important}
+.workspace-help-message.is-user{align-self:flex-end!important;justify-content:flex-end!important}
+.workspace-help-message.is-assistant{align-self:flex-start!important}
+.workspace-help-message-avatar{
+  display:grid!important;place-items:center!important;width:27px!important;height:27px!important;flex:0 0 27px!important;
+  border-radius:50%!important;color:#075c9e!important;background:#dceeff!important;
+}
+.workspace-help-message p{
+  margin:0!important;padding:10px 12px!important;border-radius:13px 13px 13px 4px!important;
+  color:#263a53!important;background:#fff!important;box-shadow:0 1px 3px rgba(10,35,60,.07)!important;
+  font-size:12px!important;line-height:1.55!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;
+}
+.workspace-help-message.is-user p{border-radius:13px 13px 4px 13px!important;color:#fff!important;background:#075c9e!important}
+.workspace-help-typing{display:flex!important;align-items:center!important;gap:8px!important;color:#63758a!important;font-size:11px!important}
+.workspace-help-suggestions{
+  display:flex!important;flex:0 0 auto!important;flex-wrap:wrap!important;gap:6px!important;
+  padding:9px 13px!important;border-top:1px solid #e8edf3!important;background:#fff!important;
+}
+.workspace-help-suggestions button{
+  min-height:30px!important;padding:0 10px!important;border:1px solid #d7e4f0!important;border-radius:999px!important;
+  color:#075c9e!important;background:#f7fbff!important;font-size:10px!important;font-weight:700!important;cursor:pointer!important;
+}
+.workspace-help-suggestions button:hover{background:#eaf5ff!important}
+.workspace-help-composer{
+  display:flex!important;flex:0 0 auto!important;align-items:center!important;gap:8px!important;
+  padding:11px 12px!important;border-top:1px solid #e5ebf2!important;background:#fff!important;
+}
+.workspace-help-composer input{
+  flex:1 1 auto!important;min-width:0!important;height:42px!important;padding:0 13px!important;
+  border:1px solid #d6e0eb!important;border-radius:12px!important;color:#1b2b42!important;background:#f8fafc!important;
+  font-size:12px!important;outline:none!important;
+}
+.workspace-help-composer input:focus{border-color:#1682c5!important;box-shadow:0 0 0 3px rgba(22,130,197,.12)!important}
+.workspace-help-composer button{
+  display:grid!important;place-items:center!important;width:42px!important;height:42px!important;flex:0 0 42px!important;
+  border:0!important;border-radius:12px!important;color:#fff!important;background:#075c9e!important;cursor:pointer!important;
+}
+.workspace-help-composer button:disabled{opacity:.42!important;cursor:not-allowed!important}
+.workspace-help-disclaimer{
+  flex:0 0 auto!important;margin:0!important;padding:0 12px 10px!important;color:#78889a!important;
+  background:#fff!important;text-align:center!important;font-size:9px!important;line-height:1.35!important;
+}
 @media(max-width:900px){
   .workspace-help-floater{
     right:14px!important;left:auto!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;
-    width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;
-    border-radius:50%!important;
+    width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;
   }
   .workspace-help-panel{
     right:12px!important;left:auto!important;bottom:calc(126px + env(safe-area-inset-bottom))!important;
-    width:min(320px,calc(100vw - 24px))!important;
+    width:calc(100vw - 24px)!important;height:min(68dvh,620px)!important;max-height:calc(100dvh - 145px)!important;
   }
 }
 @media(max-width:390px){
   .workspace-help-floater{bottom:calc(70px + env(safe-area-inset-bottom))!important}
-  .workspace-help-panel{bottom:calc(122px + env(safe-area-inset-bottom))!important}
+  .workspace-help-panel{bottom:calc(122px + env(safe-area-inset-bottom))!important;min-height:280px!important}
+  .workspace-help-messages{padding:11px!important}
+  .workspace-help-message p{font-size:11px!important}
 }

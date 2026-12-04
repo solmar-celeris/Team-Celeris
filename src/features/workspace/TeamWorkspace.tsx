@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -104,6 +104,7 @@ type ActivityFormState = {
 type AttachmentSubmission = { files: File[]; driveName: string; driveUrl: string };
 type WeeklyDraft = WeeklyReportDraft;
 type WorkspaceTab = 'home' | 'activities' | 'agenda' | 'conversations' | 'membersChat' | 'files' | 'manual' | 'inventory' | 'ecoceleris' | 'solmaria';
+type HelpChatMessage = { role: 'user' | 'assistant'; content: string };
 type AgendaSubtab = 'calendar' | 'availability' | 'meetings';
 type WorkspaceTabIcon = LucideIcon;
 type PushDeepLink =
@@ -433,6 +434,11 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [meetingsFullscreen, setMeetingsFullscreen] = useState(false);
   const [chatOpen, setChatOpen] = useState(() => pushTarget?.type === 'chat' || new URLSearchParams(window.location.search).get('tab') === 'chat');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [helpMessages, setHelpMessages] = useState<HelpChatMessage[]>([
+    { role: 'assistant', content: 'Olá! Sou o assistente do Team Celeris. 🤖\n\nPosso orientar você sobre as funções do aplicativo, explicar onde encontrar cada recurso e mostrar o passo a passo. O que você precisa fazer?' },
+  ]);
+  const [helpDraft, setHelpDraft] = useState('');
+  const [helpSending, setHelpSending] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeChannel, setActiveChannel] = useState<WorkspaceChannel | null>(null);
   const [manualSection, setManualSection] = useState<'normas' | 'funcoes'>('funcoes');
@@ -496,6 +502,58 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     : tab === 'conversations' ? 'announcements'
     : tab === 'manual' ? 'norms'
     : null;
+
+  const helpCurrentSection = tab === 'agenda'
+    ? `Agenda / ${agendaSubtab === 'calendar' ? 'Calendário' : agendaSubtab === 'availability' ? 'Disponibilidades' : 'Reuniões'}`
+    : tab === 'home' ? 'Feed'
+    : tab === 'activities' ? 'Atividades'
+    : tab === 'conversations' ? 'Comunicados'
+    : tab === 'membersChat' ? 'Chat'
+    : tab === 'files' ? 'Arquivos'
+    : tab === 'manual' ? 'Normas'
+    : tab === 'inventory' ? 'Inventário'
+    : tab === 'ecoceleris' ? 'BSC Sustentável'
+    : tab === 'solmaria' ? 'SolMarIA'
+    : 'Workspace';
+
+  async function sendHelpMessage(rawQuestion: string) {
+    const question = rawQuestion.trim();
+    if (!question || helpSending) return;
+    const userMessage: HelpChatMessage = { role: 'user', content: question };
+    const nextMessages = [...helpMessages, userMessage].slice(-12);
+    setHelpMessages((current) => [...current, userMessage]);
+    setHelpDraft('');
+    setHelpSending(true);
+    try {
+      const { data, error } = await client.auth.getSession();
+      if (error || !data.session?.access_token) throw new Error('Sua sessão expirou. Entre novamente no Team Celeris.');
+      const response = await fetch('/api/help-chat', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${data.session.access_token}`,
+          apikey: client.supabaseKey,
+          'x-supabase-url': client.supabaseUrl,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ messages: nextMessages, current_section: helpCurrentSection }),
+      });
+      const result = await response.json() as { reply?: string; error?: string };
+      if (!response.ok || !result.reply) throw new Error(result.error || 'Não consegui responder agora. Tente novamente.');
+      setHelpMessages((current) => [...current, { role: 'assistant', content: result.reply || '' }]);
+    } catch (error) {
+      setHelpMessages((current) => [...current, {
+        role: 'assistant',
+        content: error instanceof Error ? error.message : 'Ocorreu um erro ao acessar a ajuda inteligente.',
+      }]);
+    } finally {
+      setHelpSending(false);
+    }
+  }
+
+  function submitHelpMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void sendHelpMessage(helpDraft);
+  }
 
   async function shareCurrentSection() {
     if (!publicSection) return;
@@ -1406,12 +1464,45 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <HelpCircle aria-hidden="true" />
       </button>
       {helpOpen && (
-        <section className="workspace-help-panel" role="dialog" aria-label="Ajuda do Team Celeris">
-          <header><div><HelpCircle aria-hidden="true" /><strong>Como podemos ajudar?</strong></div><button type="button" aria-label="Fechar ajuda" onClick={() => setHelpOpen(false)}><X size={17} /></button></header>
-          <p>Encontre orientações para usar o espaço da equipe ou peça apoio à SolMarIA.</p>
-          <button type="button" className="workspace-help-primary" onClick={() => { setHelpOpen(false); navigateToTab('solmaria'); }}><Bot size={17} /> Conversar com a SolMarIA</button>
-          <button type="button" onClick={() => { setHelpOpen(false); navigateToTab('manual'); }}><BookOpen size={16} /> Consultar normas e manuais</button>
-          <button type="button" onClick={() => { setHelpOpen(false); setChatOpen(true); }}><MessageCircle size={16} /> Abrir chat da equipe</button>
+        <section className="workspace-help-panel" role="dialog" aria-label="Assistente de ajuda do Team Celeris">
+          <header className="workspace-help-header">
+            <div className="workspace-help-identity">
+              <span className="workspace-help-robot"><Bot size={20} aria-hidden="true" /></span>
+              <span><strong>Assistente Team Celeris</strong><small>Ajuda inteligente do aplicativo</small></span>
+            </div>
+            <div className="workspace-help-header-actions">
+              <button type="button" aria-label="Nova conversa" title="Nova conversa" onClick={() => setHelpMessages([{ role: 'assistant', content: 'Olá! Sou o assistente do Team Celeris. 🤖\n\nPosso orientar você sobre as funções do aplicativo, explicar onde encontrar cada recurso e mostrar o passo a passo. O que você precisa fazer?' }])}><Trash2 size={16} /></button>
+              <button type="button" aria-label="Fechar ajuda" title="Fechar" onClick={() => setHelpOpen(false)}><X size={18} /></button>
+            </div>
+          </header>
+          <div className="workspace-help-messages" aria-live="polite" aria-relevant="additions">
+            {helpMessages.map((message, index) => (
+              <div className={`workspace-help-message ${message.role === 'user' ? 'is-user' : 'is-assistant'}`} key={index}>
+                {message.role === 'assistant' && <span className="workspace-help-message-avatar"><Bot size={15} aria-hidden="true" /></span>}
+                <p>{message.content}</p>
+              </div>
+            ))}
+            {helpSending && <div className="workspace-help-typing"><span className="workspace-help-message-avatar"><Bot size={15} aria-hidden="true" /></span><span>O assistente está preparando a resposta…</span></div>}
+          </div>
+          {helpMessages.length === 1 && (
+            <div className="workspace-help-suggestions">
+              <button type="button" onClick={() => void sendHelpMessage('Como atualizo minhas atividades da semana?')}>Atualizar atividades</button>
+              <button type="button" onClick={() => void sendHelpMessage('Como publico um comunicado?')}>Publicar comunicado</button>
+              <button type="button" onClick={() => void sendHelpMessage('Como uso o calendário e as disponibilidades?')}>Calendário e horários</button>
+            </div>
+          )}
+          <form className="workspace-help-composer" onSubmit={submitHelpMessage}>
+            <input
+              value={helpDraft}
+              onChange={(event) => setHelpDraft(event.target.value)}
+              placeholder="Pergunte como usar o Team Celeris…"
+              aria-label="Mensagem para o assistente"
+              maxLength={2000}
+              disabled={helpSending}
+            />
+            <button type="submit" aria-label="Enviar mensagem" title="Enviar mensagem" disabled={!helpDraft.trim() || helpSending}><Send size={18} /></button>
+          </form>
+          <p className="workspace-help-disclaimer">Orientações baseadas na documentação do aplicativo. O assistente não altera registros.</p>
         </section>
       )}
 
