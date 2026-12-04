@@ -1,133 +1,156 @@
-.solmaria-overlay{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:14px;background:rgba(3,15,29,.72);backdrop-filter:blur(7px);color:var(--ink)}
-.solmaria-window{display:grid;grid-template-columns:258px minmax(0,1fr);width:min(1500px,100%);height:min(940px,calc(100dvh - 28px));min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:19px;background:var(--card);box-shadow:0 32px 100px rgba(0,0,0,.38)}
-.solmaria-window.is-history-hidden{grid-template-columns:minmax(0,1fr)}
-.solmaria-window.is-history-hidden>.solmaria-main{grid-column:1;width:100%;min-width:0}
-.solmaria-history{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-right:1px solid var(--line);background:var(--surface)}
-.solmaria-history.is-closed{display:none}
-.solmaria-history-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:17px 13px 14px;border-bottom:1px solid var(--line)}
-.solmaria-history-brand{display:flex;align-items:center;gap:9px;min-width:0}
-.solmaria-history-brand>span,.solmaria-header-avatar{display:grid;place-items:center;flex:none;width:37px;height:37px;border-radius:12px;color:white;background:#075c9e}
-.solmaria-history-brand b{display:block;font-size:14px}.solmaria-history-brand small{display:block;margin-top:3px;color:var(--muted);font-size:8px;font-weight:850;letter-spacing:.14em}
-.solmaria-icon-button{display:grid;place-items:center;flex:none;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;color:var(--muted);background:var(--card);cursor:pointer}
-.solmaria-icon-button:hover{color:var(--ink);background:var(--bg)}
-.solmaria-history-collapse{width:29px;height:29px;border:0;background:transparent}
-.solmaria-new-conversation{display:flex;align-items:center;justify-content:center;gap:9px;margin:13px 11px 17px;padding:11px;border:1px solid #075c9e55;border-radius:10px;color:#075c9e;background:var(--card);font-size:11px;font-weight:800;cursor:pointer}
-.solmaria-new-conversation:hover{background:#075c9e0d}
-.solmaria-history-label{display:flex;align-items:center;gap:7px;padding:0 14px 8px;color:var(--muted);font-size:9px;font-weight:850;letter-spacing:.12em}
-.solmaria-history-list{display:flex;flex:1;flex-direction:column;gap:4px;min-height:0;overflow:auto;padding:0 9px 12px}
-.solmaria-history-item{display:flex;align-items:center;gap:5px;width:100%;min-width:0;padding:4px 5px;border:1px solid transparent;border-radius:9px;color:var(--ink);background:transparent}
-.solmaria-history-item:hover{background:var(--card)}
-.solmaria-history-item.is-active{border-color:var(--line);background:var(--card);box-shadow:0 2px 6px rgba(0,0,0,.035)}
-.solmaria-history-select{display:flex;flex:1 1 auto;align-items:center;justify-content:space-between;gap:9px;min-width:0;padding:6px 4px;border:0;border-radius:7px;color:var(--ink);background:transparent;text-align:left;cursor:pointer}
-.solmaria-history-select span{min-width:0;overflow:hidden;font-size:10px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
-.solmaria-history-select small{flex:none;color:var(--muted);font-size:9px}
-.solmaria-history-select:disabled{opacity:.55;cursor:wait}
-.solmaria-history-delete{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:0;border:0;border-radius:7px;color:var(--muted);background:transparent;cursor:pointer;opacity:.78}
-.solmaria-history-delete:hover:not(:disabled){color:#b33b36;background:#b33b3614}
-.solmaria-history-delete:disabled{opacity:.35;cursor:not-allowed}
-.solmaria-history-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:90px;color:var(--muted);font-size:10px;text-align:center}
-.solmaria-history-bottom{display:grid;gap:6px;padding:12px 14px;border-top:1px solid var(--line);font-size:9px;color:var(--muted)}
-.solmaria-history-bottom>span{display:flex;align-items:center;gap:7px;font-weight:800}
-.solmaria-history-bottom i,.solmaria-connection-pill i{width:7px;height:7px;border-radius:50%;background:#c58a28}
-.solmaria-history-bottom .is-online i,.solmaria-connection-pill.is-connected i{background:#18a56a}
-.solmaria-main{display:flex;flex-direction:column;width:100%;min-width:0;min-height:0;background:var(--bg)}
-.solmaria-header{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:13px 19px;border-bottom:1px solid var(--line);background:var(--card)}
-.solmaria-header-title,.solmaria-header-actions{display:flex;align-items:center;gap:10px;min-width:0}
-.solmaria-header-title h2{margin:0;font-size:15px;line-height:1.3}.solmaria-header-title small{display:block;margin-top:3px;color:var(--muted);font-size:9px}
-.solmaria-header-avatar{width:39px;height:39px}
-.solmaria-header-actions{justify-content:flex-end;flex-wrap:wrap}
-.solmaria-connection-pill{display:flex;align-items:center;gap:7px;max-width:190px;overflow:hidden;color:var(--muted);font-size:9px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
-.solmaria-folder-context,.solmaria-connect-button{display:flex;align-items:center;gap:7px;max-width:250px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--ink);background:var(--surface);font-size:10px;font-weight:750;cursor:pointer}
-.solmaria-folder-context span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.solmaria-folder-context.has-folder{border-color:#0b805b55;color:#08744f;background:#0b805b0a}
-.solmaria-connect-button{border-color:#075c9e;color:white;background:#075c9e}
-.solmaria-close{margin-left:3px}
-.solmaria-mobile-history{display:none}.solmaria-desktop-history{display:grid}
-.solmaria-context-bar{display:grid;grid-template-columns:minmax(130px,.8fr) minmax(130px,.8fr) minmax(180px,1.3fr) auto;align-items:end;gap:10px;padding:11px 18px;border-bottom:1px solid var(--line);background:var(--card)}
-.solmaria-context-bar label{display:grid;gap:4px;color:var(--muted);font-size:9px;font-weight:800}
-.solmaria-context-bar select{width:100%;min-width:0;padding:8px 9px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--bg);font:11px inherit}
-.solmaria-context-template{display:grid;gap:4px;min-width:0;color:var(--muted);font-size:9px}
-.solmaria-context-template b{overflow:hidden;color:var(--ink);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
-.solmaria-context-browse{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface);font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
-.solmaria-context-browse:disabled{opacity:.45;cursor:not-allowed}
-.solmaria-conversation{display:flex;flex:1;flex-direction:column;width:100%;min-width:0;min-height:0}
-.solmaria-chat-scroll{display:flex;flex:1;flex-direction:column;gap:13px;min-height:0;overflow:auto;padding:23px clamp(14px,4vw,52px)}
-.solmaria-welcome{display:flex;flex-direction:column;align-items:center;width:min(850px,100%);margin:5px auto 8px;text-align:center}
-.solmaria-welcome-icon{display:grid;place-items:center;width:49px;height:49px;border:1px solid #0b72b533;border-radius:16px;color:#075c9e;background:#075c9e0c}
-.solmaria-welcome h3{margin:13px 0 5px;font-size:21px;font-weight:750;letter-spacing:-.025em}
-.solmaria-welcome>p{max-width:620px;margin:0;color:var(--muted);font-size:11px;line-height:1.7}
-.solmaria-pick-folder{display:flex;align-items:center;gap:8px;margin:13px 0 0;padding:8px 12px;border:1px solid #0b805b55;border-radius:9px;color:#08744f;background:#0b805b0a;font-size:10px;font-weight:800;cursor:pointer}
-.solmaria-preset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;width:100%;margin-top:19px;text-align:left}
-.solmaria-preset-card{display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto auto auto;align-items:start;column-gap:8px;row-gap:4px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--card);text-align:left;cursor:pointer;transition:border-color .15s,transform .15s}
-.solmaria-preset-card:hover{border-color:#075c9e88;transform:translateY(-1px)}
-.solmaria-preset-card:disabled{opacity:.5;cursor:not-allowed;transform:none}
-.solmaria-preset-icon{grid-row:1/4;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#075c9e;background:#075c9e12}
-.solmaria-preset-card>b{font-size:10px;line-height:1.4}.solmaria-preset-card>small{min-height:30px;color:var(--muted);font-size:9px;line-height:1.5}
-.solmaria-preset-go{display:flex;align-items:center;gap:3px;margin-top:3px;color:#075c9e;font-size:9px;font-weight:850}
-.solmaria-message-row{display:flex;align-items:flex-end;gap:8px;width:min(920px,100%);margin:0 auto}
-.solmaria-message-row.from-user{justify-content:flex-end}
-.solmaria-message-avatar{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:50%;color:#075c9e;background:#dceeff}
-.solmaria-message-bubble{max-width:min(790px,90%);padding:11px 14px;border:1px solid var(--line);border-radius:14px 14px 14px 4px;color:var(--ink);background:var(--card)}
-.solmaria-message-bubble p{margin:0;overflow-wrap:anywhere;font-size:11px;line-height:1.7;white-space:pre-wrap}
-.from-user .solmaria-message-bubble{border-color:#075c9e;border-radius:14px 14px 4px 14px;color:#fff;background:#075c9e}
-.solmaria-message-bubble a{display:inline-flex;align-items:center;gap:5px;margin-top:7px;color:inherit;font-size:10px;font-weight:800}
-.solmaria-message-bubble.is-thinking{display:flex;align-items:center;gap:9px;color:var(--muted)}
-.solmaria-proposal{display:grid;gap:11px;width:min(920px,100%);margin:4px auto 10px;padding:16px;border:1px solid #0b72b566;border-radius:14px;background:var(--card);box-shadow:0 4px 16px rgba(0,0,0,.035)}
-.solmaria-proposal-heading{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line);color:#075c9e}
-.solmaria-proposal-heading>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#075c9e12}
-.solmaria-proposal-heading small{font-size:8px;font-weight:900;letter-spacing:.12em}.solmaria-proposal-heading h3{margin:3px 0 0;color:var(--ink);font-size:14px}
-.solmaria-proposal label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:800}
-.solmaria-proposal input,.solmaria-proposal select,.solmaria-proposal textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--bg);font:11px/1.55 inherit}
-.solmaria-proposal textarea{min-height:220px;resize:vertical}
-.solmaria-proposal-info,.solmaria-proposal-rationale,.solmaria-proposal-notes{padding:9px 10px;border-radius:8px;color:var(--muted);background:var(--surface);font-size:10px;line-height:1.55}
-.solmaria-proposal-rationale{margin:0;border-left:3px solid #0b72b5}.solmaria-proposal-notes{display:grid;gap:5px}
-.solmaria-proposal-actions{display:flex;gap:8px;flex-wrap:wrap}
-.solmaria-approve,.solmaria-adjust,.solmaria-send{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;border:0;border-radius:9px;color:#fff;background:#087b52;font-size:10px;font-weight:850;cursor:pointer}
-.solmaria-adjust{border:1px solid var(--line);color:var(--ink);background:var(--surface)}
-.solmaria-approve:disabled,.solmaria-send:disabled{opacity:.45;cursor:not-allowed}
-.solmaria-proposal-safety{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:9px}
-.solmaria-composer-area{width:100%;box-sizing:border-box;padding:0 clamp(12px,3vw,38px) 10px;border-top:1px solid var(--line);background:var(--card)}
-.solmaria-active-folder,.solmaria-active-template{display:flex;align-items:center;gap:7px;padding:8px 2px 0;color:var(--muted);font-size:9px}
-.solmaria-active-folder b,.solmaria-active-template b{overflow:hidden;color:var(--ink);text-overflow:ellipsis;white-space:nowrap}
-.solmaria-active-folder button,.solmaria-active-template button{margin-left:auto;border:0;color:#075c9e;background:transparent;font-size:9px;font-weight:800;cursor:pointer}
-.solmaria-composer{display:grid;gap:9px;width:100%;min-width:0;box-sizing:border-box;margin-top:9px;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--bg)}
-.solmaria-composer>textarea{display:block;width:100%;min-width:0;min-height:66px;max-height:180px;box-sizing:border-box;resize:vertical;border:0;outline:0;color:var(--ink);background:transparent;font:12px/1.6 inherit}
-.solmaria-composer-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.solmaria-composer-actions>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.solmaria-attach{display:flex;align-items:center;gap:6px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;color:var(--muted);background:var(--card);font-size:9px;font-weight:800;cursor:pointer}
-.solmaria-composer-actions small{color:var(--muted);font-size:9px}.solmaria-send{background:#075c9e}
-.solmaria-attachments{display:flex;gap:6px;flex-wrap:wrap}
-.solmaria-attachments span{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:9px}
-.solmaria-attachments button{display:grid;place-items:center;border:0;color:var(--muted);background:transparent;cursor:pointer}
-.solmaria-chat-footnote{display:flex;align-items:center;gap:6px;padding:8px 2px 0;color:var(--muted);font-size:9px}
-.solmaria-inline-notice,.solmaria-inline-error{margin:0 16px 8px;padding:9px 11px;border-radius:8px;font-size:10px}
-.solmaria-inline-notice{color:#13754e;background:#16865a18}.solmaria-inline-error{color:#b33b36;background:#b33b3618}
-.solmaria-browser-backdrop{position:fixed;z-index:1200;inset:0;display:grid;place-items:center;padding:16px;background:rgba(3,15,29,.68);backdrop-filter:blur(5px)}
-.solmaria-browser-modal{display:flex;flex-direction:column;width:min(780px,100%);max-height:min(760px,92dvh);overflow:hidden;border:1px solid var(--line);border-radius:16px;color:var(--ink);background:var(--card);box-shadow:0 26px 80px rgba(0,0,0,.35)}
-.solmaria-browser-modal>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;border-bottom:1px solid var(--line)}
-.solmaria-browser-modal>header>div{display:flex;align-items:center;gap:10px}
-.solmaria-browser-modal>header>div>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:#075c9e;background:#075c9e12}
-.solmaria-browser-modal h3{margin:0;font-size:14px}.solmaria-browser-modal header small{display:block;margin-top:3px;color:var(--muted);font-size:9px}
-.solmaria-browser-crumbs{display:flex;align-items:center;gap:5px;overflow:auto;padding:10px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
-.solmaria-browser-crumbs>button,.solmaria-browser-crumbs span button{padding:5px 7px;border:0;border-radius:6px;color:var(--muted);background:transparent;font-size:10px;cursor:pointer}
-.solmaria-browser-crumbs>button.is-current,.solmaria-browser-crumbs span button.is-current{color:#075c9e;background:#075c9e10;font-weight:850}
-.solmaria-browser-crumbs span{display:flex;align-items:center;gap:3px;color:var(--muted)}
-.solmaria-browser-search{display:flex;align-items:center;gap:8px;margin:11px 14px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--muted)}
-.solmaria-browser-search input{flex:1;min-width:0;border:0;outline:0;color:var(--ink);background:transparent;font:10px inherit}
-.solmaria-browser-search button{padding:6px 9px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:var(--surface);font-size:9px;font-weight:800;cursor:pointer}
-.solmaria-browser-content{min-height:160px;overflow:auto;padding:0 14px 10px}
-.solmaria-browser-item{display:flex;align-items:center;gap:10px;width:100%;padding:10px 7px;border:0;border-bottom:1px solid var(--line);color:var(--ink);background:transparent;text-align:left;cursor:pointer}
-.solmaria-browser-item>span{display:grid;flex:1;gap:3px;min-width:0}
-.solmaria-browser-item b{overflow:hidden;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
-.solmaria-browser-item small{color:var(--muted);font-size:9px}
-.solmaria-browser-item>a{display:grid;place-items:center;color:#075c9e}
-.solmaria-use-template{padding:6px 8px;border:1px solid #075c9e44;border-radius:7px;color:#075c9e;background:#075c9e0b;font-size:9px;font-weight:850;cursor:pointer}
-.solmaria-browser-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:110px;color:var(--muted);font-size:10px}
-.solmaria-browser-modal footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;border-top:1px solid var(--line);background:var(--surface)}
-.solmaria-browser-modal footer>div{display:flex;gap:12px;color:var(--muted);font-size:9px}
-.solmaria-use-folder{display:flex;align-items:center;gap:7px;padding:9px 11px;border:0;border-radius:8px;color:white;background:#087b52;font-size:9px;font-weight:850;cursor:pointer}
-.solmaria-use-folder:disabled{opacity:.4;cursor:not-allowed}
-.spin{animation:solmaria-spin 1s linear infinite}@keyframes solmaria-spin{to{transform:rotate(360deg)}}
-@media(max-width:1050px){.solmaria-window{grid-template-columns:230px minmax(0,1fr)}.solmaria-context-bar{grid-template-columns:1fr 1fr}.solmaria-context-template{grid-column:1}.solmaria-context-browse{grid-column:2;grid-row:2}.solmaria-preset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.solmaria-overlay{padding:0}.solmaria-window,.solmaria-window.is-history-hidden{position:relative;display:block;width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.solmaria-main{height:100%;width:100%}.solmaria-history{position:absolute;z-index:2;inset:0 auto 0 0;width:min(310px,84vw);height:100%;box-shadow:12px 0 35px rgba(0,0,0,.18)}.solmaria-history.is-closed{display:none}.solmaria-mobile-history{display:grid}.solmaria-desktop-history{display:none}.solmaria-header{align-items:flex-start;padding:10px 11px}.solmaria-header-title{gap:7px}.solmaria-header-title h2{font-size:13px}.solmaria-header-title small{font-size:8px}.solmaria-header-avatar{width:33px;height:33px}.solmaria-header-actions{gap:6px}.solmaria-connection-pill{display:none}.solmaria-folder-context{max-width:130px;padding:7px;font-size:9px}.solmaria-close{width:31px;height:31px}.solmaria-context-bar{grid-template-columns:1fr 1fr;gap:8px;padding:9px 11px}.solmaria-context-template{grid-column:1/-1}.solmaria-context-browse{grid-column:1/-1;grid-row:auto;width:100%}.solmaria-context-bar label select{padding:7px;font-size:10px}.solmaria-chat-scroll{padding:14px 10px}.solmaria-welcome h3{font-size:18px}.solmaria-welcome>p{font-size:10px}.solmaria-preset-grid{grid-template-columns:1fr 1fr;gap:7px;margin-top:13px}.solmaria-preset-card{padding:9px;column-gap:7px}.solmaria-preset-card>small{font-size:8px}.solmaria-preset-card>b{font-size:9px}.solmaria-message-bubble{max-width:93%;padding:9px 11px}.solmaria-message-bubble p{font-size:10px}.solmaria-composer-area{padding:0 8px 7px}.solmaria-composer{padding:8px}.solmaria-composer>textarea{min-height:60px;font-size:11px}.solmaria-browser-backdrop{padding:0}.solmaria-browser-modal{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.solmaria-browser-modal footer{align-items:flex-start;flex-direction:column}.solmaria-use-folder{width:100%;justify-content:center}.solmaria-proposal{padding:12px}.solmaria-proposal-actions{flex-direction:column}.solmaria-proposal-actions button{width:100%}}
-@media(max-width:390px){.solmaria-preset-grid{grid-template-columns:1fr}.solmaria-preset-card>small{min-height:0}.solmaria-header-title small{display:none}.solmaria-context-bar{grid-template-columns:1fr}.solmaria-context-template,.solmaria-context-browse{grid-column:1}}
+.solmaria-task-page,
+.solmaria-task-page * { box-sizing: border-box; }
+.solmaria-task-page {
+  position: relative; display: flex; flex-direction: column; width: 100%; min-width: 0;
+  min-height: 100%; color: var(--ink, #1e293b); background: var(--bg, #f4f7fb);
+}
+.solmaria-task-header {
+  display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 18px;
+  min-height: 66px; padding: 10px 22px; color: #fff; background: #075087;
+  border-bottom: 3px solid #e47b26;
+}
+.solmaria-task-brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.solmaria-task-brand>span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: white; background: #ffffff20; }
+.solmaria-task-brand h1 { margin: 0; color: white; font-size: 18px; line-height: 1.2; }
+.solmaria-task-brand small { display: block; margin-top: 3px; color: #dceaf5; font-size: 8px; font-weight: 850; letter-spacing: .13em; }
+.solmaria-task-header-actions { display: flex; align-items: center; gap: 12px; }
+.solmaria-task-status { display: flex; align-items: center; gap: 7px; max-width: 240px; overflow: hidden; color: #e4edf5; font-size: 10px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.solmaria-task-status i { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: #e3ae55; }
+.solmaria-task-status.is-connected i { background: #43d39b; }
+.solmaria-task-connect,.solmaria-task-close { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 11px; border: 1px solid #ffffff4b; border-radius: 9px; color: white; background: #ffffff12; cursor: pointer; }
+.solmaria-task-close { width: 36px; padding: 0; }
+.solmaria-task-main { display: flex; flex: 1 1 auto; flex-direction: column; width: min(1060px,100%); min-width: 0; margin: 0 auto; padding: clamp(24px,4vw,48px) clamp(14px,3vw,28px) 30px; }
+.solmaria-task-intro { display: flex; flex-direction: column; align-items: center; margin: 10px auto 30px; max-width: 690px; text-align: center; }
+.solmaria-task-intro-icon { display: grid; place-items: center; width: 60px; height: 60px; border: 1px solid #0b72b533; border-radius: 18px; color: #075c9e; background: #075c9e0c; }
+.solmaria-task-eyebrow { margin: 16px 0 7px; color: #075c9e; font-size: 9px; font-weight: 900; letter-spacing: .17em; }
+.solmaria-task-intro h2 { margin: 0; color: var(--ink,#17243a); font-size: clamp(23px,3vw,31px); line-height: 1.2; letter-spacing: -.03em; }
+.solmaria-task-intro>p:not(.solmaria-task-eyebrow) { max-width: 620px; margin: 11px auto 0; color: var(--muted,#64748b); font-size: 12px; line-height: 1.75; }
+.solmaria-task-new { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; margin-top: 20px; padding: 0 17px; border: 0; border-radius: 10px; color: white; background: #075c9e; font-size: 11px; font-weight: 850; box-shadow: 0 5px 14px #075c9e25; cursor: pointer; }
+.solmaria-task-new:disabled,.solmaria-task-card:disabled { opacity: .48; cursor: not-allowed; }
+.solmaria-task-disconnected { margin-top: 10px; color: #a34b34; font-size: 10px; }
+.solmaria-task-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 11px; width: 100%; }
+.solmaria-task-card { display: flex; align-items: center; gap: 13px; min-width: 0; min-height: 80px; padding: 14px; border: 1px solid var(--line,#dce4ee); border-radius: 12px; color: var(--ink,#1e293b); background: var(--card,#fff); text-align: left; cursor: pointer; transition: border-color .15s,transform .15s,box-shadow .15s; }
+.solmaria-task-card:hover:not(:disabled) { transform: translateY(-1px); border-color: #075c9e66; box-shadow: 0 7px 20px #12334b0c; }
+.solmaria-task-card-icon { display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; border-radius: 11px; color: #075c9e; background: #075c9e12; }
+.solmaria-task-card-copy { display: grid; flex: 1 1 auto; gap: 5px; min-width: 0; }
+.solmaria-task-card-copy b { font-size: 11px; font-weight: 850; }
+.solmaria-task-card-copy small { color: var(--muted,#64748b); font-size: 10px; line-height: 1.5; }
+.solmaria-task-card-chevron { flex: 0 0 auto; color: var(--muted,#64748b); }
+.solmaria-task-assurance { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 25px; color: var(--muted,#64748b); font-size: 10px; }
+.solmaria-task-assurance svg { color: #13815a; }
+.solmaria-task-notice,.solmaria-task-error { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 11px; line-height: 1.5; }
+.solmaria-task-notice { color: #13754e; background: #16865a16; }
+.solmaria-task-error { color: #b33b36; background: #b33b3615; }
+.solmaria-task-overlay,.solmaria-picker-overlay {
+  position: fixed; z-index: 1500; inset: 0; display: grid; place-items: center;
+  padding: 18px; background: #03172bb8; backdrop-filter: blur(5px);
+}
+.solmaria-task-dialog,.solmaria-picker-dialog {
+  display: flex; flex-direction: column; width: min(760px,100%); max-height: min(900px,94dvh);
+  min-height: 0; overflow: hidden; border: 1px solid var(--line,#dce4ee); border-radius: 17px;
+  color: var(--ink,#1e293b); background: var(--card,#fff); box-shadow: 0 28px 90px #0005;
+}
+.solmaria-task-dialog-header,.solmaria-picker-header {
+  display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 17px 20px; border-bottom: 1px solid var(--line,#dce4ee); background: var(--card,#fff);
+}
+.solmaria-task-dialog-header p { margin: 0 0 4px; color: #075c9e; font-size: 8px; font-weight: 900; letter-spacing: .14em; }
+.solmaria-task-dialog-header h2 { margin: 0; color: var(--ink,#1e293b); font-size: 18px; }
+.solmaria-task-dialog-header .solmaria-task-close,.solmaria-picker-header .solmaria-task-close { border-color: var(--line,#dce4ee); color: var(--muted,#64748b); background: var(--surface,#f3f6fa); }
+.solmaria-task-form,.solmaria-task-review,.solmaria-task-done {
+  display: grid; gap: 14px; min-height: 0; overflow: auto; padding: 18px 20px 20px;
+}
+.solmaria-task-field { display: grid; gap: 7px; min-width: 0; color: var(--ink,#1e293b); font-size: 10px; font-weight: 850; }
+.solmaria-task-field>span { color: var(--muted,#536477); }
+.solmaria-task-field input,.solmaria-task-field select,.solmaria-task-field textarea {
+  display: block; width: 100%; min-width: 0; max-width: 100%; padding: 10px 11px; border: 1px solid var(--line,#dce4ee);
+  border-radius: 9px; outline: none; color: var(--ink,#1e293b); background: var(--bg,#f7f9fc); font-family: inherit; font-size: 11px; line-height: 1.5;
+}
+.solmaria-task-field input:focus,.solmaria-task-field select:focus,.solmaria-task-field textarea:focus { border-color: #075c9e; box-shadow: 0 0 0 3px #075c9e14; }
+.solmaria-task-field textarea { min-height: 115px; resize: vertical; }
+.solmaria-task-field small { color: var(--muted,#64748b); font-size: 9px; font-weight: 500; line-height: 1.5; }
+.solmaria-task-picker-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.solmaria-task-selected { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line,#dce4ee); border-radius: 9px; color: var(--muted,#64748b); background: var(--bg,#f7f9fc); }
+.solmaria-task-selected.has-selection { color: var(--ink,#1e293b); }
+.solmaria-task-selected>span { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.solmaria-task-selected button { flex: 0 0 22px; width: 22px; height: 22px; border: 0; border-radius: 6px; color: var(--muted,#64748b); background: transparent; cursor: pointer; }
+.solmaria-task-picker-button { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 11px; border: 1px solid #075c9e55; border-radius: 9px; color: #075c9e; background: #075c9e0c; font-size: 9px; font-weight: 850; cursor: pointer; }
+.solmaria-task-picker-button:disabled { opacity: .45; cursor: not-allowed; }
+.solmaria-task-attachments { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.solmaria-task-attachments small { color: var(--muted,#64748b); font-size: 9px; }
+.solmaria-task-attachment { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 9px; border: 1px solid var(--line,#dce4ee); border-radius: 8px; }
+.solmaria-task-attachment>span { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink,#1e293b); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.solmaria-task-attachment small { color: var(--muted,#64748b); font-size: 8px; }
+.solmaria-task-attachment button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; color: var(--muted,#64748b); background: transparent; cursor: pointer; }
+.solmaria-task-warning { margin: 0; padding: 10px 12px; border-radius: 8px; color: #945b16; background: #dc9c2417; font-size: 10px; line-height: 1.5; }
+.solmaria-task-questions { display: grid; gap: 5px; padding: 11px 12px; border-left: 3px solid #d79a31; border-radius: 8px; color: var(--ink,#1e293b); background: #d79a3112; font-size: 10px; }
+.solmaria-task-questions p { margin: 0; line-height: 1.5; }
+.solmaria-task-hint { color: var(--muted,#64748b); font-size: 9px; }
+.solmaria-task-form-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 3px; padding-top: 13px; border-top: 1px solid var(--line,#dce4ee); }
+.solmaria-task-primary,.solmaria-task-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 39px; padding: 0 13px; border: 1px solid transparent; border-radius: 9px; font-size: 10px; font-weight: 850; cursor: pointer; }
+.solmaria-task-primary { color: white; background: #075c9e; }
+.solmaria-task-secondary { border-color: var(--line,#dce4ee); color: var(--ink,#1e293b); background: var(--surface,#f2f5f9); }
+.solmaria-task-primary:disabled,.solmaria-task-secondary:disabled { opacity: .5; cursor: not-allowed; }
+.solmaria-task-review-status { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 9px; color: #13754e; background: #16865a12; font-size: 10px; line-height: 1.5; }
+.solmaria-task-review-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.solmaria-task-review-grid>div { display: grid; gap: 5px; min-width: 0; padding: 10px; border: 1px solid var(--line,#dce4ee); border-radius: 9px; }
+.solmaria-task-review-grid small { color: var(--muted,#64748b); font-size: 8px; font-weight: 900; letter-spacing: .08em; }
+.solmaria-task-review-grid b { overflow-wrap: anywhere; color: var(--ink,#1e293b); font-size: 10px; }
+.solmaria-task-content-preview { min-height: 310px !important; font-size: 10px !important; line-height: 1.65 !important; white-space: pre-wrap; }
+.solmaria-task-summary { margin: 0; padding: 10px 12px; border-radius: 8px; color: var(--muted,#64748b); background: var(--surface,#f2f5f9); font-size: 10px; line-height: 1.55; }
+.solmaria-task-footnote { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--muted,#64748b); font-size: 9px; }
+.solmaria-task-done { justify-items: center; align-content: center; min-height: 290px; text-align: center; }
+.solmaria-task-done>span { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 18px; color: #12835b; background: #12835b14; }
+.solmaria-task-done h3 { margin: 4px 0 0; font-size: 20px; }
+.solmaria-task-done p { max-width: 470px; margin: 0; color: var(--muted,#64748b); font-size: 11px; line-height: 1.6; }
+.solmaria-task-done>b { font-size: 11px; }
+.solmaria-task-done>a { display: inline-flex; align-items: center; gap: 7px; color: #075c9e; font-size: 10px; font-weight: 850; text-decoration: none; }
+.solmaria-task-done .solmaria-task-form-footer { width: 100%; margin-top: 13px; }
+.solmaria-task-spin { animation: solmaria-task-rotate 1s linear infinite; }
+@keyframes solmaria-task-rotate { to { transform: rotate(360deg); } }
+.solmaria-picker-overlay { z-index: 1600; }
+.solmaria-picker-dialog { width: min(720px,100%); }
+.solmaria-picker-header>div { display: flex; align-items: center; gap: 10px; color: #075c9e; }
+.solmaria-picker-header h3 { margin: 0; color: var(--ink,#1e293b); font-size: 14px; }
+.solmaria-picker-header small { display: block; margin-top: 3px; color: var(--muted,#64748b); font-size: 9px; }
+.solmaria-picker-header .solmaria-task-close { margin-left: auto; }
+.solmaria-picker-crumbs { display: flex; align-items: center; gap: 5px; min-height: 41px; overflow: auto; padding: 6px 16px; border-bottom: 1px solid var(--line,#dce4ee); white-space: nowrap; }
+.solmaria-picker-crumbs>button,.solmaria-picker-crumbs span button { padding: 5px 7px; border: 0; border-radius: 6px; color: var(--muted,#64748b); background: transparent; font-size: 9px; cursor: pointer; }
+.solmaria-picker-crumbs button.is-current { color: #075c9e; background: #075c9e12; font-weight: 850; }
+.solmaria-picker-crumbs span { display: flex; align-items: center; gap: 4px; color: var(--muted,#64748b); }
+.solmaria-picker-search { display: flex; gap: 7px; margin: 10px 14px; padding: 7px 9px; border: 1px solid var(--line,#dce4ee); border-radius: 8px; }
+.solmaria-picker-search input { flex: 1 1 auto; min-width: 0; border: 0; outline: 0; color: var(--ink,#1e293b); background: transparent; font-size: 10px; }
+.solmaria-picker-search button { padding: 5px 9px; border: 1px solid var(--line,#dce4ee); border-radius: 6px; color: var(--ink,#1e293b); background: var(--surface,#f2f5f9); font-size: 9px; font-weight: 800; cursor: pointer; }
+.solmaria-picker-list { min-height: 170px; max-height: min(440px,55dvh); overflow: auto; padding: 0 14px 10px; }
+.solmaria-picker-item { display: flex; align-items: center; gap: 9px; min-height: 47px; padding: 6px 7px; border-bottom: 1px solid var(--line,#dce4ee); color: #075c9e; }
+.solmaria-picker-item>span { display: grid; flex: 1 1 auto; gap: 3px; min-width: 0; color: var(--ink,#1e293b); }
+.solmaria-picker-item b { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.solmaria-picker-item small { color: var(--muted,#64748b); font-size: 8px; }
+.solmaria-picker-use { min-height: 28px; padding: 0 8px; border: 1px solid #075c9e44; border-radius: 7px; color: #075c9e; background: #075c9e0b; font-size: 8px; font-weight: 850; cursor: pointer; }
+.solmaria-picker-use:disabled { opacity: .35; cursor: not-allowed; }
+.solmaria-picker-open { display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 6px; color: var(--muted,#64748b); background: var(--surface,#f2f5f9); cursor: pointer; }
+.solmaria-picker-empty { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 120px; color: var(--muted,#64748b); font-size: 10px; }
+.solmaria-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 15px; border-top: 1px solid var(--line,#dce4ee); background: var(--surface,#f2f5f9); }
+.solmaria-picker-footer>span { color: var(--muted,#64748b); font-size: 9px; }
+.solmaria-picker-footer .solmaria-task-primary { min-height: 34px; }
+@media(max-width:760px) {
+  .solmaria-task-header { min-height: 58px; padding: 8px 12px; }
+  .solmaria-task-status { max-width: 125px; font-size: 8px; }
+  .solmaria-task-main { padding: 24px 12px 24px; }
+  .solmaria-task-intro { margin: 0 auto 23px; }
+  .solmaria-task-options { grid-template-columns: 1fr; gap: 8px; }
+  .solmaria-task-card { min-height: 68px; padding: 11px; }
+  .solmaria-task-overlay,.solmaria-picker-overlay { padding: 0; }
+  .solmaria-task-dialog,.solmaria-picker-dialog { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+  .solmaria-task-dialog-header,.solmaria-picker-header { padding: 14px 13px; }
+  .solmaria-task-form,.solmaria-task-review,.solmaria-task-done { padding: 14px 13px max(18px,env(safe-area-inset-bottom)); }
+  .solmaria-task-picker-row { flex-direction: column; }
+  .solmaria-task-picker-button { min-height: 36px; width: 100%; }
+  .solmaria-task-review-grid { grid-template-columns: 1fr; }
+  .solmaria-task-form-footer { flex-direction: column-reverse; }
+  .solmaria-task-form-footer button { width: 100%; min-height: 43px; }
+  .solmaria-picker-list { max-height: none; flex: 1 1 auto; }
+  .solmaria-picker-footer { align-items: stretch; flex-direction: column; }
+  .solmaria-picker-footer .solmaria-task-primary { width: 100%; min-height: 42px; }
+}
+:root[data-theme="dark"] .solmaria-task-page { background: #0e1a2a; }
