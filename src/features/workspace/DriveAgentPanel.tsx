@@ -30,7 +30,12 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
   const [scanBusy, setScanBusy] = useState(false);
   const [scan, setScan] = useState<DriveScan | null>(null);
   const [indexedFiles, setIndexedFiles] = useState<IndexedFile[]>([]);
-  const [indexedTotal, setIndexedTotal] = useState(0);\n  const [contentBusy, setContentBusy] = useState(false);\n  const [contentOffset, setContentOffset] = useState(0);\n  const [contentSummary, setContentSummary] = useState("");\n  const [analysisBusy, setAnalysisBusy] = useState(false);\n  const [analysisMarkdown, setAnalysisMarkdown] = useState("");
+  const [indexedTotal, setIndexedTotal] = useState(0);
+  const [contentBusy, setContentBusy] = useState(false);
+  const [contentOffset, setContentOffset] = useState(0);
+  const [contentSummary, setContentSummary] = useState("");
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisMarkdown, setAnalysisMarkdown] = useState("");
   const [actions, setActions] = useState<DriveAction[]>([]);
   const [planBusy, setPlanBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState("");
