@@ -274,6 +274,10 @@ Deno.serve(async (request) => {
         "titulo": ["title", "titulo do procedimento", "nome do procedimento", "nome do documento"],
         "numero": ["number", "pop numero", "identificador", "codigo", "código"],
         "objetivo": ["objective", "finalidade"],
+        "procedimento": ["procedure", "procedimentos", "etapas", "passo a passo", "descricao do procedimento", "procedimento operacional", "execucao do procedimento"],
+        "procedure": ["procedimento", "procedimentos", "etapas", "passo a passo", "descricao do procedimento", "procedimento operacional", "execucao do procedimento"],
+        "etapas do procedimento": ["procedimento", "procedure", "passo a passo"],
+        "descricao do procedimento": ["procedimento", "procedure", "etapas do procedimento"],
         "elaborado por": ["autor", "author", "responsavel pela elaboracao", "responsável pela elaboração"],
         "autor": ["elaborado por", "responsavel pela elaboracao", "responsável pela elaboração"],
         "revisado por": ["revisor", "reviewer", "responsavel pela revisao", "responsável pela revisão"],
@@ -337,6 +341,96 @@ Deno.serve(async (request) => {
         }
       };
       inspect(bodyContent);
+      // Preenche seções em que o título (ex.: PROCEDIMENTO) aparece sozinho e o conteúdo fica abaixo.
+      const procedureValue = findValue("PROCEDIMENTO") || findValue("ETAPAS DO PROCEDIMENTO") || "";
+      const isProcedureHeading = (value: string) => {
+        const cleaned = value.replace(/\n/g, " ").replace(/^\s*\d+(?:\.\d+)*\s*/, "").replace(/:$/, "").trim();
+        const key = normalize(cleaned);
+        return ["procedimento", "procedimentos", "procedimento operacional", "etapas do procedimento",
+          "descricao do procedimento", "passo a passo", "execucao do procedimento"].includes(key);
+      };
+      const sectionParagraphText = (element: any) => (element?.paragraph?.elements || [])
+        .map((part: any) => part.textRun?.content || "").join("").replace(/\n+$/g, "").trim();
+      const sectionParagraphIndex = (element: any) =>
+        Number(element?.startIndex ?? element?.paragraph?.elements?.[0]?.startIndex ?? 0);
+      const isSectionPlaceholder = (value: string) => {
+        const v = value.trim();
+        return !v || /^[_ .-]{3,}$/.test(v) || /^\{\{[^}]+\}\}$/.test(v) ||
+          /^\[\[?[^\]]+\]\]?$/.test(v) ||
+          /^(preencher|a preencher|inserir|informar|descrever|indicar|especificar|digite|exemplo:)\b/i.test(v);
+      };
+      const fillProcedureSections = (content: any[]) => {
+        const items = content || [];
+        for (let i = 0; i < items.length; i++) {
+          const element = items[i];
+          if (element.paragraph && procedureValue && isProcedureHeading(sectionParagraphText(element))) {
+            const next = items[i + 1];
+            if (next?.paragraph) {
+              const nextText = sectionParagraphText(next);
+              if (isSectionPlaceholder(nextText)) {
+                if (nextText) replacements.push({ searchText: nextText, replaceText: procedureValue, label: "PROCEDIMENTO" });
+                else {
+                  const index = sectionParagraphIndex(next);
+                  if (index > 0) insertions.push({ index, text: procedureValue + "\n", label: "PROCEDIMENTO" });
+                }
+                filledLabels.push("PROCEDIMENTO");
+              }
+            }
+            if (next?.table) {
+              let placed = false;
+              for (const row of next.table.tableRows || []) {
+                for (const cell of row.tableCells || []) {
+                  const cellText = textOf(cell.content || []).trim();
+                  if (!isSectionPlaceholder(cellText)) continue;
+                  const paragraph = (cell.content || []).find((item: any) => item.paragraph);
+                  if (!paragraph) continue;
+                  if (cellText) replacements.push({ searchText: cellText, replaceText: procedureValue, label: "PROCEDIMENTO" });
+                  else {
+                    const index = sectionParagraphIndex(paragraph) || Number(cell.startIndex) + 1;
+                    if (index > 0) insertions.push({ index, text: procedureValue + "\n", label: "PROCEDIMENTO" });
+                  }
+                  filledLabels.push("PROCEDIMENTO");
+                  placed = true;
+                  break;
+                }
+                if (placed) break;
+              }
+            }
+          }
+          if (element.table && procedureValue) {
+            const rows = element.table.tableRows || [];
+            for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+              const row = rows[rowIndex];
+              const cells = row.tableCells || [];
+              const headingCell = cells.find((cell: any) => isProcedureHeading(textOf(cell.content || [])));
+              if (headingCell) {
+                const rowCandidates = [row, rows[rowIndex + 1]].filter(Boolean);
+                let placed = false;
+                for (const candidateRow of rowCandidates) {
+                  for (const cell of candidateRow.tableCells || []) {
+                    const cellText = textOf(cell.content || []).trim();
+                    if (isProcedureHeading(cellText)) continue;
+                    if (!isSectionPlaceholder(cellText)) continue;
+                    const paragraph = (cell.content || []).find((item: any) => item.paragraph);
+                    if (!paragraph) continue;
+                    if (cellText) replacements.push({ searchText: cellText, replaceText: procedureValue, label: "PROCEDIMENTO" });
+                    else {
+                      const index = sectionParagraphIndex(paragraph) || Number(cell.startIndex) + 1;
+                      if (index > 0) insertions.push({ index, text: procedureValue + "\n", label: "PROCEDIMENTO" });
+                    }
+                    filledLabels.push("PROCEDIMENTO");
+                    placed = true;
+                    break;
+                  }
+                  if (placed) break;
+                }
+              }
+              for (const cell of cells) fillProcedureSections(cell.content || []);
+            }
+          }
+        }
+      };
+      fillProcedureSections(bodyContent);
       // Explicit {{FIELD}} placeholders outside tables are also supported without reconstructing the document.
       const replaceTokens = (content: any[]) => {
         for (const element of content || []) {
@@ -356,6 +450,12 @@ Deno.serve(async (request) => {
         requests.push({ replaceAllText: { containsText: { text: replacement.searchText, matchCase: true }, replaceText: replacement.replaceText } });
         filledLabels.push(replacement.label);
       }
+      const uniqueInsertions = new Map<number, { index: number; text: string; label: string }>();
+      for (const insertion of insertions) {
+        const existing = uniqueInsertions.get(insertion.index);
+        if (!existing || (insertion.label === "PROCEDIMENTO" && existing.label !== "PROCEDIMENTO")) uniqueInsertions.set(insertion.index, insertion);
+      }
+      insertions.splice(0, insertions.length, ...uniqueInsertions.values());
       insertions.sort((a, b) => b.index - a.index);
       for (const insertion of insertions) requests.push({ insertText: { location: { index: insertion.index }, text: insertion.text } });
       if (!requests.length) return response(409, { error: "template_fields_not_found", message: "Não encontrei campos vazios ao lado dos rótulos do template. O modelo precisa conter células de preenchimento vazias ou marcadores {{CAMPO}}.", filled_count: 0 }, origin);

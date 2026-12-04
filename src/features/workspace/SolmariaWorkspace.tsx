@@ -47,6 +47,8 @@ type Proposal = {
 type EncodedAttachment = { name: string; mime_type: string; base64: string };
 
 const GOOGLE_DOC = "application/vnd.google-apps.document";
+const DEFAULT_POP_TEMPLATE_ID = "1rBBxJRcyNiBY7Fy9eibpBSZ_ctgmzyfL";
+const DEFAULT_POP_TEMPLATE: DriveItem = { id: DEFAULT_POP_TEMPLATE_ID, name: "Template POP SolMar Celeris (padrão)", mimeType: GOOGLE_DOC };
 const GOOGLE_SLIDES = "application/vnd.google-apps.presentation";
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -334,7 +336,7 @@ export default function SolmariaWorkspace({
     setAnalyzingSource(false);
     setSourceAnalysisError("");
     setDestinationFolder(null);
-    setTemplateFile(null);
+    setTemplateFile(type === "create_document" ? DEFAULT_POP_TEMPLATE : null);
     setTargetFile(null);
     setProposal(null);
     setPrepareMessage("");
@@ -460,6 +462,8 @@ export default function SolmariaWorkspace({
   function applySourceDetection(detection: NonNullable<typeof sourceDetection>) {
     if (detection.document_type && documentTypes.some(item => item.value === detection.document_type)) {
       setDocumentType(detection.document_type);
+      if (detection.document_type === "POP") { if (!templateFile || templateFile.id === DEFAULT_POP_TEMPLATE_ID) setTemplateFile(DEFAULT_POP_TEMPLATE); }
+      else if (templateFile?.id === DEFAULT_POP_TEMPLATE_ID) setTemplateFile(null);
       if (!instructionsCustomized) setInstructions(defaultInstructions(taskType, detection.document_type));
     }
     if (detection.sector && sectors.includes(detection.sector)) setSector(detection.sector);
@@ -764,7 +768,8 @@ export default function SolmariaWorkspace({
                       const nextType = event.target.value;
                       setDocumentType(nextType);
                       if (!instructionsCustomized) setInstructions(defaultInstructions(taskType, nextType));
-                      if (templateFile && !isCompatibleTemplate(templateFile, nextType)) setTemplateFile(null);
+                      if (nextType === "POP") { if (!templateFile || templateFile.id === DEFAULT_POP_TEMPLATE_ID) setTemplateFile(DEFAULT_POP_TEMPLATE); }
+                      else if (templateFile?.id === DEFAULT_POP_TEMPLATE_ID || (templateFile && !isCompatibleTemplate(templateFile, nextType))) setTemplateFile(null);
                     }}>
                       {documentTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
                     </select>
@@ -921,10 +926,11 @@ export default function SolmariaWorkspace({
                       <div className={"solmaria-task-selected " + (templateFile ? "has-selection" : "")}>
                         <FileText size={16} />
                         <span>{templateFile?.name || "Selecione um modelo para continuar"}</span>
-                        {templateFile && <button type="button" onClick={() => setTemplateFile(null)} aria-label="Remover template">×</button>}
+                        {templateFile && templateFile.id !== DEFAULT_POP_TEMPLATE_ID && <button type="button" onClick={() => setTemplateFile(documentType === "POP" ? DEFAULT_POP_TEMPLATE : null)} aria-label="Restaurar template padrão">×</button>}
                       </div>
-                      <button type="button" className="solmaria-task-picker-button" onClick={() => void openPicker("template")}>Escolher template</button>
+                      <button type="button" className="solmaria-task-picker-button" onClick={() => void openPicker("template")}>{templateFile ? "Alterar template" : "Escolher template"}</button>
                     </div>
+                    {documentType === "POP" && templateFile?.id === DEFAULT_POP_TEMPLATE_ID && <small className="solmaria-task-template-default">Modelo padrão pré-selecionado. Você pode substituí-lo por outro template do Drive.</small>}
                     <small>{documentType === "Apresentação PowerPoint"
                       ? "Obrigatório: arquivo .pptx ou Google Apresentações. Quando o modelo for PowerPoint, o resultado será salvo em .pptx."
                       : "Obrigatório: arquivo .docx ou Google Docs. Quando o modelo for Word, o resultado será salvo em .docx. O original será preservado."}</small>

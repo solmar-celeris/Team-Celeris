@@ -217,3 +217,5 @@
   .solmaria-source-analysis-error { align-items:flex-start; flex-direction:column; }
   .solmaria-source-analysis-error button { padding:4px 0; }
 }
+
+.solmaria-task-template-default { display:block; margin-top:5px; color:var(--muted,#64748b); font-size:9px; line-height:1.45; }

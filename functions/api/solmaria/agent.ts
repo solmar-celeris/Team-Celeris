@@ -268,7 +268,8 @@ export async function onRequestPost({request,env}:Ctx){
    const desiredName=taskType==="create_document"?buildOutputFileName(documentType,sector,naming):requestedName;
    const destinationId=validId(body.destination_folder_id)?String(body.destination_folder_id):"";
    const targetId=validId(body.target_file_id)?String(body.target_file_id):"";
-   const templateId=validId(body.template_file_id)?String(body.template_file_id):"";
+   const defaultPopTemplateId="1rBBxJRcyNiBY7Fy9eibpBSZ_ctgmzyfL";
+   const templateId=validId(body.template_file_id)?String(body.template_file_id):(taskType==="create_document"&&documentType==="POP"?defaultPopTemplateId:"");
    const documentMetadata=body.document_metadata&&typeof body.document_metadata==="object"?{
     author:String(body.document_metadata.author||"").trim().slice(0,160),
     reviewer:String(body.document_metadata.reviewer||"").trim().slice(0,160),
@@ -485,8 +486,8 @@ export async function onRequestPost({request,env}:Ctx){
      const layoutLabels=(Array.isArray(templateLayout?.tables)?templateLayout.tables:[])
       .flatMap((table:any)=>(Array.isArray(table.rows)?table.rows:[]).flatMap((row:any)=>(Array.isArray(row.cells)?row.cells:[]).map((cell:any)=>String(cell.text||"").trim()).filter(Boolean)));
      const procedureTemplateLabel=layoutLabels.find((label:string)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/i.test(normalizeLabel(label)));
-     if(sourceProcedure&&procedureTemplateLabel&&!fields.some((field:any)=>normalizeLabel(field.label)===normalizeLabel(procedureTemplateLabel))){
-      fields.push({label:procedureTemplateLabel,value:sourceProcedure});
+     if(sourceProcedure&&!fields.some((field:any)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/.test(normalizeLabel(field.label)))){
+      fields.push({label:procedureTemplateLabel||"PROCEDIMENTO",value:sourceProcedure});
      }
      if(documentType==="POP"&&!sourceProcedure.trim())return out({error:"Não foi possível identificar etapas operacionais suficientes no arquivo anexado para preencher o campo PROCEDIMENTO. Nenhum documento vazio foi criado. Anexe um material que descreva as atividades ou operações."},422);
      if(!fields.length)return out({error:"O template não apresentou campos identificáveis para preenchimento. O arquivo original foi preservado."},422);
