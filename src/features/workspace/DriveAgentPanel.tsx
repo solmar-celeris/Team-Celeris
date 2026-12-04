@@ -237,7 +237,21 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
     finally { setBusy(false); }
   }
   async function openFile(file: DriveFile) {
-    setBusy(true); setError(""); setNotice("");
+    setError(""); setNotice("");
+    const inlineTypes = [
+      "application/vnd.google-apps.document",
+      "application/vnd.google-apps.spreadsheet",
+      "text/plain",
+      "text/csv",
+      "text/markdown",
+    ];
+    if (!inlineTypes.includes(file.mimeType)) {
+      const driveUrl = file.webViewLink || "https://drive.google.com/open?id=" + encodeURIComponent(file.id);
+      window.open(driveUrl, "_blank", "noopener,noreferrer");
+      setNotice("Este formato será aberto em uma nova aba do Google Drive.");
+      return;
+    }
+    setBusy(true);
     try {
       const result = await call("read_file", { file_id: file.id });
       setSelected(file); setContent(String(result.content || ""));
@@ -335,10 +349,10 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
               <div className="drive-agent-file-list">{files.map((file) => <button type="button" key={file.id} className={selected?.id === file.id ? "is-selected" : ""} onClick={() => void openFile(file)} disabled={busy}><FileText size={17}/><span><strong>{file.name}</strong><small>{file.mimeType === "application/vnd.google-apps.document" ? "Google Docs" : file.mimeType === "application/vnd.google-apps.spreadsheet" ? "Planilha Google" : file.mimeType}</small></span></button>)}{!files.length && <p className="drive-agent-empty">Nenhum arquivo encontrado.</p>}</div>
             </section>
             <section className="drive-agent-editor">{selected ? <>
-              <div className="drive-agent-section-heading"><div><p>EDIÇÃO</p><h3>{selected.name}</h3></div>{selected.webViewLink && <a href={selected.webViewLink} target="_blank" rel="noreferrer">Abrir no Drive</a>}</div>
-              <textarea value={content} onChange={(event) => setContent(event.target.value)} aria-label="Conteúdo do documento"/>
-              <button type="button" className="drive-agent-primary" onClick={() => void saveDocument()} disabled={busy}><Save size={16}/> Salvar alterações</button>
-              <small className="drive-agent-help">A edição direta é compatível com Google Docs. Planilhas são exportadas como CSV para consulta.</small>
+              <div className="drive-agent-section-heading"><div><p>{selected.mimeType === "application/vnd.google-apps.document" ? "EDIÇÃO" : "VISUALIZAÇÃO"}</p><h3>{selected.name}</h3></div>{selected.webViewLink && <a href={selected.webViewLink} target="_blank" rel="noreferrer">Abrir no Drive</a>}</div>
+              <textarea value={content} onChange={(event) => setContent(event.target.value)} readOnly={selected.mimeType !== "application/vnd.google-apps.document"} aria-label="Conteúdo do documento"/>
+              {selected.mimeType === "application/vnd.google-apps.document" && <button type="button" className="drive-agent-primary" onClick={() => void saveDocument()} disabled={busy}><Save size={16}/> Salvar alterações</button>}
+              <small className="drive-agent-help">{selected.mimeType === "application/vnd.google-apps.document" ? "Documento editável diretamente pela SolMarIA." : "Pré-visualização somente para leitura. Abra no Google Drive para editar ou trabalhar com recursos específicos do formato."}</small>
             </> : <>
               <div className="drive-agent-section-heading"><div><p>CRIAÇÃO</p><h3>Novo documento</h3></div><FilePlus2 size={19}/></div>
               <form className="drive-agent-create-form" onSubmit={(event) => void createDocument(event)}>
