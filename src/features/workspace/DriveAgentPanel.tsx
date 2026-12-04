@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, FilePlus2, FileText, FolderOpen, LoaderCircle, LogOut, RefreshCw, Save, Search, X, ArrowLeftRight, ScanSearch, ChevronRight, Database } from "lucide-react";
+import { Check, FilePlus2, FileText, FolderOpen, LoaderCircle, LogOut, RefreshCw, Save, Search, X, ArrowLeftRight, ScanSearch, Database } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "./drive-agent.css";
 
