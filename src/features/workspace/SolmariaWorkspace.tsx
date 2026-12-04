@@ -187,6 +187,11 @@ function taskIcon(icon: (typeof taskCards)[number]["icon"]) {
   return <FileText size={19} />;
 }
 
+function BadgeConfidence({ value }: { value: string }) {
+  const label = value === "alta" ? "Alta confiança" : value === "baixa" ? "Baixa confiança" : "Confiança média";
+  return <span className={"solmaria-source-confidence " + value}>{label}</span>;
+}
+
 export default function SolmariaWorkspace({
   client, isAdmin, onClose,
 }: {
@@ -219,6 +224,17 @@ export default function SolmariaWorkspace({
   const [instructions, setInstructions] = useState("");
   const [instructionsCustomized, setInstructionsCustomized] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
+  const [sourceAnalysis, setSourceAnalysis] = useState<Record<string, unknown> | null>(null);
+  const [sourceDetection, setSourceDetection] = useState<{
+    document_type?: string; sector?: string; title?: string; procedure_title?: string;
+    meeting_name?: string; meeting_date?: string; document_title?: string;
+    subject?: string; summary?: string; objective?: string; author?: string;
+    reviewer?: string; document_number?: string; reference_link?: string;
+    confidence?: string; reason?: string;
+  } | null>(null);
+  const [analyzingSource, setAnalyzingSource] = useState(false);
+  const [sourceAnalysisError, setSourceAnalysisError] = useState("");
+  const sourceAnalysisRequest = useRef(0);
   const [destinationFolder, setDestinationFolder] = useState<{ id: string; name: string } | null>(null);
   const [templateFile, setTemplateFile] = useState<DriveItem | null>(null);
   const [targetFile, setTargetFile] = useState<DriveItem | null>(null);
@@ -310,7 +326,13 @@ export default function SolmariaWorkspace({
     setDocumentTitle("");
     setInstructions(defaultInstructions(type, "POP"));
     setInstructionsCustomized(false);
+    sourceAnalysisRequest.current++;
+    sourceAnalysisRequest.current++;
     setAttachments([]);
+    setSourceAnalysis(null);
+    setSourceDetection(null);
+    setAnalyzingSource(false);
+    setSourceAnalysisError("");
     setDestinationFolder(null);
     setTemplateFile(null);
     setTargetFile(null);
@@ -356,6 +378,7 @@ export default function SolmariaWorkspace({
     if (needsName() && !desiredName.trim()) return false;
     if (taskType === "create_document" && !outputName) return false;
     if (taskType === "create_document" && attachments.length === 0) return false;
+    if (taskType === "create_document" && (!sourceAnalysis || analyzingSource)) return false;
     if (needsDestination() && !destinationFolder) return false;
     if (needsTarget() && !targetFile) return false;
     if (needsInstructions() && !instructions.trim()) return false;
@@ -437,13 +460,70 @@ export default function SolmariaWorkspace({
     setNotice("Template selecionado: " + item.name);
   }
 
+  function applySourceDetection(detection: NonNullable<typeof sourceDetection>) {
+    if (detection.document_type && documentTypes.some(item => item.value === detection.document_type)) {
+      setDocumentType(detection.document_type);
+      if (!instructionsCustomized) setInstructions(defaultInstructions(taskType, detection.document_type));
+    }
+    if (detection.sector && sectors.includes(detection.sector)) setSector(detection.sector);
+    if (detection.procedure_title) setProcedureTitle(detection.procedure_title);
+    if (detection.meeting_name) setMeetingName(detection.meeting_name);
+    if (detection.meeting_date) setMeetingDate(detection.meeting_date);
+    if (detection.document_title) setDocumentTitle(detection.document_title);
+    if (detection.author) setAuthor(detection.author);
+    if (detection.reviewer) setReviewer(detection.reviewer);
+    if (detection.document_number) setDocumentNumber(detection.document_number);
+    if (detection.reference_link) setReferenceLink(detection.reference_link);
+  }
+
+  async function analyzeUploadedFiles(files: File[]) {
+    const requestId = ++sourceAnalysisRequest.current;
+    setAnalyzingSource(true);
+    setSourceAnalysisError("");
+    setSourceAnalysis(null);
+    setSourceDetection(null);
+    try {
+      const encoded = await Promise.all(files.map(encodeAttachment));
+      const result = await request({ action: "analyze_source", attachments: encoded });
+      if (requestId !== sourceAnalysisRequest.current) return;
+      if (!result.source_analysis || !result.detection) throw new Error("A análise não retornou os dados do arquivo.");
+      setSourceAnalysis(result.source_analysis as Record<string, unknown>);
+      const detection = result.detection as NonNullable<typeof sourceDetection>;
+      setSourceDetection(detection);
+      applySourceDetection(detection);
+      setNotice("Leitura inicial concluída. Confira os dados detectados antes de continuar.");
+    } catch (cause) {
+      if (requestId !== sourceAnalysisRequest.current) return;
+      setSourceAnalysisError(cause instanceof Error ? cause.message : "Não foi possível analisar o arquivo.");
+    } finally {
+      if (requestId === sourceAnalysisRequest.current) setAnalyzingSource(false);
+    }
+  }
+
   function addAttachments(list: FileList | null) {
     if (!list) return;
     const incoming = Array.from(list);
     const remaining = Math.max(0, 4 - attachments.length);
     if (incoming.length > remaining) setError("O limite é de quatro anexos por tarefa.");
-    setAttachments(current => [...current, ...incoming.slice(0, remaining)]);
+    const next = [...attachments, ...incoming.slice(0, remaining)];
+    if (next.length === attachments.length) return;
+    setAttachments(next);
     if (attachmentInput.current) attachmentInput.current.value = "";
+    if (taskType === "create_document" || taskType === "update_document") void analyzeUploadedFiles(next);
+  }
+
+  function removeAttachment(index: number) {
+    const next = attachments.filter((_, currentIndex) => currentIndex !== index);
+    setAttachments(next);
+    setSourceAnalysis(null);
+    setSourceDetection(null);
+    if (next.length && (taskType === "create_document" || taskType === "update_document")) {
+      void analyzeUploadedFiles(next);
+    } else {
+      sourceAnalysisRequest.current++;
+      setAnalyzingSource(false);
+      setSourceAnalysisError("");
+    }
   }
 
   async function prepareTask(event: FormEvent<HTMLFormElement>) {
@@ -479,6 +559,7 @@ export default function SolmariaWorkspace({
         destination_folder_id: destinationFolder?.id || null,
         target_file_id: targetFile?.id || null,
         template_file_id: templateFile?.id || null,
+        source_analysis: sourceAnalysis,
         attachments: encoded,
       });
       if (result.needs_input) {
@@ -599,6 +680,55 @@ export default function SolmariaWorkspace({
 
             {step === "form" && (
               <form className="solmaria-task-form" onSubmit={event => void prepareTask(event)}>
+                {["create_document", "update_document"].includes(taskType) && (
+                  <section className="solmaria-source-first">
+                    <div className="solmaria-source-first-heading">
+                      <span className="solmaria-source-step">1</span>
+                      <div>
+                        <b>Comece pelo arquivo de origem</b>
+                        <small>Envie o material primeiro. A SolMarIA vai identificar o assunto, título, setor e tipo de documento antes de mostrar as demais opções.</small>
+                      </div>
+                    </div>
+                    <input ref={attachmentInput} type="file" hidden multiple onChange={event => addAttachments(event.target.files)} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*" />
+                    <button type="button" className="solmaria-source-upload" onClick={() => attachmentInput.current?.click()} disabled={analyzingSource || attachments.length >= 4}>
+                      <Paperclip size={19} />
+                      <span>{attachments.length ? "Adicionar outro arquivo" : "Selecionar arquivo(s)"}</span>
+                      <small>PDF, Word, Excel, PowerPoint, texto, imagem ou áudio · até 4 arquivos de 5 MB</small>
+                    </button>
+                    {attachments.map((file, index) => (
+                      <div className="solmaria-task-attachment" key={file.name + index}>
+                        <FileText size={14} /><span>{file.name}</span><small>{(file.size / 1024 / 1024).toFixed(2)} MB</small>
+                        <button type="button" onClick={() => removeAttachment(index)} aria-label={"Remover " + file.name}><X size={14} /></button>
+                      </div>
+                    ))}
+                    {analyzingSource && (
+                      <div className="solmaria-source-analysis-state" role="status">
+                        <LoaderCircle className="solmaria-task-spin" size={17} />
+                        <span><b>Lendo e interpretando o material…</b><small>Identificando título, setor, assunto, objetivo e tipo documental.</small></span>
+                      </div>
+                    )}
+                    {sourceAnalysisError && (
+                      <div className="solmaria-source-analysis-error">
+                        <p>{sourceAnalysisError}</p>
+                        <button type="button" onClick={() => void analyzeUploadedFiles(attachments)} disabled={!attachments.length || analyzingSource}>Tentar analisar novamente</button>
+                      </div>
+                    )}
+                    {sourceDetection && !analyzingSource && (
+                      <div className="solmaria-source-detection">
+                        <div className="solmaria-source-detection-title"><CheckCircle2 size={17} /><b>Identificação inicial realizada</b><BadgeConfidence value={sourceDetection.confidence || "media"} /></div>
+                        <div className="solmaria-source-detection-grid">
+                          <div><small>TIPO IDENTIFICADO</small><b>{sourceDetection.document_type || "Documento livre"}</b></div>
+                          <div><small>SETOR SUGERIDO</small><b>{sourceDetection.sector || "Não identificado"}</b></div>
+                          <div><small>TÍTULO DETECTADO</small><b>{sourceDetection.title || "Não identificado"}</b></div>
+                          <div className="wide"><small>ASSUNTO DO ARQUIVO</small><p>{sourceDetection.subject || sourceDetection.summary || "A análise não identificou um assunto explícito."}</p></div>
+                        </div>
+                        {sourceDetection.objective && <p className="solmaria-source-objective"><b>Objetivo identificado:</b> {sourceDetection.objective}</p>}
+                        <small className="solmaria-source-edit-hint">Essas informações foram usadas para preencher os campos seguintes. Você pode alterá-los.</small>
+                      </div>
+                    )}
+                    {attachments.length === 0 && <small className="solmaria-source-required">O envio do arquivo é o primeiro passo da atividade.</small>}
+                  </section>
+                )}
                 <label className="solmaria-task-field">
                   <span>Tipo de tarefa</span>
                   <select value={taskType} onChange={event => {
@@ -618,7 +748,6 @@ export default function SolmariaWorkspace({
                     setDocumentTitle("");
                     setInstructions(defaultInstructions(next, "POP"));
                     setInstructionsCustomized(false);
-                    setAttachments([]);
                     setDestinationFolder(null);
                     setTemplateFile(null);
                     setTargetFile(null);
@@ -626,7 +755,6 @@ export default function SolmariaWorkspace({
                     setPrepareMessage("");
                     setQuestions([]);
                     setError("");
-                    if (attachmentInput.current) attachmentInput.current.value = "";
                   }}>
                     {taskCards.map(card => <option key={card.type} value={card.type}>{card.title}</option>)}
                   </select>
@@ -817,24 +945,7 @@ export default function SolmariaWorkspace({
                   </div>
                 )}
 
-                {needsAttachments() && (
-                  <div className="solmaria-task-field">
-                    <span>Arquivo(s) de origem <b aria-hidden="true">*</b></span>
-                    <div className="solmaria-task-attachments">
-                      <input ref={attachmentInput} type="file" hidden multiple onChange={event => addAttachments(event.target.files)} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*" />
-                      <button type="button" className="solmaria-task-picker-button" onClick={() => attachmentInput.current?.click()} disabled={attachments.length >= 4}>
-                        <Paperclip size={15} /> Anexar arquivos
-                      </button>
-                      <small>Obrigatório para criação · até 4 arquivos · 5 MB por arquivo. A IA analisará o material antes de preencher o template.</small>
-                    </div>
-                    {attachments.map((file, index) => (
-                      <div className="solmaria-task-attachment" key={file.name + index}>
-                        <FileText size={14} /><span>{file.name}</span><small>{(file.size / 1024 / 1024).toFixed(2)} MB</small>
-                        <button type="button" onClick={() => setAttachments(current => current.filter((_, i) => i !== index))} aria-label={"Remover " + file.name}><X size={14} /></button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+
 
                 {taskType === "trash_file" && <p className="solmaria-task-warning">O item será enviado para a lixeira do Google Drive. Ele não será apagado permanentemente.</p>}
 

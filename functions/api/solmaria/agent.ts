@@ -135,6 +135,80 @@ async function analyzeSourceMaterials(env:any,attachments:any[]){
  const raw=typeof merge.response==="string"?merge.response:"";
  return parseJson(raw);
 }
+function normalizeSourceAnalysis(value:any){
+ if(!value||typeof value!=="object"||Array.isArray(value))return null;
+ const stringValue=(v:any,limit=5000)=>typeof v==="string"?v.trim().slice(0,limit):"";
+ const stringArray=(v:any,limit=40)=>Array.isArray(v)?v.slice(0,limit).map((x:any)=>stringValue(x,1000)).filter(Boolean):[];
+ const steps=Array.isArray(value.procedure_steps)?value.procedure_steps.slice(0,100).map((step:any,index:number)=>({
+  order:stringValue(step?.order,30)||String(index+1),
+  action:stringValue(step?.action,1500),
+  details:stringValue(step?.details,3000),
+  conditions:stringValue(step?.conditions,1500),
+  result:stringValue(step?.result,1500),
+  source_name:stringValue(step?.source_name,180)
+ })).filter((step:any)=>step.action||step.details):[];
+ if(!stringValue(value.objective)&&!steps.length&&!stringValue(value.scope))return null;
+ return {
+  objective:stringValue(value.objective),
+  scope:stringValue(value.scope),
+  procedure_steps:steps,
+  materials_equipment:stringArray(value.materials_equipment),
+  precautions:stringArray(value.precautions),
+  responsibilities:stringArray(value.responsibilities),
+  records:stringArray(value.records),
+  identifiers:stringArray(value.identifiers),
+  authors:stringArray(value.authors),
+  reviewers:stringArray(value.reviewers),
+  dates:stringArray(value.dates),
+  references:stringArray(value.references),
+  other_facts:stringArray(value.other_facts),
+  limitations:stringArray(value.limitations),
+  source_names:stringArray(value.source_names,8)
+ };
+}
+async function detectSourceMetadata(env:any,analysis:any,files:any[]){
+ const output=await env.AI.run(SOLMARIA_MODEL,{
+  messages:[
+   {role:"system",content:[
+    "Você é um classificador e analista de documentos de uma equipe de engenharia.",
+    "Analise a estrutura factual extraída dos arquivos e identifique o que eles realmente representam. Não se limite ao nome do arquivo.",
+    "Inferir o tipo documental pelo conteúdo: POP, Ata de reunião, Relatório técnico preliminar, Apresentação PowerPoint ou Documento livre.",
+    "Identifique o título mais fiel ao conteúdo, setor responsável apenas quando houver evidência, assunto central, resumo, objetivo e nome do procedimento/reunião.",
+    "Não confunda assunto com setor. Use apenas setores institucionais: Gestão, Financeiro, Marketing, Mecânica Naval, Elétrica, Telemetria. Se não houver evidência suficiente, retorne string vazia.",
+    "Use data ISO AAAA-MM-DD quando estiver explícita. Não invente datas. Não use versão como número de documento.",
+    "Procure autor, revisor, identificador numérico e referências nos dados extraídos. Não infira nomes de pessoas.",
+    "Retorne SOMENTE JSON válido: {\"document_type\":\"POP|Ata de reunião|Relatório técnico preliminar|Apresentação PowerPoint|Documento livre\",\"sector\":\"\",\"title\":\"\",\"procedure_title\":\"\",\"meeting_name\":\"\",\"meeting_date\":\"\",\"document_title\":\"\",\"subject\":\"\",\"summary\":\"\",\"objective\":\"\",\"author\":\"\",\"reviewer\":\"\",\"document_number\":\"\",\"reference_link\":\"\",\"confidence\":\"alta|media|baixa\",\"reason\":\"\"}."
+   ].join("\n")},
+   {role:"user",content:JSON.stringify({files:files.map((file:any)=>({name:file.name,mime_type:file.mime_type})),source_analysis:analysis})}
+  ],
+  max_tokens:1700,
+  temperature:.1
+ });
+ const raw=typeof output.response==="string"?output.response:"";
+ const parsed=parseJson(raw);
+ const allowed=["POP","Ata de reunião","Relatório técnico preliminar","Apresentação PowerPoint","Documento livre"];
+ const documentType=allowed.includes(String(parsed.document_type))?String(parsed.document_type):"Documento livre";
+ const allowedSectors=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"];
+ const sector=allowedSectors.includes(String(parsed.sector))?String(parsed.sector):"";
+ const date=typeof parsed.meeting_date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(parsed.meeting_date)?parsed.meeting_date:"";
+ return {
+  document_type:documentType,sector,
+  title:String(parsed.title||"").trim().slice(0,180),
+  procedure_title:String(parsed.procedure_title||"").trim().slice(0,140),
+  meeting_name:String(parsed.meeting_name||"").trim().slice(0,140),
+  meeting_date:date,
+  document_title:String(parsed.document_title||"").trim().slice(0,140),
+  subject:String(parsed.subject||"").trim().slice(0,1000),
+  summary:String(parsed.summary||"").trim().slice(0,3000),
+  objective:String(parsed.objective||analysis.objective||"").trim().slice(0,3000),
+  author:String(parsed.author||analysis.authors?.[0]||"").trim().slice(0,160),
+  reviewer:String(parsed.reviewer||analysis.reviewers?.[0]||"").trim().slice(0,160),
+  document_number:String(parsed.document_number||analysis.identifiers?.[0]||"").trim().slice(0,80),
+  reference_link:String(parsed.reference_link||analysis.references?.[0]||"").trim().slice(0,500),
+  confidence:["alta","media","baixa"].includes(String(parsed.confidence))?String(parsed.confidence):"baixa",
+  reason:String(parsed.reason||"").trim().slice(0,1000)
+ };
+}
 export async function onRequestPost({request,env}:Ctx){
  const auth=request.headers.get("Authorization")||"",key=request.headers.get("apikey")||"",url=request.headers.get("x-supabase-url")||"";
  if(!auth.startsWith("Bearer ")||!key||!url)return out({error:"Entre no Team Celeris."},401);
@@ -144,6 +218,21 @@ export async function onRequestPost({request,env}:Ctx){
   const status=await callDrive(base,auth,key,"status");if(!status.connected)return out({error:"Drive institucional desconectado."},409);
   const body=await request.json();
   if(body.action==="chat")return out({error:"O modo de conversa foi desativado. Use uma atividade automatizada."},410);
+  if(body.action==="analyze_source"){
+   if(!env.AI?.run||!env.AI?.toMarkdown)return out({error:"A análise automática de arquivos não está disponível."},503);
+   const incoming=Array.isArray(body.attachments)?body.attachments.slice(0,4):[];
+   if(!incoming.length)return out({error:"Selecione ao menos um arquivo de origem."},400);
+   const files=[];
+   for(const item of incoming){
+    if(!item||typeof item.name!=="string"||typeof item.base64!=="string")return out({error:"Um dos arquivos está em formato inválido."},400);
+    const content=await readAttachment(env,item);
+    if(!content.trim())return out({error:"Não foi possível extrair conteúdo de "+item.name+"."},422);
+    files.push({name:item.name,mime_type:String(item.mime_type||"application/octet-stream"),content});
+   }
+   const sourceAnalysis=await analyzeSourceMaterials(env,files);
+   const detection=await detectSourceMetadata(env,sourceAnalysis,files);
+   return out({source_analysis:sourceAnalysis,detection,files:files.map(file=>({name:file.name,mime_type:file.mime_type,characters:file.content.length})),message:"Arquivo analisado. Confira as informações detectadas e ajuste os campos antes de preparar a atividade."});
+  }
   if(body.action==="prepare_task"){
    const taskType=String(body.task_type||"");
    const allowed=["create_document","update_document","create_folder","rename_file","move_file","trash_file"];
@@ -220,13 +309,18 @@ export async function onRequestPost({request,env}:Ctx){
    };
    if(taskType==="create_document"||taskType==="update_document"){
     if(!env.AI?.run)return out({error:"Workers AI não está configurado para preparar documentos."},503);
+    const suppliedAnalysis=normalizeSourceAnalysis(body.source_analysis);
     const attachments=[];
     for(const attachment of (Array.isArray(body.attachments)?body.attachments.slice(0,4):[])){
      if(!attachment||typeof attachment.name!=="string"||typeof attachment.base64!=="string")return out({error:"Um dos anexos está em formato inválido."},400);
-     attachments.push({name:attachment.name,mime_type:String(attachment.mime_type||"application/octet-stream"),content:await readAttachment(env,attachment)});
+     attachments.push({
+      name:attachment.name,
+      mime_type:String(attachment.mime_type||"application/octet-stream"),
+      content:suppliedAnalysis?"[Anexo já analisado na etapa inicial.]":await readAttachment(env,attachment)
+     });
     }
     if(taskType==="create_document"&&!attachments.length)return out({error:"Anexe ao menos um arquivo de origem para a SolMarIA analisar o conteúdo do documento."},400);
-    const sourceAnalysis=taskType==="create_document"?await analyzeSourceMaterials(env,attachments):null;
+    const sourceAnalysis=taskType==="create_document"?(suppliedAnalysis||await analyzeSourceMaterials(env,attachments)):null;
     let templateContent="";
     if(template)templateContent=await readDriveForAgent(env,base,auth,key,template);
     let targetContent="";
