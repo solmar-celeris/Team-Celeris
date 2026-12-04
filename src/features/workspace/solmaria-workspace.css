@@ -1,6 +1,7 @@
 .solmaria-overlay{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:14px;background:rgba(3,15,29,.72);backdrop-filter:blur(7px);color:var(--ink)}
 .solmaria-window{display:grid;grid-template-columns:258px minmax(0,1fr);width:min(1500px,100%);height:min(940px,calc(100dvh - 28px));min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:19px;background:var(--card);box-shadow:0 32px 100px rgba(0,0,0,.38)}
-.solmaria-window.is-history-hidden{grid-template-columns:0 minmax(0,1fr)}
+.solmaria-window.is-history-hidden{grid-template-columns:minmax(0,1fr)}
+.solmaria-window.is-history-hidden>.solmaria-main{grid-column:1;width:100%;min-width:0}
 .solmaria-history{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-right:1px solid var(--line);background:var(--surface)}
 .solmaria-history.is-closed{display:none}
 .solmaria-history-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:17px 13px 14px;border-bottom:1px solid var(--line)}
@@ -14,17 +15,22 @@
 .solmaria-new-conversation:hover{background:#075c9e0d}
 .solmaria-history-label{display:flex;align-items:center;gap:7px;padding:0 14px 8px;color:var(--muted);font-size:9px;font-weight:850;letter-spacing:.12em}
 .solmaria-history-list{display:flex;flex:1;flex-direction:column;gap:4px;min-height:0;overflow:auto;padding:0 9px 12px}
-.solmaria-history-item{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%;padding:10px 9px;border:1px solid transparent;border-radius:9px;color:var(--ink);background:transparent;text-align:left;cursor:pointer}
+.solmaria-history-item{display:flex;align-items:center;gap:5px;width:100%;min-width:0;padding:4px 5px;border:1px solid transparent;border-radius:9px;color:var(--ink);background:transparent}
 .solmaria-history-item:hover{background:var(--card)}
 .solmaria-history-item.is-active{border-color:var(--line);background:var(--card);box-shadow:0 2px 6px rgba(0,0,0,.035)}
-.solmaria-history-item span{min-width:0;overflow:hidden;font-size:10px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
-.solmaria-history-item small{flex:none;color:var(--muted);font-size:9px}
+.solmaria-history-select{display:flex;flex:1 1 auto;align-items:center;justify-content:space-between;gap:9px;min-width:0;padding:6px 4px;border:0;border-radius:7px;color:var(--ink);background:transparent;text-align:left;cursor:pointer}
+.solmaria-history-select span{min-width:0;overflow:hidden;font-size:10px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.solmaria-history-select small{flex:none;color:var(--muted);font-size:9px}
+.solmaria-history-select:disabled{opacity:.55;cursor:wait}
+.solmaria-history-delete{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:0;border:0;border-radius:7px;color:var(--muted);background:transparent;cursor:pointer;opacity:.78}
+.solmaria-history-delete:hover:not(:disabled){color:#b33b36;background:#b33b3614}
+.solmaria-history-delete:disabled{opacity:.35;cursor:not-allowed}
 .solmaria-history-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:90px;color:var(--muted);font-size:10px;text-align:center}
 .solmaria-history-bottom{display:grid;gap:6px;padding:12px 14px;border-top:1px solid var(--line);font-size:9px;color:var(--muted)}
 .solmaria-history-bottom>span{display:flex;align-items:center;gap:7px;font-weight:800}
 .solmaria-history-bottom i,.solmaria-connection-pill i{width:7px;height:7px;border-radius:50%;background:#c58a28}
 .solmaria-history-bottom .is-online i,.solmaria-connection-pill.is-connected i{background:#18a56a}
-.solmaria-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+.solmaria-main{display:flex;flex-direction:column;width:100%;min-width:0;min-height:0;background:var(--bg)}
 .solmaria-header{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:13px 19px;border-bottom:1px solid var(--line);background:var(--card)}
 .solmaria-header-title,.solmaria-header-actions{display:flex;align-items:center;gap:10px;min-width:0}
 .solmaria-header-title h2{margin:0;font-size:15px;line-height:1.3}.solmaria-header-title small{display:block;margin-top:3px;color:var(--muted);font-size:9px}
@@ -44,7 +50,7 @@
 .solmaria-context-template b{overflow:hidden;color:var(--ink);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
 .solmaria-context-browse{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface);font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
 .solmaria-context-browse:disabled{opacity:.45;cursor:not-allowed}
-.solmaria-conversation{display:flex;flex:1;flex-direction:column;min-height:0}
+.solmaria-conversation{display:flex;flex:1;flex-direction:column;width:100%;min-width:0;min-height:0}
 .solmaria-chat-scroll{display:flex;flex:1;flex-direction:column;gap:13px;min-height:0;overflow:auto;padding:23px clamp(14px,4vw,52px)}
 .solmaria-welcome{display:flex;flex-direction:column;align-items:center;width:min(850px,100%);margin:5px auto 8px;text-align:center}
 .solmaria-welcome-icon{display:grid;place-items:center;width:49px;height:49px;border:1px solid #0b72b533;border-radius:16px;color:#075c9e;background:#075c9e0c}
@@ -80,12 +86,12 @@
 .solmaria-adjust{border:1px solid var(--line);color:var(--ink);background:var(--surface)}
 .solmaria-approve:disabled,.solmaria-send:disabled{opacity:.45;cursor:not-allowed}
 .solmaria-proposal-safety{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:9px}
-.solmaria-composer-area{padding:0 clamp(12px,3vw,38px) 10px;border-top:1px solid var(--line);background:var(--card)}
+.solmaria-composer-area{width:100%;box-sizing:border-box;padding:0 clamp(12px,3vw,38px) 10px;border-top:1px solid var(--line);background:var(--card)}
 .solmaria-active-folder,.solmaria-active-template{display:flex;align-items:center;gap:7px;padding:8px 2px 0;color:var(--muted);font-size:9px}
 .solmaria-active-folder b,.solmaria-active-template b{overflow:hidden;color:var(--ink);text-overflow:ellipsis;white-space:nowrap}
 .solmaria-active-folder button,.solmaria-active-template button{margin-left:auto;border:0;color:#075c9e;background:transparent;font-size:9px;font-weight:800;cursor:pointer}
-.solmaria-composer{display:grid;gap:9px;margin-top:9px;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--bg)}
-.solmaria-composer>textarea{width:100%;min-height:66px;max-height:180px;resize:vertical;border:0;outline:0;color:var(--ink);background:transparent;font:12px/1.6 inherit}
+.solmaria-composer{display:grid;gap:9px;width:100%;min-width:0;box-sizing:border-box;margin-top:9px;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--bg)}
+.solmaria-composer>textarea{display:block;width:100%;min-width:0;min-height:66px;max-height:180px;box-sizing:border-box;resize:vertical;border:0;outline:0;color:var(--ink);background:transparent;font:12px/1.6 inherit}
 .solmaria-composer-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .solmaria-composer-actions>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .solmaria-attach{display:flex;align-items:center;gap:6px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;color:var(--muted);background:var(--card);font-size:9px;font-weight:800;cursor:pointer}

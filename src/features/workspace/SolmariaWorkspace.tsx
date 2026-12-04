@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ArrowLeft, ArrowUpRight, Bot, Check, CheckCircle2, ChevronDown, ChevronRight,
   Clock3, FileText, Folder, FolderOpen, LoaderCircle, Menu, MessageSquarePlus,
-  Paperclip, RefreshCw, Search, Send, Sparkles, X,
+  Paperclip, RefreshCw, Search, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import "./solmaria-workspace.css";
 
@@ -116,6 +116,7 @@ export default function SolmariaWorkspace({
   const [browserSearch, setBrowserSearch] = useState("");
   const [browserError, setBrowserError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deletingConversationId, setDeletingConversationId] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const currentConversation = useRef("");
@@ -277,6 +278,43 @@ export default function SolmariaWorkspace({
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy, proposal]);
 
+  async function deleteConversation(item: Conversation) {
+    if (busy || executing || saving || deletingConversationId) return;
+    const label = item.title || "Nova conversa";
+    const confirmed = window.confirm(
+      `Excluir a conversa "${label}"?\n\nIsso remove apenas o histórico da SolMarIA. Nenhum arquivo do Google Drive será alterado.`
+    );
+    if (!confirmed) return;
+
+    setDeletingConversationId(item.id);
+    setError("");
+    try {
+      const { data, error: deleteError } = await client
+        .from("solmaria_conversations")
+        .delete()
+        .eq("id", item.id)
+        .eq("user_id", userId)
+        .select("id");
+      if (deleteError) throw deleteError;
+      if (!Array.isArray(data) || data.length === 0) {
+        throw new Error("A conversa não foi encontrada ou não pôde ser excluída.");
+      }
+
+      const remaining = history.filter(conversation => conversation.id !== item.id);
+      setHistory(remaining);
+      const wasActive = currentConversation.current === item.id || activeConversationId === item.id;
+      if (wasActive) {
+        if (remaining.length) await selectConversation(remaining[0]);
+        else await createConversation();
+      }
+      setNotice("Conversa excluída. Os arquivos do Google Drive não foram alterados.");
+    } catch (cause) {
+      setError(cause instanceof Error ? "Não consegui excluir a conversa: " + cause.message : "Não consegui excluir a conversa.");
+    } finally {
+      setDeletingConversationId("");
+    }
+  }
+
   async function selectConversation(item: Conversation) {
     currentConversation.current = item.id;
     setActiveConversationId(item.id);
@@ -293,7 +331,8 @@ export default function SolmariaWorkspace({
     setFiles([]);
     setNotice("");
     setError("");
-    setHistoryOpen(false);
+    if (window.matchMedia("(max-width: 760px)").matches) setHistoryOpen(false);
+    else setHistoryOpen(true);
   }
 
   async function openFolderBrowser() {
@@ -477,16 +516,35 @@ export default function SolmariaWorkspace({
             <div className="solmaria-history-brand"><span><Bot size={20}/></span><div><b>SolMarIA</b><small>TEAM CELERIS</small></div></div>
             <button type="button" className="solmaria-icon-button solmaria-history-collapse" onClick={() => setHistoryOpen(false)} title="Recolher histórico"><ArrowLeft size={17}/></button>
           </div>
-          <button type="button" className="solmaria-new-conversation" onClick={() => void createConversation()} disabled={historyLoading}>
+          <button type="button" className="solmaria-new-conversation" onClick={() => void createConversation()} disabled={historyLoading || busy || executing || Boolean(deletingConversationId)}>
             <MessageSquarePlus size={17}/> Nova conversa
           </button>
           <div className="solmaria-history-label"><Clock3 size={13}/> HISTÓRICO DE CONVERSAS</div>
           <div className="solmaria-history-list">
             {historyLoading ? <div className="solmaria-history-empty"><LoaderCircle className="spin" size={17}/> Carregando histórico…</div>
               : history.map(item => (
-                <button type="button" key={item.id} className={"solmaria-history-item " + (item.id === activeConversationId ? "is-active" : "")} onClick={() => void selectConversation(item)}>
-                  <span>{item.title || "Nova conversa"}</span><small>{displayDate(item.updated_at)}</small>
-                </button>
+                <div key={item.id} className={"solmaria-history-item " + (item.id === activeConversationId ? "is-active" : "")}>
+                  <button
+                    type="button"
+                    className="solmaria-history-select"
+                    onClick={() => void selectConversation(item)}
+                    disabled={busy || executing || Boolean(deletingConversationId)}
+                    aria-pressed={item.id === activeConversationId}
+                  >
+                    <span>{item.title || "Nova conversa"}</span>
+                    <small>{displayDate(item.updated_at)}</small>
+                  </button>
+                  <button
+                    type="button"
+                    className="solmaria-history-delete"
+                    onClick={() => void deleteConversation(item)}
+                    disabled={busy || executing || saving || Boolean(deletingConversationId)}
+                    aria-label={`Excluir conversa: ${item.title || "Nova conversa"}`}
+                    title="Excluir conversa"
+                  >
+                    {deletingConversationId === item.id ? <LoaderCircle className="spin" size={14}/> : <Trash2 size={14}/>}
+                  </button>
+                </div>
               ))}
             {!historyLoading && !history.length && <div className="solmaria-history-empty">Suas conversas aparecerão aqui.</div>}
           </div>
