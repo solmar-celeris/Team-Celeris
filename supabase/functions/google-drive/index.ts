@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import JSZip from "https://esm.sh/jszip@3.10.1?target=deno";
 
 const FALLBACK_ORIGIN = "https://teamceleris.pages.dev";
 const SCOPES = "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.email";
@@ -365,6 +366,169 @@ Deno.serve(async (request) => {
       });
       const uniqueLabels = [...new Set(filledLabels)];
       return response(200, { filled_count: uniqueLabels.length, filled_labels: uniqueLabels, document_id: id }, origin);
+    }
+    if (body.action === "fill_office_template") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
+      const inputFields = Array.isArray(body.fields) ? body.fields.slice(0, 120) : [];
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !name || !/^[A-Za-z0-9_-]{5,200}$/.test(parentId) || !inputFields.length) return response(400, { error: "template_name_destination_and_fields_required" }, origin);
+      const source = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,size,trashed")).json();
+      if (source.mimeType !== "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || source.trashed) return response(415, { error: "only_active_docx_templates_are_supported" }, origin);
+      if (Number(source.size || 0) > 15 * 1024 * 1024) return response(413, { error: "docx_template_exceeds_15mb_limit" }, origin);
+      const destination = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(parentId) + "?fields=id,mimeType,trashed")).json();
+      if (destination.mimeType !== "application/vnd.google-apps.folder" || destination.trashed) return response(409, { error: "invalid_docx_output_destination" }, origin);
+      const fields = inputFields.map((field: any) => ({
+        label: typeof field?.label === "string" ? field.label.trim().slice(0, 160) : "",
+        value: typeof field?.value === "string" ? field.value.trim().slice(0, 12000) : "",
+      })).filter((field: any) => field.label && field.value);
+      const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const fieldMap = new Map(fields.map((field: any) => [normalize(field.label), field.value]));
+      const aliases: Record<string, string[]> = {
+        "titulo": ["title", "titulo do procedimento", "nome do procedimento", "nome do documento"],
+        "numero": ["number", "versao", "codigo"],
+        "objetivo": ["objective", "finalidade"],
+        "elaborado por": ["autor", "author", "responsavel pela elaboracao"],
+        "autor": ["elaborado por", "responsavel pela elaboracao"],
+        "revisado por": ["revisor", "reviewer", "responsavel pela revisao"],
+        "revisor": ["revisado por", "responsavel pela revisao"],
+        "link": ["link de referencia", "referencia", "url"],
+        "data": ["data da reuniao", "meeting date"],
+      };
+      const findValue = (label: string) => {
+        const key = normalize(label);
+        if (fieldMap.has(key)) return fieldMap.get(key) || "";
+        for (const alias of aliases[key] || []) {
+          const value = fieldMap.get(normalize(alias));
+          if (value) return value;
+        }
+        for (const [candidate, value] of fieldMap.entries()) {
+          if (candidate && (candidate.includes(key) || key.includes(candidate)) && Math.min(candidate.length, key.length) > 3) return value;
+        }
+        return "";
+      };
+      const media = new Uint8Array(await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media")).arrayBuffer());
+      if (!media.byteLength || media.byteLength > 15 * 1024 * 1024) return response(413, { error: "docx_template_exceeds_15mb_limit" }, origin);
+      const zip = await JSZip.loadAsync(media);
+      const xmlFiles = Object.keys(zip.files).filter((path) =>
+        path === "word/document.xml" || /^word\/(header|footer|footnotes|endnotes)\d*\.xml$/.test(path)
+      );
+      if (!xmlFiles.includes("word/document.xml")) return response(415, { error: "invalid_docx_package_missing_document_xml" }, origin);
+      const decodeXml = (value: string) => value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+      const escapeXml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+      const getElements = (xml: string, tag: string) => {
+        const matcher = new RegExp("<" + tag + "(?:\\s[^>]*)?>|</" + tag + ">", "g");
+        const result: Array<{ start: number; end: number; innerStart: number; innerEnd: number }> = [];
+        let depth = 0;
+        let start = -1;
+        let innerStart = -1;
+        for (const match of xml.matchAll(matcher)) {
+          const token = match[0];
+          const position = match.index ?? 0;
+          if (token.startsWith("</")) {
+            depth--;
+            if (depth === 0) result.push({ start, end: position + token.length, innerStart, innerEnd: position });
+          } else if (!token.endsWith("/>")) {
+            if (depth === 0) {
+              start = position;
+              innerStart = position + token.length;
+            }
+            depth++;
+          }
+        }
+        return result;
+      };
+      const textOfCell = (xml: string) => [...xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)].map((match) => decodeXml(match[1])).join("").trim();
+      const isPlaceholder = (value: string) => {
+        const v = value.trim();
+        return !v || /^\{\{[^}]+\}\}$/.test(v) || /^\[\[?[^\]]+\]\]?$/.test(v) ||
+          /^[_ .-]{3,}$/.test(v) || /^(preencher|a preencher|inserir|informar|descrever|indicar|especificar|digite|exemplo:)\b/i.test(v);
+      };
+      const valueRun = (value: string) => {
+        const parts = value.split(/\r?\n/);
+        return "<w:r><w:t xml:space=\"preserve\">" + escapeXml(parts[0]) + "</w:t>" +
+          parts.slice(1).map((part) => "<w:br/><w:t xml:space=\"preserve\">" + escapeXml(part) + "</w:t>").join("") +
+          "</w:r>";
+      };
+      const writeCell = (cellXml: string, value: string) => {
+        const paragraphs = getElements(cellXml, "w:p");
+        if (!paragraphs.length) return null;
+        const p = paragraphs[0];
+        let paragraphXml = cellXml.slice(p.start, p.end);
+        let wroteText = false;
+        paragraphXml = paragraphXml.replace(/<w:t\b[^>]*>[\s\S]*?<\/w:t>/g, (node) => {
+          if (!wroteText) {
+            wroteText = true;
+            const open = (node.match(/^<w:t\b[^>]*>/) || ["<w:t>"])[0];
+            const safeOpen = /xml:space=/.test(open) ? open : open.replace(/>$/, ' xml:space="preserve">');
+            return safeOpen + escapeXml(value) + "</w:t>";
+          }
+          return node.replace(/>[\s\S]*?<\/w:t>$/, "></w:t>");
+        });
+        if (!wroteText) paragraphXml = paragraphXml.replace(/<\/w:p>$/, valueRun(value) + "</w:p>");
+        return cellXml.slice(0, p.start) + paragraphXml + cellXml.slice(p.end);
+      };
+      let totalFilled = 0;
+      const filledLabels: string[] = [];
+      for (const path of xmlFiles) {
+        let xml = await zip.file(path)!.async("string");
+        const rows = getElements(xml, "w:tr").sort((a, b) => b.start - a.start);
+        for (const row of rows) {
+          let rowXml = xml.slice(row.start, row.end);
+          const cells = getElements(rowXml, "w:tc");
+          for (let i = 0; i < cells.length - 1; i++) {
+            const currentCells = getElements(rowXml, "w:tc");
+            const left = currentCells[i];
+            const right = currentCells[i + 1];
+            const label = textOfCell(rowXml.slice(left.start, left.end));
+            const targetXml = rowXml.slice(right.start, right.end);
+            const currentValue = textOfCell(targetXml);
+            if (!label || !isPlaceholder(currentValue)) continue;
+            const value = findValue(label);
+            if (!value) continue;
+            const updatedCell = writeCell(targetXml, value);
+            if (!updatedCell) continue;
+            rowXml = rowXml.slice(0, right.start) + updatedCell + rowXml.slice(right.end);
+            totalFilled++;
+            filledLabels.push(label);
+            i++;
+          }
+          xml = xml.slice(0, row.start) + rowXml + xml.slice(row.end);
+        }
+        xml = xml.replace(/<w:t\b([^>]*)>([\s\S]*?)<\/w:t>/g, (full, attrs, rawText) => {
+          const decoded = decodeXml(rawText);
+          const next = decoded.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, label) => {
+            const value = findValue(label);
+            if (!value) return token;
+            totalFilled++;
+            filledLabels.push(label);
+            return value;
+          });
+          return "<w:t" + attrs + ">" + escapeXml(next) + "</w:t>";
+        });
+        zip.file(path, xml);
+      }
+      if (!totalFilled) return response(409, { error: "template_fields_not_found", message: "Não encontrei células de preenchimento com rótulos correspondentes no Word. O arquivo original foi preservado.", filled_count: 0 }, origin);
+      const outputBytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+      const outputName = name.toLowerCase().endsWith(".docx") ? name : name + ".docx";
+      const boundary = "TeamCeleris_" + crypto.randomUUID().replaceAll("-", "");
+      const encoder = new TextEncoder();
+      const metadataPart = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+        JSON.stringify({ name: outputName, mimeType: source.mimeType, parents: [parentId] }) + "\r\n--" + boundary +
+        "\r\nContent-Type: " + source.mimeType + "\r\n\r\n";
+      const ending = "\r\n--" + boundary + "--";
+      const metadataBytes = encoder.encode(metadataPart);
+      const endBytes = encoder.encode(ending);
+      const uploadBody = new Uint8Array(metadataBytes.length + outputBytes.length + endBytes.length);
+      uploadBody.set(metadataBytes, 0);
+      uploadBody.set(outputBytes, metadataBytes.length);
+      uploadBody.set(endBytes, metadataBytes.length + outputBytes.length);
+      const created = await (await google(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink,parents", {
+        method: "POST",
+        headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+        body: uploadBody,
+      })).json();
+      return response(200, { file: created, filled_count: totalFilled, filled_labels: [...new Set(filledLabels)], template_preserved: true }, origin);
     }
     if (body.action === "import_office_template") {
       const id = typeof body.file_id === "string" ? body.file_id : "";

@@ -256,36 +256,44 @@ export async function onRequestPost({request,env}:Ctx){
     const isPowerPoint=sourceMime==="application/vnd.google-apps.presentation"||sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation";
     if(p.output_format==="presentation"&&!isPowerPoint)return out({error:"O template selecionado não é uma apresentação PowerPoint/Google Apresentações."},415);
     if(p.output_format!=="presentation"&&!isWord)return out({error:"O template selecionado não é um documento Word/Google Docs."},415);
-    let working:any=null;
-    let completed=false;
-    try{
-     if(sourceMime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation"){
-      const imported=await callDrive(base,auth,key,"import_office_template",{file_id:p.template_file_id,name:p.title,parent_folder_id:p.destination_folder_id});
-      working=imported.file||imported;
-     }else{
-      const copied=await callDrive(base,auth,key,"copy_file",{file_id:p.template_file_id,name:p.title,parent_folder_id:p.destination_folder_id});
-      working=copied.file||copied;
-     }
-     if(p.output_format==="presentation"){
-      await callDrive(base,auth,key,"append_presentation_slides",{presentation_id:working.id,slides:p.slides});
-     }else{
-      const filled=await callDrive(base,auth,key,"fill_document_template",{file_id:working.id,fields:p.fields});
-      if(!Number(filled.filled_count))throw new Error("Nenhum campo vazio correspondente aos rótulos foi encontrado no template. A cópia incompleta será descartada.");
-     }
-     if(sourceMime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation"){
-      const officeMime=p.output_format==="presentation"?"application/vnd.openxmlformats-officedocument.presentationml.presentation":"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-      const extension=p.output_format==="presentation"?".pptx":".docx";
-      const outputName=p.title.toLowerCase().endsWith(extension)?p.title:p.title+extension;
-      const exported=await callDrive(base,auth,key,"export_workspace_file",{file_id:working.id,name:outputName,parent_folder_id:p.destination_folder_id,office_mime_type:officeMime});
-      file=exported.file||exported;
-     }else{
-      file=working;
-     }
-     completed=true;
-    }finally{
-     const isOfficeTemplate=sourceMime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation";
-     if(working?.id&&(isOfficeTemplate||!completed)){
-      await callDrive(base,auth,key,"trash_file",{file_id:working.id}).catch(()=>null);
+    if(sourceMime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
+     const created=await callDrive(base,auth,key,"fill_office_template",{
+      file_id:p.template_file_id,
+      name:p.title,
+      parent_folder_id:p.destination_folder_id,
+      fields:p.fields
+     });
+     file=created.file||created;
+     if(!Number(created.filled_count))throw new Error("Nenhum campo correspondente foi encontrado no template Word. O arquivo original foi preservado.");
+    }else{
+     let working:any=null;
+     let completed=false;
+     try{
+      if(sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation"){
+       const imported=await callDrive(base,auth,key,"import_office_template",{file_id:p.template_file_id,name:p.title,parent_folder_id:p.destination_folder_id});
+       working=imported.file||imported;
+      }else{
+       const copied=await callDrive(base,auth,key,"copy_file",{file_id:p.template_file_id,name:p.title,parent_folder_id:p.destination_folder_id});
+       working=copied.file||copied;
+      }
+      if(p.output_format==="presentation"){
+       await callDrive(base,auth,key,"append_presentation_slides",{presentation_id:working.id,slides:p.slides});
+      }else{
+       const filled=await callDrive(base,auth,key,"fill_document_template",{file_id:working.id,fields:p.fields});
+       if(!Number(filled.filled_count))throw new Error("Nenhum campo vazio correspondente aos rótulos foi encontrado no template. A cópia incompleta será descartada.");
+      }
+      if(sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation"){
+       const outputName=p.title.toLowerCase().endsWith(".pptx")?p.title:p.title+".pptx";
+       const exported=await callDrive(base,auth,key,"export_workspace_file",{file_id:working.id,name:outputName,parent_folder_id:p.destination_folder_id,office_mime_type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+       file=exported.file||exported;
+      }else{
+       file=working;
+      }
+      completed=true;
+     }finally{
+      if(working?.id&&(sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation"||!completed)){
+       await callDrive(base,auth,key,"trash_file",{file_id:working.id}).catch(()=>null);
+      }
      }
     }
    }
