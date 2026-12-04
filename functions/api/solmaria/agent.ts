@@ -63,18 +63,18 @@ export async function onRequestPost({request,env}:Ctx){
   const attachments=[];for(const a of (Array.isArray(body.attachments)?body.attachments.slice(0,4):[]))attachments.push("ANEXO "+a.name+":\n"+await readAttachment(env,a));
   const fd=await callDrive(base,auth,key,"list_folders",{search:""}),folders=(fd.files||[]).slice(0,100);
   const words=messages[messages.length-1].content.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[a-z0-9]{4,}/g)||[];
-  const terms=Array.from(new Set([...(body.workflow_type==="diario_continuo"?["diario","atividades","registro"]:["modelo","template","padrao"]),...words.slice(0,2)])).slice(0,5);
+  const terms=Array.from(new Set([...(body.workflow_type==="diario_continuo"?["diario","atividades","registro"]:["modelo","template","padrao","POP","ata","apresentacao","reuniao"]),...words.slice(0,2)])).slice(0,9);
   const results=await Promise.all(terms.map((search:string)=>callDrive(base,auth,key,"list_files",{search}).catch(()=>({files:[]}))));
   const map=new Map();for(const r of results)for(const f of r.files||[])map.set(f.id,f);
-  const files=Array.from(map.values()).slice(0,35),templates=files.filter((f:any)=>/modelo|template|padr[aã]o|minuta|formul[aá]rio|relat[oó]rio|ata|of[ií]cio/i.test(f.name)).slice(0,5);
+  const files=Array.from(map.values()).slice(0,80),templates=files.filter((f:any)=>f.mimeType==="application/vnd.google-apps.document"&&/modelo|template|padr[aã]o|minuta|pop|procedimento|ata|reuni[aã]o|apresenta[cç][aã]o/i.test(f.name)).slice(0,30);
   const templateText=[];for(const f of templates.slice(0,3)){if(f.mimeType!=="application/vnd.google-apps.document"&&!["text/plain","text/markdown"].includes(f.mimeType))continue;try{const r=await callDrive(base,auth,key,"read_file",{file_id:f.id});templateText.push(f.name+" [ID "+f.id+"]\n"+String(r.content||"").slice(0,3500));}catch{}}
   const folderOptions=folders.map((f:any)=>({id:f.id,name:f.name,path:f.name}));
   const fileOptions=files.map((f:any)=>({id:f.id,name:f.name,mimeType:f.mimeType,parents:f.parents||[]}));
-  const prev=body.previous_proposal?JSON.stringify(body.previous_proposal).slice(0,10000):"nenhuma";
+  const prev=body.previous_proposal?JSON.stringify(body.previous_proposal).slice(0,10000):"nenhuma";\n  const selectedTemplate=templates.find((f:any)=>f.id===body.template_file_id)||null;
   const system=[
    "Você é SolMarIA, agente conversacional do Team Celeris ligado ao Google Drive institucional. Trabalhe como ChatGPT: receba ideias bagunçadas, arquivos e pedidos de escrita/organização.",
    "SETORES OFICIAIS DO TEAM CELERIS: Gestão, Financeiro, Marketing, Mecânica Naval, Elétrica e Telemetria. Use exatamente essas nomenclaturas, sem siglas, abreviações ou nomes antigos. Se o setor não estiver informado, identifique pelo conteúdo; se houver dúvida, pergunte. Não invente setores.",
-   "METADADOS DO PEDIDO: setor="+String(body.sector||"não informado")+"; tipo de documento="+String(body.document_type||"a definir")+"; fluxo="+String(body.workflow_type||"documento convencional")+". Respeite esses campos na proposta.",
+   "METADADOS DO PEDIDO: setor="+String(body.sector||"não informado")+"; fluxo="+String(body.workflow_type||"documento convencional")+". Identifique o tipo documental pela solicitação e respeite o template selecionado.",\n   "PADRÕES OBRIGATÓRIOS DE NOMENCLATURA: POP: POP - [Setor] - [Título do Procedimento] - v01. Ata: ATA - [AAAA-MM-DD] - [Nome da Reunião] - [Setor]. Apresentação de reunião: APRESENTAÇÃO - [Nome da Reunião] - [Setor] - [AAAA-MM-DD]. Substitua os campos pelos dados disponíveis, não invente datas nem assuntos; se faltar dado essencial, use um marcador claro ou pergunte. Preserve acentos, use hífen como separador e não inclua barras no nome do arquivo.",
    "Operações: create_doc, update_doc, create_folder, move_file, rename_file, delete_file e append_diary. Exclusões devem enviar para a lixeira, nunca apagar permanentemente. Diário contínuo usa append_diary em Google Docs existente, acrescentando o registro sem substituir o histórico.",
    "Organize pastas e arquivos propondo uma ação por vez com IDs reais. Não invente IDs. Se houver várias mudanças, apresente plano e confirme cada ação.",
    "Entenda o objetivo, sugira melhorias e faça perguntas se faltar informação. Pesquise pastas e modelos reais do Drive fornecidos abaixo.",
@@ -84,7 +84,7 @@ export async function onRequestPost({request,env}:Ctx){
    "Responda em português. Retorne SOMENTE JSON válido: {\"reply\":\"...\",\"proposal\":null ou {\"operation\":\"create_doc\"|\"update_doc\"|\"create_folder\"|\"move_file\"|\"rename_file\"|\"delete_file\"|\"append_diary\",\"title\":\"...\",\"content\":\"texto completo\",\"destination_folder_id\":\"id\",\"destination_folder_name\":\"nome\",\"template_file_id\":null ou \"id\",\"template_file_name\":null ou \"nome\",\"target_file_id\":null ou \"id\",\"target_file_name\":null ou \"nome\",\"rationale\":\"motivo\",\"notes\":[\"...\"]}}",
    "Para create_doc use uma pasta disponível. Para update_doc use arquivo Google Docs existente. Só proponha quando houver informação suficiente."
   ].join("\n");
-  const ctx="METADADOS DO PEDIDO: "+JSON.stringify({sector:body.sector||"não informado",document_type:body.document_type||"a definir",workflow_type:body.workflow_type||"documento convencional"})+"\nPASTAS: "+JSON.stringify(folderOptions)+"\nARQUIVOS: "+JSON.stringify(fileOptions)+"\nMODELOS E TRECHOS:\n"+templateText.join("\n\n")+"\nPROPOSTA ANTERIOR:"+prev+"\nANEXOS:\n"+attachments.join("\n\n");
+  const ctx="METADADOS DO PEDIDO: "+JSON.stringify({sector:body.sector||"não informado",document_type:body.document_type||"a definir",workflow_type:body.workflow_type||"documento convencional"})+"\nPASTAS: "+JSON.stringify(folderOptions)+"\nARQUIVOS: "+JSON.stringify(fileOptions)+"\nTEMPLATES DISPONÍVEIS: "+JSON.stringify(templates.map((f:any)=>({id:f.id,name:f.name,mimeType:f.mimeType})))+"\nTEMPLATE SELECIONADO PELO USUÁRIO: "+(selectedTemplate?JSON.stringify({id:selectedTemplate.id,name:selectedTemplate.name}):"Nenhum; escolha o melhor modelo compatível ou explique que não encontrou.")+"\nMODELOS E TRECHOS:\n"+templateText.join("\n\n")+"\nPROPOSTA ANTERIOR:"+prev+"\nANEXOS:\n"+attachments.join("\n\n");
   const ai=await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast",{messages:[{role:"system",content:system+"\n\n"+ctx},...messages],max_tokens:3500,temperature:.2});
   const parsed=parseJson(ai.response||"");let p=parsed.proposal||null;
   if(p){
@@ -95,6 +95,6 @@ export async function onRequestPost({request,env}:Ctx){
    else if(!["create_doc","update_doc","create_folder","move_file","rename_file","delete_file","append_diary"].includes(p.operation))p=null;
    else{if(folder)p.destination_folder_name=folder.name;if(template)p.template_file_name=template.name;else p.template_file_id=null;if(target)p.target_file_name=target.name;if(typeof p.content==="string")p.content=p.content.slice(0,90000);p.notes=Array.isArray(p.notes)?p.notes.slice(0,8):[];}
   }
-  return out({reply:String(parsed.reply||"Analisei seu pedido.").slice(0,5000),proposal:p,folders:folderOptions});
+  return out({reply:String(parsed.reply||"Analisei seu pedido.").slice(0,5000),proposal:p,folders:folderOptions,templates:templates.map((f:any)=>({id:f.id,name:f.name,mimeType:f.mimeType}))});
  }catch(e){const m=e instanceof Error?e.message:"Falha ao processar.";return out({error:m},m==="google_drive_not_connected"?409:m==="google_reauthorization_required"?401:500);}
 }
