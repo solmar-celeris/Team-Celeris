@@ -70,7 +70,8 @@ export async function onRequestPost({request,env}:Ctx){
   const templateText=[];for(const f of templates.slice(0,3)){if(f.mimeType!=="application/vnd.google-apps.document"&&!["text/plain","text/markdown"].includes(f.mimeType))continue;try{const r=await callDrive(base,auth,key,"read_file",{file_id:f.id});templateText.push(f.name+" [ID "+f.id+"]\n"+String(r.content||"").slice(0,3500));}catch{}}
   const folderOptions=folders.map((f:any)=>({id:f.id,name:f.name,path:f.name}));
   const fileOptions=files.map((f:any)=>({id:f.id,name:f.name,mimeType:f.mimeType,parents:f.parents||[]}));
-  const prev=body.previous_proposal?JSON.stringify(body.previous_proposal).slice(0,10000):"nenhuma";\n  const selectedTemplate=templates.find((f:any)=>f.id===body.template_file_id)||null;
+  const prev=body.previous_proposal?JSON.stringify(body.previous_proposal).slice(0,10000):"nenhuma";
+  const selectedTemplate=templates.find((f:any)=>f.id===body.template_file_id)||null;
   const system=[
    "Você é SolMarIA, agente conversacional do Team Celeris ligado ao Google Drive institucional. Trabalhe como ChatGPT: receba ideias bagunçadas, arquivos e pedidos de escrita/organização.",
    "SETORES OFICIAIS DO TEAM CELERIS: Gestão, Financeiro, Marketing, Mecânica Naval, Elétrica e Telemetria. Use exatamente essas nomenclaturas, sem siglas, abreviações ou nomes antigos. Se o setor não estiver informado, identifique pelo conteúdo; se houver dúvida, pergunte. Não invente setores.",
