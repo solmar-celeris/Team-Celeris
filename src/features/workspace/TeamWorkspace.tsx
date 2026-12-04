@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -103,7 +103,7 @@ type ActivityFormState = {
 };
 type AttachmentSubmission = { files: File[]; driveName: string; driveUrl: string };
 type WeeklyDraft = WeeklyReportDraft;
-type WorkspaceTab = 'home' | 'activities' | 'agenda' | 'conversations' | 'membersChat' | 'files' | 'manual' | 'inventory' | 'ecoceleris';
+type WorkspaceTab = 'home' | 'activities' | 'agenda' | 'conversations' | 'membersChat' | 'files' | 'manual' | 'inventory' | 'ecoceleris' | 'solmaria';
 type AgendaSubtab = 'calendar' | 'availability' | 'meetings';
 type WorkspaceTabIcon = LucideIcon;
 type PushDeepLink =
@@ -128,6 +128,7 @@ const workspaceTabs: { id: WorkspaceTab; label: string; icon: WorkspaceTabIcon }
   { id: 'manual', label: 'Normas', icon: BookOpen },
   { id: 'inventory', label: 'Inventário', icon: Package },
   { id: 'ecoceleris', label: 'BSC Sustentável', icon: Leaf },
+  { id: 'solmaria', label: 'SolMarIA', icon: Bot },
 ];
 
 const defaultFilters: FilterState = {
@@ -182,6 +183,7 @@ function workspaceRouteFromUrl(): { tab: WorkspaceTab; agendaSubtab: AgendaSubta
   else if (route === 'norms') tab = 'manual';
   else if (route === 'inventory') tab = 'inventory';
   else if (route === 'ecoceleris') tab = 'ecoceleris';
+  else if (route === 'solmaria' || ['connected', 'error'].includes(params.get('drive') || '')) tab = 'solmaria';
   else if (route === 'chat') tab = 'membersChat';
   else tab = 'home';
   const agendaSubtab: AgendaSubtab = route === 'availability'
@@ -198,6 +200,7 @@ function workspaceRouteKey(tab: WorkspaceTab, agendaSubtab: AgendaSubtab): strin
   if (tab === 'files') return 'files';
   if (tab === 'inventory') return 'inventory';
   if (tab === 'ecoceleris') return 'ecoceleris';
+  if (tab === 'solmaria') return 'solmaria';
   return 'norms';
 }
 
@@ -429,7 +432,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [meetingsOpen, setMeetingsOpen] = useState(() => Boolean(meetingInviteId) || new URLSearchParams(window.location.search).get('tab') === 'meetings');
   const [meetingsFullscreen, setMeetingsFullscreen] = useState(false);
   const [chatOpen, setChatOpen] = useState(() => pushTarget?.type === 'chat' || new URLSearchParams(window.location.search).get('tab') === 'chat');
-  const [filesSubtab, setFilesSubtab] = useState<'drive' | 'assistant'>(() => ['connected', 'error'].includes(new URLSearchParams(window.location.search).get('drive') || '') ? 'assistant' : 'drive');
+  const [helpOpen, setHelpOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [activeChannel, setActiveChannel] = useState<WorkspaceChannel | null>(null);
   const [manualSection, setManualSection] = useState<'normas' | 'funcoes'>('funcoes');
@@ -1335,8 +1338,10 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           : tab === 'membersChat'
             ? { kicker: 'MENSAGENS PRIVADAS', title: 'Chat', subtitle: 'Conversas abertas pelo diretório de membros.' }
             : tab === 'inventory'
-              ? { kicker: 'ADMINISTRAÇÃO E PATRIMÔNIO', title: 'Inventário', subtitle: 'Controle de equipamentos permanentes e materiais de consumo.' }
-              : { kicker: 'DOCUMENTAÇÃO DA EQUIPE', title: 'Documentação', subtitle: 'Consulte as normas de conduta e os manuais de funções de todas as áreas em um único lugar.' };
+                ? { kicker: 'ADMINISTRAÇÃO E PATRIMÔNIO', title: 'Inventário', subtitle: 'Controle de equipamentos permanentes e materiais de consumo.' }
+                : tab === 'solmaria'
+                  ? { kicker: 'INTELIGÊNCIA OPERACIONAL', title: 'SolMarIA', subtitle: 'Agente inteligente para analisar informações, organizar evidências e executar tarefas no ambiente institucional.' }
+                  : { kicker: 'DOCUMENTAÇÃO DA EQUIPE', title: 'Documentação', subtitle: 'Consulte as normas de conduta e os manuais de funções de todas as áreas em um único lugar.' };
 
   const contextualPageHeading = tab === 'manual'
     ? { ...pageHeading, kicker: 'NORMAS E REFERÊNCIAS', title: 'Normas', subtitle: 'Normas de conduta e manuais de funções reunidos em um único lugar.' }
@@ -1363,7 +1368,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           />
         </div>
         <nav className="workspace-nav workspace-desktop-nav" aria-label="Navegação principal">
-          {(['files', 'activities', 'agenda'] as WorkspaceTab[]).map((id) => workspaceTabs.find((item) => item.id === id)!).map((item) => (
+          {(['files', 'activities', 'agenda', 'solmaria'] as WorkspaceTab[]).map((id) => workspaceTabs.find((item) => item.id === id)!).map((item) => (
             <Fragment key={item.id}>
               {item.id === 'agenda' ? (
                 <>
@@ -1388,7 +1393,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
             <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
           </button>
-          <button type="button" className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
+          <button type="button" className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
             <span className="workspace-nav-icon"><MoreHorizontal aria-hidden="true" /></span><span className="workspace-nav-label">Mais</span>
           </button>
         </nav>
@@ -1397,6 +1402,18 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       <button type="button" className="workspace-theme-action" aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}>
         {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
       </button>
+      <button type="button" className="workspace-help-floater" aria-label="Ajuda do Team Celeris" title="Ajuda" aria-expanded={helpOpen} onClick={() => setHelpOpen((open) => !open)}>
+        <HelpCircle aria-hidden="true" /><span>Ajuda</span>
+      </button>
+      {helpOpen && (
+        <section className="workspace-help-panel" role="dialog" aria-label="Ajuda do Team Celeris">
+          <header><div><HelpCircle aria-hidden="true" /><strong>Como podemos ajudar?</strong></div><button type="button" aria-label="Fechar ajuda" onClick={() => setHelpOpen(false)}><X size={17} /></button></header>
+          <p>Encontre orientações para usar o espaço da equipe ou peça apoio à SolMarIA.</p>
+          <button type="button" className="workspace-help-primary" onClick={() => { setHelpOpen(false); navigateToTab('solmaria'); }}><Bot size={17} /> Conversar com a SolMarIA</button>
+          <button type="button" onClick={() => { setHelpOpen(false); navigateToTab('manual'); }}><BookOpen size={16} /> Consultar normas e manuais</button>
+          <button type="button" onClick={() => { setHelpOpen(false); setChatOpen(true); }}><MessageCircle size={16} /> Abrir chat da equipe</button>
+        </section>
+      )
 
       <nav className="workspace-nav workspace-bottom-nav" aria-label="Navegação principal">
         <button type="button" title="Arquivos" aria-label="Arquivos" className={tab === 'files' ? 'is-active' : ''} onClick={() => navigateToTab('files')} aria-current={tab === 'files' ? 'page' : undefined}>
@@ -1417,7 +1434,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" title="Normas" aria-label="Normas" className={tab === 'manual' ? 'is-active' : ''} onClick={() => navigateToTab('manual')} aria-current={tab === 'manual' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><BookOpen aria-hidden="true" /></span><span className="workspace-nav-label">Normas</span>
         </button>
-        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
+        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
           <span className="workspace-nav-icon"><span className="workspace-more-dots">•••</span></span><span className="workspace-nav-label">Mais</span>
         </button>
       </nav>
@@ -1427,6 +1444,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" role="menuitem" className={`workspace-more-desktop-only ${tab === 'manual' ? 'is-active' : ''}`} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
         <button type="button" role="menuitem" className={tab === 'inventory' ? 'is-active' : ''} aria-current={tab === 'inventory' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Inventário</button>
         <button type="button" role="menuitem" className={tab === 'ecoceleris' ? 'is-active' : ''} aria-current={tab === 'ecoceleris' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
+        <button type="button" role="menuitem" className={`workspace-more-mobile-only ${tab === 'solmaria' ? 'is-active' : ''}`} aria-current={tab === 'solmaria' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('solmaria'); }}><Bot/> SolMarIA</button>
       </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />
@@ -1732,21 +1750,10 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           {tab === 'ecoceleris' && <EcoCelerisPanel client={client} userId={userId} />}
           {tab === 'files' && (
             <section className="workspace-files-module" aria-label="Central de arquivos">
-              <div className="workspace-module-tabs workspace-files-tabs" role="tablist" aria-label="Guias de arquivos">
-                <button type="button" role="tab" aria-selected={filesSubtab === 'drive'} className={filesSubtab === 'drive' ? 'is-active' : ''} onClick={() => setFilesSubtab('drive')}>
-                  <Folder aria-hidden="true" /><span>Drive</span>
-                </button>
-                <button type="button" role="tab" aria-selected={filesSubtab === 'assistant'} className={filesSubtab === 'assistant' ? 'is-active' : ''} onClick={() => setFilesSubtab('assistant')}>
-                  <Bot aria-hidden="true" /><span>SolMarIA Drive</span>
-                </button>
-              </div>
-              {filesSubtab === 'drive' ? (
-                <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
-              ) : (
-                <SolmariaWorkspace client={client} userId={userId} isAdmin={profile.role === 'admin'} />
-              )}
+              <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
             </section>
           )}
+          {tab === 'solmaria' && <SolmariaWorkspace client={client} userId={userId} isAdmin={profile.role === 'admin'} />}
           {tab === 'conversations' && (
             <SharedContentWorkspace client={client} mode="announcements" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} targetAnnouncementId={pushTarget?.type === 'announcement' ? pushTarget.itemId : undefined} />
           )}
