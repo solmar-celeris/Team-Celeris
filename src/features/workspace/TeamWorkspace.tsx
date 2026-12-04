@@ -1413,7 +1413,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <button type="button" onClick={() => { setHelpOpen(false); navigateToTab('manual'); }}><BookOpen size={16} /> Consultar normas e manuais</button>
           <button type="button" onClick={() => { setHelpOpen(false); setChatOpen(true); }}><MessageCircle size={16} /> Abrir chat da equipe</button>
         </section>
-      )
+      )}
 
       <nav className="workspace-nav workspace-bottom-nav" aria-label="Navegação principal">
         <button type="button" title="Arquivos" aria-label="Arquivos" className={tab === 'files' ? 'is-active' : ''} onClick={() => navigateToTab('files')} aria-current={tab === 'files' ? 'page' : undefined}>
@@ -1455,7 +1455,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <div className={`workspace-page-heading${tab === 'agenda' ? ' is-calendar-heading' : ''}${tab === 'activities' ? ' is-activities-heading' : ''}`}>
             <div className="workspace-heading-identity">
               <span className="workspace-heading-icon" aria-hidden="true">
-                {tab === 'home' ? <Newspaper /> : tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : tab === 'inventory' ? <Package /> : <BookOpen />}
+                {tab === 'home' ? <Newspaper /> : tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : tab === 'inventory' ? <Package /> : tab === 'solmaria' ? <Bot /> : <BookOpen />}
               </span>
               <div className="workspace-heading-copy">
                 <p className="workspace-kicker">{contextualPageHeading.kicker}</p>
