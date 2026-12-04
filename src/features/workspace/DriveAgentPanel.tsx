@@ -5,8 +5,8 @@ import "./drive-agent.css";
 
 type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string };
 type DriveFolder = { id: string; name: string; mimeType: string; modifiedTime?: string };
-type DriveScan = { id: string; root_folder_name: string; status: string; total_files: number; total_folders: number; processed_folders: number; error_message?: string | null };
-type IndexedFile = { file_id: string; name: string; mime_type: string; folder_path: string[]; size_bytes?: number | null };
+type DriveScan = { id: string; root_folder_name: string; status: string; total_files: number; total_folders: number; processed_folders: number; error_message?: string | null; analysis_markdown?: string | null };
+type IndexedFile = { file_id: string; name: string; mime_type: string; folder_path: string[]; size_bytes?: number | null; processing_status?: string; processing_error?: string | null };
 
 export default function DriveAgentPanel({ client, isAdmin, embedded = false, onClose }: { client: SupabaseClient; isAdmin: boolean; embedded?: boolean; onClose?: () => void }) {
   const [connected, setConnected] = useState(false);
@@ -29,7 +29,7 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
   const [scanBusy, setScanBusy] = useState(false);
   const [scan, setScan] = useState<DriveScan | null>(null);
   const [indexedFiles, setIndexedFiles] = useState<IndexedFile[]>([]);
-  const [indexedTotal, setIndexedTotal] = useState(0);
+  const [indexedTotal, setIndexedTotal] = useState(0);\n  const [contentBusy, setContentBusy] = useState(false);\n  const [contentOffset, setContentOffset] = useState(0);\n  const [contentSummary, setContentSummary] = useState("");\n  const [analysisBusy, setAnalysisBusy] = useState(false);\n  const [analysisMarkdown, setAnalysisMarkdown] = useState("");
 
   const call = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     const { data, error: invokeError } = await client.functions.invoke("google-drive", { body: { action, ...extra } });
@@ -98,6 +98,41 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
         setScan(state.scan as DriveScan);
       } catch { /* mantém o último estado conhecido */ }
     } finally { setScanBusy(false); }
+  }
+
+
+  async function processContent(scanId: string) {
+    setContentBusy(true); setError(""); setContentSummary("");
+    try {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente.");
+      let offset = contentOffset, processed = 0, failed = 0, done = false;
+      for (let batch = 0; batch < 5; batch++) {
+        const response = await fetch("/api/solmaria/drive-process", { method: "POST", headers: { Authorization: "Bearer " + session.access_token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "x-supabase-url": import.meta.env.VITE_SUPABASE_URL, "Content-Type": "application/json" }, body: JSON.stringify({ action: "process_batch", scan_id: scanId, offset }) });
+        const result = await response.json() as { processed?: number; failed?: number; next_offset?: number; done?: boolean; error?: string };
+        if (!response.ok) throw new Error(result.error || "Falha ao extrair conteúdo dos arquivos.");
+        processed += Number(result.processed || 0); failed += Number(result.failed || 0);
+        offset = Number(result.next_offset ?? offset); done = Boolean(result.done); setContentOffset(offset);
+        if (done) break;
+      }
+      setContentSummary(processed + " arquivos processados nesta etapa; " + failed + " falhas. " + (done ? "Extração concluída." : "Há mais arquivos; continue para processar o próximo lote."));
+      await loadIndexedFiles(scanId);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha no processamento dos arquivos."); }
+    finally { setContentBusy(false); }
+  }
+
+  async function analyzeFolder(scanId: string) {
+    setAnalysisBusy(true); setError("");
+    try {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente.");
+      const response = await fetch("/api/solmaria/drive-process", { method: "POST", headers: { Authorization: "Bearer " + session.access_token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "x-supabase-url": import.meta.env.VITE_SUPABASE_URL, "Content-Type": "application/json" }, body: JSON.stringify({ action: "analyze", scan_id: scanId }) });
+      const result = await response.json() as { analysis?: string; error?: string; files_analyzed?: number; partial?: boolean };
+      if (!response.ok) throw new Error(result.error || "Falha ao analisar o conteúdo da pasta.");
+      setAnalysisMarkdown(result.analysis || "");
+      setNotice("Análise concluída com Workers AI: " + String(result.files_analyzed || 0) + " arquivos incluídos no contexto." + (result.partial ? " A amostra foi parcial." : ""));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao analisar a pasta."); }
+    finally { setAnalysisBusy(false); }
   }
 
   async function startScan() {
@@ -226,9 +261,15 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
               {indexedFiles.length > 0 && <div style={{ marginTop: 13 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 7, fontSize: 11 }}><Database size={14}/><b>Índice de arquivos ({indexedTotal})</b></div>
                 <div className="drive-agent-file-list" style={{ maxHeight: 190 }}>
-                  {indexedFiles.slice(0, 30).map(file => <div key={file.file_id} style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "8px 4px", borderBottom: "1px solid var(--line)" }}><FileText size={15}/><span style={{ display: "grid", gap: 3, minWidth: 0 }}><strong style={{ fontSize: 10, overflowWrap: "anywhere" }}>{file.name}</strong><small>{[...file.folder_path, file.mime_type].join(" / ")}</small></span></div>)}
+                  {indexedFiles.slice(0, 30).map(file => <div key={file.file_id} style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "8px 4px", borderBottom: "1px solid var(--line)" }}><FileText size={15}/><span style={{ display: "grid", gap: 3, minWidth: 0 }}><strong style={{ fontSize: 10, overflowWrap: "anywhere" }}>{file.name}</strong><small>{[...file.folder_path, file.mime_type].join(" / ")} · {file.processing_status === "completed" ? "Conteúdo extraído" : file.processing_status === "failed" ? "Falha na extração" : "Aguardando leitura"}</small></span></div>)}
                 </div>
                 {indexedTotal > indexedFiles.length && <small className="drive-agent-help">Exibindo os primeiros {indexedFiles.length} itens. O índice completo permanece salvo para as próximas etapas de análise.</small>}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                  <button type="button" className="drive-agent-secondary" onClick={() => void processContent(scan.id)} disabled={contentBusy || scan.status !== "completed" || contentOffset >= indexedTotal}><ScanSearch size={14}/>{contentBusy ? "Lendo arquivos…" : "Extrair conteúdo dos arquivos"}</button>
+                  <button type="button" className="drive-agent-primary" onClick={() => void analyzeFolder(scan.id)} disabled={analysisBusy || contentBusy}><Database size={14}/>{analysisBusy ? "Analisando…" : "Analisar pasta com IA"}</button>
+                </div>
+                {contentSummary && <p className="drive-agent-help">{contentSummary}</p>}
+                {analysisMarkdown && <article style={{ marginTop: 13, padding: 13, border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }}><b style={{ fontSize: 12 }}>Análise da SolMarIA</b><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", font: "11px/1.6 inherit", color: "var(--ink)" }}>{analysisMarkdown}</pre></article>}
               </div>}
             </div>}
           </section>
