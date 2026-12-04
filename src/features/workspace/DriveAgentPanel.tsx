@@ -267,7 +267,11 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
     try {
       const result = await call("read_file", { file_id: file.id });
       if (fallbackTab) fallbackTab.close();
-      setSelected(file); setContent(String(result.content || ""));
+      setSelected(file);
+      if (result.preview_supported === false) {
+        setContent(String(result.preview_message || "A pré-visualização textual não está disponível para este formato. Abra o arquivo no Google Drive."));
+        setNotice("Este formato foi reconhecido e deve ser aberto no Google Drive; ele não será exibido como texto nesta janela.");
+      } else setContent(String(result.content || ""));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Falha ao ler arquivo.";
       const unsupported = /file_type_not_supported_for_text_preview|415|unsupported/i.test(message);

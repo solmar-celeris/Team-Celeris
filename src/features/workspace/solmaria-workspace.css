@@ -1,2 +1,127 @@
-.solmaria-workspace{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:650px;color:var(--ink)}.solmaria-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.solmaria-brand{display:flex;align-items:center;gap:10px}.solmaria-brand>span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#fff;background:#075c9e}.solmaria-brand small{font-size:9px;letter-spacing:.1em;color:var(--muted);font-weight:800}.solmaria-brand h2{margin:2px 0 0;font-size:19px}.solmaria-top-actions,.solmaria-composer-bottom,.solmaria-composer-bottom>div{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.solmaria-drive-state{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:10px;font-weight:700}.solmaria-drive-state i{width:7px;height:7px;border-radius:50%;background:#c58a28}.solmaria-drive-state.is-connected i{background:#16a36a}.solmaria-new-chat,.solmaria-attach{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--ink);background:var(--surface);font-size:10px;font-weight:750;cursor:pointer}.solmaria-chat-shell{display:flex;flex:1;flex-direction:column;min-height:580px;overflow:hidden;border:1px solid var(--line);border-radius:15px;background:var(--card)}.solmaria-chat-intro{display:flex;align-items:center;gap:9px;padding:11px 15px;border-bottom:1px solid var(--line);color:var(--muted);background:var(--surface);font-size:11px}.solmaria-chat-messages{display:flex;flex:1;flex-direction:column;gap:14px;min-height:280px;max-height:calc(100dvh - 370px);overflow:auto;padding:18px;background:var(--bg)}.solmaria-chat-row{display:flex;align-items:flex-end;gap:8px;max-width:94%}.solmaria-chat-row.from-user{align-self:flex-end;justify-content:flex-end}.solmaria-avatar{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;color:#075c9e;background:#dceeff}.solmaria-bubble{max-width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:14px 14px 14px 4px;background:var(--card)}.solmaria-bubble p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.65}.from-user .solmaria-bubble{border-color:#075c9e;border-radius:14px 14px 4px 14px;color:#fff;background:#075c9e}.solmaria-bubble a{display:inline-block;margin-top:8px;color:inherit;font-size:11px;font-weight:800}.solmaria-proposal{display:grid;gap:11px;width:min(850px,98%);align-self:center;padding:15px;border:1px solid #0b72b566;border-radius:13px;background:var(--card)}.solmaria-proposal-heading{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line);color:#075c9e}.solmaria-proposal-heading small{font-size:9px;font-weight:850;letter-spacing:.1em}.solmaria-proposal-heading h3{margin:3px 0 0;color:var(--ink);font-size:15px}.solmaria-proposal label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:800}.solmaria-proposal input,.solmaria-proposal select,.solmaria-proposal textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--bg);font:12px/1.55 inherit}.solmaria-proposal textarea{min-height:210px;resize:vertical}.solmaria-proposal-meta,.solmaria-proposal-rationale,.solmaria-proposal-notes{padding:9px 10px;border-radius:8px;color:var(--muted);background:var(--surface);font-size:10px;line-height:1.5}.solmaria-proposal-rationale{margin:0;border-left:3px solid #0b72b5}.solmaria-proposal-notes{display:grid;gap:5px}.solmaria-proposal-actions{display:flex;gap:8px;flex-wrap:wrap}.solmaria-approve,.solmaria-adjust,.solmaria-send{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;border:0;border-radius:8px;color:#fff;background:#087b52;font-size:10px;font-weight:850;cursor:pointer}.solmaria-adjust{border:1px solid var(--line);color:var(--ink);background:var(--surface)}.solmaria-proposal-safety,.solmaria-composer-bottom small{color:var(--muted);font-size:9px}.solmaria-composer{display:grid;gap:8px;padding:12px 14px;border-top:1px solid var(--line);background:var(--card)}.solmaria-composer>textarea{width:100%;min-height:72px;resize:vertical;padding:11px;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--bg);font:12px/1.55 inherit}.solmaria-send{background:#075c9e}.solmaria-send:disabled,.solmaria-approve:disabled{opacity:.45;cursor:not-allowed}.solmaria-attachments{display:flex;gap:6px;flex-wrap:wrap}.solmaria-attachments span{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:9px}.solmaria-attachments button{border:0;background:transparent}.solmaria-chat-footnote{display:flex;align-items:center;gap:7px;padding:0 14px 11px;color:var(--muted);font-size:9px}.solmaria-connect-card{display:grid;justify-items:center;gap:10px;max-width:550px;margin:40px auto;padding:28px;border:1px solid var(--line);border-radius:15px;background:var(--card);text-align:center}.solmaria-connect-card h3{margin:0}.solmaria-connect-card p{color:var(--muted);font-size:12px;line-height:1.6}.solmaria-connect-card button{padding:10px 15px;border:0;border-radius:8px;color:white;background:#075c9e}.solmaria-msg{margin:0;padding:10px;border-radius:8px;font-size:11px}.solmaria-msg.ok{color:#13754e;background:#16865a18}.solmaria-msg.err{color:#b33b36;background:#b33b3618}.spin{animation:solspin 1s linear infinite}@keyframes solspin{to{transform:rotate(360deg)}}@media(max-width:700px){.solmaria-top-actions{width:100%;justify-content:space-between}.solmaria-chat-shell{min-height:calc(100dvh - 230px)}.solmaria-chat-messages{max-height:calc(100dvh - 390px);padding:12px}.solmaria-proposal{width:100%;padding:12px}.solmaria-proposal-actions{flex-direction:column}.solmaria-proposal-actions button{width:100%}}
-.solmaria-metadata-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 16px;border-bottom:1px solid var(--border,#e5e7eb)}.solmaria-metadata-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--text-secondary,#64748b)}.solmaria-metadata-fields select{min-width:0;width:100%;border:1px solid var(--border,#d1d5db);border-radius:9px;padding:9px;background:var(--surface,#fff);color:var(--text,#1f2937);font:inherit}@media(max-width:640px){.solmaria-metadata-fields{grid-template-columns:1fr;gap:8px;padding:10px}}
+.solmaria-overlay{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:14px;background:rgba(3,15,29,.72);backdrop-filter:blur(7px);color:var(--ink)}
+.solmaria-window{display:grid;grid-template-columns:258px minmax(0,1fr);width:min(1500px,100%);height:min(940px,calc(100dvh - 28px));min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:19px;background:var(--card);box-shadow:0 32px 100px rgba(0,0,0,.38)}
+.solmaria-window.is-history-hidden{grid-template-columns:0 minmax(0,1fr)}
+.solmaria-history{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-right:1px solid var(--line);background:var(--surface)}
+.solmaria-history.is-closed{display:none}
+.solmaria-history-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:17px 13px 14px;border-bottom:1px solid var(--line)}
+.solmaria-history-brand{display:flex;align-items:center;gap:9px;min-width:0}
+.solmaria-history-brand>span,.solmaria-header-avatar{display:grid;place-items:center;flex:none;width:37px;height:37px;border-radius:12px;color:white;background:#075c9e}
+.solmaria-history-brand b{display:block;font-size:14px}.solmaria-history-brand small{display:block;margin-top:3px;color:var(--muted);font-size:8px;font-weight:850;letter-spacing:.14em}
+.solmaria-icon-button{display:grid;place-items:center;flex:none;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;color:var(--muted);background:var(--card);cursor:pointer}
+.solmaria-icon-button:hover{color:var(--ink);background:var(--bg)}
+.solmaria-history-collapse{width:29px;height:29px;border:0;background:transparent}
+.solmaria-new-conversation{display:flex;align-items:center;justify-content:center;gap:9px;margin:13px 11px 17px;padding:11px;border:1px solid #075c9e55;border-radius:10px;color:#075c9e;background:var(--card);font-size:11px;font-weight:800;cursor:pointer}
+.solmaria-new-conversation:hover{background:#075c9e0d}
+.solmaria-history-label{display:flex;align-items:center;gap:7px;padding:0 14px 8px;color:var(--muted);font-size:9px;font-weight:850;letter-spacing:.12em}
+.solmaria-history-list{display:flex;flex:1;flex-direction:column;gap:4px;min-height:0;overflow:auto;padding:0 9px 12px}
+.solmaria-history-item{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%;padding:10px 9px;border:1px solid transparent;border-radius:9px;color:var(--ink);background:transparent;text-align:left;cursor:pointer}
+.solmaria-history-item:hover{background:var(--card)}
+.solmaria-history-item.is-active{border-color:var(--line);background:var(--card);box-shadow:0 2px 6px rgba(0,0,0,.035)}
+.solmaria-history-item span{min-width:0;overflow:hidden;font-size:10px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.solmaria-history-item small{flex:none;color:var(--muted);font-size:9px}
+.solmaria-history-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:90px;color:var(--muted);font-size:10px;text-align:center}
+.solmaria-history-bottom{display:grid;gap:6px;padding:12px 14px;border-top:1px solid var(--line);font-size:9px;color:var(--muted)}
+.solmaria-history-bottom>span{display:flex;align-items:center;gap:7px;font-weight:800}
+.solmaria-history-bottom i,.solmaria-connection-pill i{width:7px;height:7px;border-radius:50%;background:#c58a28}
+.solmaria-history-bottom .is-online i,.solmaria-connection-pill.is-connected i{background:#18a56a}
+.solmaria-main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+.solmaria-header{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:13px 19px;border-bottom:1px solid var(--line);background:var(--card)}
+.solmaria-header-title,.solmaria-header-actions{display:flex;align-items:center;gap:10px;min-width:0}
+.solmaria-header-title h2{margin:0;font-size:15px;line-height:1.3}.solmaria-header-title small{display:block;margin-top:3px;color:var(--muted);font-size:9px}
+.solmaria-header-avatar{width:39px;height:39px}
+.solmaria-header-actions{justify-content:flex-end;flex-wrap:wrap}
+.solmaria-connection-pill{display:flex;align-items:center;gap:7px;max-width:190px;overflow:hidden;color:var(--muted);font-size:9px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.solmaria-folder-context,.solmaria-connect-button{display:flex;align-items:center;gap:7px;max-width:250px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--ink);background:var(--surface);font-size:10px;font-weight:750;cursor:pointer}
+.solmaria-folder-context span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.solmaria-folder-context.has-folder{border-color:#0b805b55;color:#08744f;background:#0b805b0a}
+.solmaria-connect-button{border-color:#075c9e;color:white;background:#075c9e}
+.solmaria-close{margin-left:3px}
+.solmaria-mobile-history{display:none}.solmaria-desktop-history{display:grid}
+.solmaria-context-bar{display:grid;grid-template-columns:minmax(130px,.8fr) minmax(130px,.8fr) minmax(180px,1.3fr) auto;align-items:end;gap:10px;padding:11px 18px;border-bottom:1px solid var(--line);background:var(--card)}
+.solmaria-context-bar label{display:grid;gap:4px;color:var(--muted);font-size:9px;font-weight:800}
+.solmaria-context-bar select{width:100%;min-width:0;padding:8px 9px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--bg);font:11px inherit}
+.solmaria-context-template{display:grid;gap:4px;min-width:0;color:var(--muted);font-size:9px}
+.solmaria-context-template b{overflow:hidden;color:var(--ink);font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.solmaria-context-browse{display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface);font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
+.solmaria-context-browse:disabled{opacity:.45;cursor:not-allowed}
+.solmaria-conversation{display:flex;flex:1;flex-direction:column;min-height:0}
+.solmaria-chat-scroll{display:flex;flex:1;flex-direction:column;gap:13px;min-height:0;overflow:auto;padding:23px clamp(14px,4vw,52px)}
+.solmaria-welcome{display:flex;flex-direction:column;align-items:center;width:min(850px,100%);margin:5px auto 8px;text-align:center}
+.solmaria-welcome-icon{display:grid;place-items:center;width:49px;height:49px;border:1px solid #0b72b533;border-radius:16px;color:#075c9e;background:#075c9e0c}
+.solmaria-welcome h3{margin:13px 0 5px;font-size:21px;font-weight:750;letter-spacing:-.025em}
+.solmaria-welcome>p{max-width:620px;margin:0;color:var(--muted);font-size:11px;line-height:1.7}
+.solmaria-pick-folder{display:flex;align-items:center;gap:8px;margin:13px 0 0;padding:8px 12px;border:1px solid #0b805b55;border-radius:9px;color:#08744f;background:#0b805b0a;font-size:10px;font-weight:800;cursor:pointer}
+.solmaria-preset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;width:100%;margin-top:19px;text-align:left}
+.solmaria-preset-card{display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-rows:auto auto auto;align-items:start;column-gap:8px;row-gap:4px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--card);text-align:left;cursor:pointer;transition:border-color .15s,transform .15s}
+.solmaria-preset-card:hover{border-color:#075c9e88;transform:translateY(-1px)}
+.solmaria-preset-card:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.solmaria-preset-icon{grid-row:1/4;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#075c9e;background:#075c9e12}
+.solmaria-preset-card>b{font-size:10px;line-height:1.4}.solmaria-preset-card>small{min-height:30px;color:var(--muted);font-size:9px;line-height:1.5}
+.solmaria-preset-go{display:flex;align-items:center;gap:3px;margin-top:3px;color:#075c9e;font-size:9px;font-weight:850}
+.solmaria-message-row{display:flex;align-items:flex-end;gap:8px;width:min(920px,100%);margin:0 auto}
+.solmaria-message-row.from-user{justify-content:flex-end}
+.solmaria-message-avatar{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:50%;color:#075c9e;background:#dceeff}
+.solmaria-message-bubble{max-width:min(790px,90%);padding:11px 14px;border:1px solid var(--line);border-radius:14px 14px 14px 4px;color:var(--ink);background:var(--card)}
+.solmaria-message-bubble p{margin:0;overflow-wrap:anywhere;font-size:11px;line-height:1.7;white-space:pre-wrap}
+.from-user .solmaria-message-bubble{border-color:#075c9e;border-radius:14px 14px 4px 14px;color:#fff;background:#075c9e}
+.solmaria-message-bubble a{display:inline-flex;align-items:center;gap:5px;margin-top:7px;color:inherit;font-size:10px;font-weight:800}
+.solmaria-message-bubble.is-thinking{display:flex;align-items:center;gap:9px;color:var(--muted)}
+.solmaria-proposal{display:grid;gap:11px;width:min(920px,100%);margin:4px auto 10px;padding:16px;border:1px solid #0b72b566;border-radius:14px;background:var(--card);box-shadow:0 4px 16px rgba(0,0,0,.035)}
+.solmaria-proposal-heading{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line);color:#075c9e}
+.solmaria-proposal-heading>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#075c9e12}
+.solmaria-proposal-heading small{font-size:8px;font-weight:900;letter-spacing:.12em}.solmaria-proposal-heading h3{margin:3px 0 0;color:var(--ink);font-size:14px}
+.solmaria-proposal label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:800}
+.solmaria-proposal input,.solmaria-proposal select,.solmaria-proposal textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--bg);font:11px/1.55 inherit}
+.solmaria-proposal textarea{min-height:220px;resize:vertical}
+.solmaria-proposal-info,.solmaria-proposal-rationale,.solmaria-proposal-notes{padding:9px 10px;border-radius:8px;color:var(--muted);background:var(--surface);font-size:10px;line-height:1.55}
+.solmaria-proposal-rationale{margin:0;border-left:3px solid #0b72b5}.solmaria-proposal-notes{display:grid;gap:5px}
+.solmaria-proposal-actions{display:flex;gap:8px;flex-wrap:wrap}
+.solmaria-approve,.solmaria-adjust,.solmaria-send{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 13px;border:0;border-radius:9px;color:#fff;background:#087b52;font-size:10px;font-weight:850;cursor:pointer}
+.solmaria-adjust{border:1px solid var(--line);color:var(--ink);background:var(--surface)}
+.solmaria-approve:disabled,.solmaria-send:disabled{opacity:.45;cursor:not-allowed}
+.solmaria-proposal-safety{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:9px}
+.solmaria-composer-area{padding:0 clamp(12px,3vw,38px) 10px;border-top:1px solid var(--line);background:var(--card)}
+.solmaria-active-folder,.solmaria-active-template{display:flex;align-items:center;gap:7px;padding:8px 2px 0;color:var(--muted);font-size:9px}
+.solmaria-active-folder b,.solmaria-active-template b{overflow:hidden;color:var(--ink);text-overflow:ellipsis;white-space:nowrap}
+.solmaria-active-folder button,.solmaria-active-template button{margin-left:auto;border:0;color:#075c9e;background:transparent;font-size:9px;font-weight:800;cursor:pointer}
+.solmaria-composer{display:grid;gap:9px;margin-top:9px;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--bg)}
+.solmaria-composer>textarea{width:100%;min-height:66px;max-height:180px;resize:vertical;border:0;outline:0;color:var(--ink);background:transparent;font:12px/1.6 inherit}
+.solmaria-composer-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.solmaria-composer-actions>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.solmaria-attach{display:flex;align-items:center;gap:6px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;color:var(--muted);background:var(--card);font-size:9px;font-weight:800;cursor:pointer}
+.solmaria-composer-actions small{color:var(--muted);font-size:9px}.solmaria-send{background:#075c9e}
+.solmaria-attachments{display:flex;gap:6px;flex-wrap:wrap}
+.solmaria-attachments span{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:9px}
+.solmaria-attachments button{display:grid;place-items:center;border:0;color:var(--muted);background:transparent;cursor:pointer}
+.solmaria-chat-footnote{display:flex;align-items:center;gap:6px;padding:8px 2px 0;color:var(--muted);font-size:9px}
+.solmaria-inline-notice,.solmaria-inline-error{margin:0 16px 8px;padding:9px 11px;border-radius:8px;font-size:10px}
+.solmaria-inline-notice{color:#13754e;background:#16865a18}.solmaria-inline-error{color:#b33b36;background:#b33b3618}
+.solmaria-browser-backdrop{position:fixed;z-index:1200;inset:0;display:grid;place-items:center;padding:16px;background:rgba(3,15,29,.68);backdrop-filter:blur(5px)}
+.solmaria-browser-modal{display:flex;flex-direction:column;width:min(780px,100%);max-height:min(760px,92dvh);overflow:hidden;border:1px solid var(--line);border-radius:16px;color:var(--ink);background:var(--card);box-shadow:0 26px 80px rgba(0,0,0,.35)}
+.solmaria-browser-modal>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;border-bottom:1px solid var(--line)}
+.solmaria-browser-modal>header>div{display:flex;align-items:center;gap:10px}
+.solmaria-browser-modal>header>div>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:#075c9e;background:#075c9e12}
+.solmaria-browser-modal h3{margin:0;font-size:14px}.solmaria-browser-modal header small{display:block;margin-top:3px;color:var(--muted);font-size:9px}
+.solmaria-browser-crumbs{display:flex;align-items:center;gap:5px;overflow:auto;padding:10px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+.solmaria-browser-crumbs>button,.solmaria-browser-crumbs span button{padding:5px 7px;border:0;border-radius:6px;color:var(--muted);background:transparent;font-size:10px;cursor:pointer}
+.solmaria-browser-crumbs>button.is-current,.solmaria-browser-crumbs span button.is-current{color:#075c9e;background:#075c9e10;font-weight:850}
+.solmaria-browser-crumbs span{display:flex;align-items:center;gap:3px;color:var(--muted)}
+.solmaria-browser-search{display:flex;align-items:center;gap:8px;margin:11px 14px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--muted)}
+.solmaria-browser-search input{flex:1;min-width:0;border:0;outline:0;color:var(--ink);background:transparent;font:10px inherit}
+.solmaria-browser-search button{padding:6px 9px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:var(--surface);font-size:9px;font-weight:800;cursor:pointer}
+.solmaria-browser-content{min-height:160px;overflow:auto;padding:0 14px 10px}
+.solmaria-browser-item{display:flex;align-items:center;gap:10px;width:100%;padding:10px 7px;border:0;border-bottom:1px solid var(--line);color:var(--ink);background:transparent;text-align:left;cursor:pointer}
+.solmaria-browser-item>span{display:grid;flex:1;gap:3px;min-width:0}
+.solmaria-browser-item b{overflow:hidden;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.solmaria-browser-item small{color:var(--muted);font-size:9px}
+.solmaria-browser-item>a{display:grid;place-items:center;color:#075c9e}
+.solmaria-use-template{padding:6px 8px;border:1px solid #075c9e44;border-radius:7px;color:#075c9e;background:#075c9e0b;font-size:9px;font-weight:850;cursor:pointer}
+.solmaria-browser-empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:110px;color:var(--muted);font-size:10px}
+.solmaria-browser-modal footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;border-top:1px solid var(--line);background:var(--surface)}
+.solmaria-browser-modal footer>div{display:flex;gap:12px;color:var(--muted);font-size:9px}
+.solmaria-use-folder{display:flex;align-items:center;gap:7px;padding:9px 11px;border:0;border-radius:8px;color:white;background:#087b52;font-size:9px;font-weight:850;cursor:pointer}
+.solmaria-use-folder:disabled{opacity:.4;cursor:not-allowed}
+.spin{animation:solmaria-spin 1s linear infinite}@keyframes solmaria-spin{to{transform:rotate(360deg)}}
+@media(max-width:1050px){.solmaria-window{grid-template-columns:230px minmax(0,1fr)}.solmaria-context-bar{grid-template-columns:1fr 1fr}.solmaria-context-template{grid-column:1}.solmaria-context-browse{grid-column:2;grid-row:2}.solmaria-preset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.solmaria-overlay{padding:0}.solmaria-window,.solmaria-window.is-history-hidden{position:relative;display:block;width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.solmaria-main{height:100%;width:100%}.solmaria-history{position:absolute;z-index:2;inset:0 auto 0 0;width:min(310px,84vw);height:100%;box-shadow:12px 0 35px rgba(0,0,0,.18)}.solmaria-history.is-closed{display:none}.solmaria-mobile-history{display:grid}.solmaria-desktop-history{display:none}.solmaria-header{align-items:flex-start;padding:10px 11px}.solmaria-header-title{gap:7px}.solmaria-header-title h2{font-size:13px}.solmaria-header-title small{font-size:8px}.solmaria-header-avatar{width:33px;height:33px}.solmaria-header-actions{gap:6px}.solmaria-connection-pill{display:none}.solmaria-folder-context{max-width:130px;padding:7px;font-size:9px}.solmaria-close{width:31px;height:31px}.solmaria-context-bar{grid-template-columns:1fr 1fr;gap:8px;padding:9px 11px}.solmaria-context-template{grid-column:1/-1}.solmaria-context-browse{grid-column:1/-1;grid-row:auto;width:100%}.solmaria-context-bar label select{padding:7px;font-size:10px}.solmaria-chat-scroll{padding:14px 10px}.solmaria-welcome h3{font-size:18px}.solmaria-welcome>p{font-size:10px}.solmaria-preset-grid{grid-template-columns:1fr 1fr;gap:7px;margin-top:13px}.solmaria-preset-card{padding:9px;column-gap:7px}.solmaria-preset-card>small{font-size:8px}.solmaria-preset-card>b{font-size:9px}.solmaria-message-bubble{max-width:93%;padding:9px 11px}.solmaria-message-bubble p{font-size:10px}.solmaria-composer-area{padding:0 8px 7px}.solmaria-composer{padding:8px}.solmaria-composer>textarea{min-height:60px;font-size:11px}.solmaria-browser-backdrop{padding:0}.solmaria-browser-modal{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0}.solmaria-browser-modal footer{align-items:flex-start;flex-direction:column}.solmaria-use-folder{width:100%;justify-content:center}.solmaria-proposal{padding:12px}.solmaria-proposal-actions{flex-direction:column}.solmaria-proposal-actions button{width:100%}}
+@media(max-width:390px){.solmaria-preset-grid{grid-template-columns:1fr}.solmaria-preset-card>small{min-height:0}.solmaria-header-title small{display:none}.solmaria-context-bar{grid-template-columns:1fr}.solmaria-context-template,.solmaria-context-browse{grid-column:1}}

@@ -198,9 +198,22 @@ Deno.serve(async (request) => {
     }
     const token = await getToken(admin);
 
+    if (body.action === "get_item") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_file_id" }, origin);
+      const result = await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,parents,webViewLink,trashed");
+      const item = await result.json();
+      if (item.trashed) return response(404, { error: "drive_item_is_trashed" }, origin);
+      return response(200, { item }, origin);
+    }
     if (body.action === "list_folders") {
       const search = typeof body.search === "string" ? body.search.trim().slice(0, 100) : "";
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
       const clauses = ["mimeType = 'application/vnd.google-apps.folder'", "trashed = false"];
+      if (parentId) {
+        if (parentId !== "root" && !/^[A-Za-z0-9_-]{5,200}$/.test(parentId)) return response(400, { error: "invalid_parent_folder_id" }, origin);
+        clauses.push("'" + parentId.replaceAll("'", "\\'") + "' in parents");
+      }
       if (search) clauses.push("name contains '" + search.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'");
       const params = new URLSearchParams({ q: clauses.join(" and "), pageSize: "100", orderBy: "name", fields: "files(id,name,mimeType,modifiedTime,webViewLink,parents),nextPageToken", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
       const result = await google(token, "https://www.googleapis.com/drive/v3/files?" + params);
@@ -430,10 +443,33 @@ Deno.serve(async (request) => {
 
     if (body.action === "list_files") {
       const search = typeof body.search === "string" ? body.search.trim().slice(0, 100) : "";
-      const q = "trashed = false" + (search ? " and name contains '" + search.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'" : "");
-      const params = new URLSearchParams({ q, pageSize: "100", orderBy: "modifiedTime desc", fields: "files(id,name,mimeType,modifiedTime,webViewLink,parents),nextPageToken", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
+      const clauses = ["trashed = false"];
+      if (parentId) {
+        if (parentId !== "root" && !/^[A-Za-z0-9_-]{5,200}$/.test(parentId)) return response(400, { error: "invalid_parent_folder_id" }, origin);
+        clauses.push("'" + parentId.replaceAll("'", "\\'") + "' in parents");
+      }
+      if (search) clauses.push("name contains '" + search.replaceAll("\\\\", "\\\\\\\\").replaceAll("'", "\\\\'") + "'");
+      const params = new URLSearchParams({ q: clauses.join(" and "), pageSize: "100", orderBy: "modifiedTime desc", fields: "files(id,name,mimeType,modifiedTime,webViewLink,parents,size),nextPageToken", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
       const result = await google(token, "https://www.googleapis.com/drive/v3/files?" + params);
       return response(200, await result.json(), origin);
+    }
+    if (body.action === "read_file_ai") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_file_id" }, origin);
+      const meta = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,webViewLink,size")).json();
+      let url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media";
+      let mimeType = meta.mimeType || "application/octet-stream";
+      if (mimeType === "application/vnd.google-apps.document") { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=text%2Fplain"; mimeType = "text/plain"; }
+      else if (mimeType === "application/vnd.google-apps.spreadsheet") { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=text%2Fcsv"; mimeType = "text/csv"; }
+      else if (["application/vnd.google-apps.presentation", "application/vnd.google-apps.drawing"].includes(mimeType)) { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=application%2Fpdf"; mimeType = "application/pdf"; }
+      else if (mimeType.startsWith("application/vnd.google-apps.")) return response(415, { error: "google_workspace_format_not_supported_for_ai", file: meta }, origin);
+      const downloaded = await google(token, url);
+      const declaredSize = Number(downloaded.headers.get("content-length") || meta.size || 0);
+      if (declaredSize > 10 * 1024 * 1024) return response(413, { error: "drive_file_exceeds_10mb_ai_limit", file: meta }, origin);
+      const bytes = new Uint8Array(await downloaded.arrayBuffer());
+      if (bytes.byteLength > 10 * 1024 * 1024) return response(413, { error: "drive_file_exceeds_10mb_ai_limit", file: meta }, origin);
+      return response(200, { file: meta, mime_type: mimeType, content_base64: toB64(bytes) }, origin);
     }
     if (body.action === "read_file") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
@@ -443,10 +479,10 @@ Deno.serve(async (request) => {
       if (meta.mimeType === "application/vnd.google-apps.document") url = "https://www.googleapis.com/drive/v3/files/" + id + "/export?mimeType=text%2Fplain";
       else if (meta.mimeType === "application/vnd.google-apps.spreadsheet") url = "https://www.googleapis.com/drive/v3/files/" + id + "/export?mimeType=text%2Fcsv";
       else if (["text/plain", "text/csv", "text/markdown"].includes(meta.mimeType)) url = "https://www.googleapis.com/drive/v3/files/" + id + "?alt=media";
-      else return response(415, { error: "file_type_not_supported_for_text_preview", mime_type: meta.mimeType }, origin);
+      else return response(200, { file: meta, content: "", preview_supported: false, preview_message: "A pré-visualização textual não está disponível para este formato. Abra o original no Google Drive ou peça à SolMarIA para analisá-lo." }, origin);
       const content = await (await google(token, url)).text();
       if (content.length > 1000000) return response(413, { error: "file_too_large_for_preview" }, origin);
-      return response(200, { file: meta, content }, origin);
+      return response(200, { file: meta, content, preview_supported: true }, origin);
     }
     if (body.action === "create_folder") {
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
