@@ -1403,7 +1403,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
       </button>
       <button type="button" className="workspace-help-floater" aria-label="Ajuda do Team Celeris" title="Ajuda" aria-expanded={helpOpen} onClick={() => setHelpOpen((open) => !open)}>
-        <HelpCircle aria-hidden="true" /><span>Ajuda</span>
+        <HelpCircle aria-hidden="true" />
       </button>
       {helpOpen && (
         <section className="workspace-help-panel" role="dialog" aria-label="Ajuda do Team Celeris">
