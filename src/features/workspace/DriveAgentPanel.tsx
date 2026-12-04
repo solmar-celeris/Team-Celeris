@@ -251,12 +251,24 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
       setNotice("Este formato será aberto em uma nova aba do Google Drive.");
       return;
     }
+    const fallbackTab = window.open("about:blank", "_blank");
     setBusy(true);
     try {
       const result = await call("read_file", { file_id: file.id });
+      if (fallbackTab) fallbackTab.close();
       setSelected(file); setContent(String(result.content || ""));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao ler arquivo."); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Falha ao ler arquivo.";
+      const unsupported = /file_type_not_supported_for_text_preview|415|unsupported/i.test(message);
+      if (unsupported && fallbackTab) {
+        fallbackTab.opener = null;
+        fallbackTab.location.href = file.webViewLink || "https://drive.google.com/open?id=" + encodeURIComponent(file.id);
+        setNotice("Este formato não possui pré-visualização de texto. O arquivo foi aberto no Google Drive.");
+      } else {
+        if (fallbackTab) fallbackTab.close();
+        setError(message);
+      }
+    } finally { setBusy(false); }
   }
   async function createDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!newTitle.trim() || !newContent.trim()) return;
