@@ -289,7 +289,6 @@ export default function SolmariaWorkspace({
     setSelectedTemplateId(item.template_file_id || "");
     setSelectedTemplateName(item.template_file_name || "");
     setFolders([]);
-    setTemplates([]);
     setDraft("");
     setFiles([]);
     setNotice("");
@@ -342,7 +341,6 @@ export default function SolmariaWorkspace({
     setDriveFolderName(browserStack.map(item => item.name).join(" / "));
     setSelectedTemplateId("");
     setSelectedTemplateName("");
-    setTemplates([]);
     setBrowserOpen(false);
     setNotice("A pasta " + browserStack.map(item => item.name).join(" / ") + " será usada como contexto da conversa.");
   }
@@ -416,7 +414,7 @@ export default function SolmariaWorkspace({
       setMessages(completeMessages);
       setProposal(nextProposal);
       setFolders(Array.isArray(result.folders) ? result.folders : []);
-        if (selectedTemplateId && !(result.templates || []).some((template: Template) => template.id === selectedTemplateId)) {
+        if (selectedTemplateId && !(result.templates || []).some((template: { id: string }) => template.id === selectedTemplateId)) {
         setSelectedTemplateId("");
         setSelectedTemplateName("");
       }
