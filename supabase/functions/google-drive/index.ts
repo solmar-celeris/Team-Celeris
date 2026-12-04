@@ -498,24 +498,24 @@ Deno.serve(async (request) => {
       };
       replaceTokens(bodyContent);
       const requests: any[] = [];
+      const uniqueInsertions = new Map<number, { index: number; text: string; label: string }>();
+      for (const insertion of insertions) {
+        const existing = uniqueInsertions.get(insertion.index);
+        if (!existing || (insertion.label === "PROCEDIMENTO" && existing.label !== "PROCEDIMENTO")) {
+          uniqueInsertions.set(insertion.index, insertion);
+        }
+      }
+      insertions.splice(0, insertions.length, ...uniqueInsertions.values());
+      // Inserções com índices são aplicadas primeiro, da maior posição para a menor.
+      // As substituições textuais ficam por último porque podem deslocar índices do documento.
+      insertions.sort((a, b) => b.index - a.index);
+      for (const insertion of insertions) {
+        requests.push({ insertText: { location: { index: insertion.index }, text: insertion.text } });
+      }
       for (const replacement of replacements) {
         requests.push({ replaceAllText: { containsText: { text: replacement.searchText, matchCase: true }, replaceText: replacement.replaceText } });
         filledLabels.push(replacement.label);
       }
-      const uniqueInsertions = new Map<number, { index: number; text: string; label: string }>();
-      for (const insertion of insertions) {
-        const existing = uniqueInsertions.get(insertion.index);
-        if (!existing || (insertion.label === "PROCEDIMENTO" && existing.label !== "PROCEDIMENTO")) uniqueInsertions.set(insertion.index, insertion);
-      }
-      insertions.splice(0, insertions.length, ...uniqueInsertions.values());
-      const uniqueInsertions = new Map<number, { index: number; text: string; label: string }>();
-      for (const insertion of insertions) {
-        const existing = uniqueInsertions.get(insertion.index);
-        if (!existing || (insertion.label === "PROCEDIMENTO" && existing.label !== "PROCEDIMENTO")) uniqueInsertions.set(insertion.index, insertion);
-      }
-      insertions.splice(0, insertions.length, ...uniqueInsertions.values());
-      insertions.sort((a, b) => b.index - a.index);
-      for (const insertion of insertions) requests.push({ insertText: { location: { index: insertion.index }, text: insertion.text } });
       if (!requests.length) return response(409, { error: "template_fields_not_found", message: "Não encontrei campos vazios ao lado dos rótulos do template. O modelo precisa conter células de preenchimento vazias ou marcadores {{CAMPO}}.", filled_count: 0 }, origin);
       await google(token, "https://docs.googleapis.com/v1/documents/" + encodeURIComponent(id) + ":batchUpdate", {
         method: "POST",
