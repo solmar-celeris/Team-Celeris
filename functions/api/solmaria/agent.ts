@@ -24,7 +24,7 @@ export async function onRequestPost({request,env}:Ctx){
   const status=await callDrive(base,auth,key,"status");if(!status.connected)return out({error:"Drive institucional desconectado."},409);
   const body=await request.json();
   if(body.action==="execute"){
-   const p=body.proposal||{};if(!["create_doc","update_doc","create_folder","move_file","rename_file","delete_file","append_diary"].includes(p.operation)||!p.title)return out({error:"Proposta incompleta."},400);
+   const p=body.proposal||{};if(!["create_doc","update_doc","create_folder","move_file","rename_file","delete_file","append_diary"].includes(p.operation)||!p.title)return out({error:"Proposta incompleta."},400);if(["create_doc","update_doc","append_diary"].includes(p.operation)&&(typeof p.content!=="string"||!p.content.trim()||p.content.length>90000))return out({error:"O conteúdo da proposta está vazio ou excede o limite."},400);
    let file:any;
    if(p.operation==="create_folder"){
     if(!validId(p.destination_folder_id))return out({error:"Selecione a pasta-pai."},400);
@@ -63,7 +63,7 @@ export async function onRequestPost({request,env}:Ctx){
   const attachments=[];for(const a of (Array.isArray(body.attachments)?body.attachments.slice(0,4):[]))attachments.push("ANEXO "+a.name+":\n"+await readAttachment(env,a));
   const fd=await callDrive(base,auth,key,"list_folders",{search:""}),folders=(fd.files||[]).slice(0,100);
   const words=messages[messages.length-1].content.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[a-z0-9]{4,}/g)||[];
-  const terms=Array.from(new Set(["modelo","template","padrao",...words.slice(0,2)])).slice(0,5);
+  const terms=Array.from(new Set([...(body.workflow_type==="diario_continuo"?["diario","atividades","registro"]:["modelo","template","padrao"]),...words.slice(0,2)])).slice(0,5);
   const results=await Promise.all(terms.map((search:string)=>callDrive(base,auth,key,"list_files",{search}).catch(()=>({files:[]}))));
   const map=new Map();for(const r of results)for(const f of r.files||[])map.set(f.id,f);
   const files=Array.from(map.values()).slice(0,35),templates=files.filter((f:any)=>/modelo|template|padr[aã]o|minuta|formul[aá]rio|relat[oó]rio|ata|of[ií]cio/i.test(f.name)).slice(0,5);
