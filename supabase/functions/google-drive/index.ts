@@ -431,7 +431,7 @@ Deno.serve(async (request) => {
     if (body.action === "list_files") {
       const search = typeof body.search === "string" ? body.search.trim().slice(0, 100) : "";
       const q = "trashed = false" + (search ? " and name contains '" + search.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'" : "");
-      const params = new URLSearchParams({ q, pageSize: "40", orderBy: "modifiedTime desc", fields: "files(id,name,mimeType,modifiedTime,webViewLink),nextPageToken" });
+      const params = new URLSearchParams({ q, pageSize: "100", orderBy: "modifiedTime desc", fields: "files(id,name,mimeType,modifiedTime,webViewLink,parents),nextPageToken", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
       const result = await google(token, "https://www.googleapis.com/drive/v3/files?" + params);
       return response(200, await result.json(), origin);
     }
@@ -448,13 +448,25 @@ Deno.serve(async (request) => {
       if (content.length > 1000000) return response(413, { error: "file_too_large_for_preview" }, origin);
       return response(200, { file: meta, content }, origin);
     }
+    if (body.action === "copy_file") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !name || !/^[A-Za-z0-9_-]{5,200}$/.test(parentId)) return response(400, { error: "file_name_and_destination_required" }, origin);
+      const copied = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/copy?fields=id,name,mimeType,webViewLink,parents", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, parents: [parentId] }),
+      })).json();
+      return response(200, { file: copied }, origin);
+    }
     if (body.action === "create_doc") {
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
       const content = typeof body.content === "string" ? body.content.slice(0, 100000) : "";
       if (!name || !content) return response(400, { error: "name_and_content_required" }, origin);
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
+      if (parentId && !/^[A-Za-z0-9_-]{5,200}$/.test(parentId)) return response(400, { error: "invalid_parent_folder_id" }, origin);
       const created = await (await google(token, "https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType,webViewLink", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.document" }),
+        body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.document", ...(parentId ? { parents: [parentId] } : {}) }),
       })).json();
       await google(token, "https://docs.googleapis.com/v1/documents/" + created.id + ":batchUpdate", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -466,6 +478,8 @@ Deno.serve(async (request) => {
       const id = typeof body.file_id === "string" ? body.file_id : "";
       const content = typeof body.content === "string" ? body.content.slice(0, 100000) : "";
       if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !content) return response(400, { error: "file_id_and_content_required" }, origin);
+      const metadata = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType")).json();
+      if (metadata.mimeType !== "application/vnd.google-apps.document") return response(415, { error: "only_google_docs_can_be_updated" }, origin);
       const doc = await (await google(token, "https://docs.googleapis.com/v1/documents/" + id)).json();
       const blocks = doc.body?.content || [];
       const endIndex = blocks.length ? Number(blocks[blocks.length - 1].endIndex || 2) : 2;
