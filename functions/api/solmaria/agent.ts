@@ -570,6 +570,8 @@ export async function onRequestPost({request,env}:Ctx){
       }else{
        const filled=await callDrive(base,auth,key,"fill_document_template",{file_id:working.id,fields:p.fields});
        if(!Number(filled.filled_count))throw new Error("Nenhum campo vazio correspondente aos rótulos foi encontrado no template. A cópia incompleta será descartada.");
+       const requiresProcedure=Array.isArray(p.fields)&&p.fields.some((field:any)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/i.test(String(field?.label||"")));
+       if(requiresProcedure&&filled.procedure_filled!==true)throw new Error("O Google Docs não confirmou o preenchimento do campo PROCEDIMENTO. A cópia incompleta será descartada.");
       }
       if(sourceMime==="application/vnd.openxmlformats-officedocument.presentationml.presentation"){
        const outputName=p.title.toLowerCase().endsWith(".pptx")?p.title:p.title+".pptx";
