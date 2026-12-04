@@ -499,17 +499,22 @@ Deno.serve(async (request) => {
         if (!paragraphs.length) return null;
         const p = paragraphs[0];
         let paragraphXml = cellXml.slice(p.start, p.end);
-        let wroteText = false;
-        paragraphXml = paragraphXml.replace(/<w:t\b[^>]*>[\s\S]*?<\/w:t>/g, (node) => {
-          if (!wroteText) {
-            wroteText = true;
-            const open = (node.match(/^<w:t\b[^>]*>/) || ["<w:t>"])[0];
-            const safeOpen = /xml:space=/.test(open) ? open : open.replace(/>$/, ' xml:space="preserve">');
-            return safeOpen + escapeXml(value) + "</w:t>";
-          }
-          return node.replace(/>[\s\S]*?<\/w:t>$/, "></w:t>");
-        });
-        if (!wroteText) paragraphXml = paragraphXml.replace(/<\/w:p>$/, valueRun(value) + "</w:p>");
+        const firstRun = paragraphXml.match(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/);
+        const runProperties = firstRun?.[0].match(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/)?.[0] || "";
+        const lines = value.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+        const contentRuns = lines.map((line, index) =>
+          (index ? "<w:br/>" : "") + "<w:t xml:space=\"preserve\">" + escapeXml(line) + "</w:t>"
+        ).join("");
+        const replacementRun = "<w:r>" + runProperties + contentRuns + "</w:r>";
+        if (firstRun) {
+          let first = true;
+          paragraphXml = paragraphXml.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g, () => {
+            if (first) { first = false; return replacementRun; }
+            return "";
+          });
+        } else {
+          paragraphXml = paragraphXml.replace(/<\/w:p>$/, replacementRun + "</w:p>");
+        }
         return cellXml.slice(0, p.start) + paragraphXml + cellXml.slice(p.end);
       };
       let totalFilled = 0;
