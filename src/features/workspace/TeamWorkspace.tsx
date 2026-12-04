@@ -531,8 +531,8 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         method: 'POST',
         headers: {
           Authorization: `Bearer ${data.session.access_token}`,
-          apikey: client.supabaseKey,
-          'x-supabase-url': client.supabaseUrl,
+          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+          'x-supabase-url': import.meta.env.VITE_SUPABASE_URL,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ messages: nextMessages, current_section: helpCurrentSection }),
