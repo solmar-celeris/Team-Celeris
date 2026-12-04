@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, FilePlus2, FileText, FolderOpen, LoaderCircle, LogOut, RefreshCw, Save, Search, X, ArrowLeftRight } from "lucide-react";
+import { Check, FilePlus2, FileText, FolderOpen, LoaderCircle, LogOut, RefreshCw, Save, Search, X, ArrowLeftRight, ScanSearch, ChevronRight, Database } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "./drive-agent.css";
 
 type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: string; webViewLink?: string };
+type DriveFolder = { id: string; name: string; mimeType: string; modifiedTime?: string };
+type DriveScan = { id: string; root_folder_name: string; status: string; total_files: number; total_folders: number; processed_folders: number; error_message?: string | null };
+type IndexedFile = { file_id: string; name: string; mime_type: string; folder_path: string[]; size_bytes?: number | null };
 
 export default function DriveAgentPanel({ client, isAdmin, embedded = false, onClose }: { client: SupabaseClient; isAdmin: boolean; embedded?: boolean; onClose?: () => void }) {
   const [connected, setConnected] = useState(false);
@@ -19,6 +22,14 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [driveError, setDriveError] = useState("");
+  const [folderSearch, setFolderSearch] = useState("");
+  const [folders, setFolders] = useState<DriveFolder[]>([]);
+  const [selectedFolder, setSelectedFolder] = useState<DriveFolder | null>(null);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scan, setScan] = useState<DriveScan | null>(null);
+  const [indexedFiles, setIndexedFiles] = useState<IndexedFile[]>([]);
+  const [indexedTotal, setIndexedTotal] = useState(0);
 
   const call = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     const { data, error: invokeError } = await client.functions.invoke("google-drive", { body: { action, ...extra } });
@@ -45,6 +56,63 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao pesquisar arquivos."); }
     finally { setBusy(false); }
   }, [call, search]);
+
+  async function loadFolders() {
+    setFolderBusy(true); setError("");
+    try {
+      const result = await call("list_folders", { search: folderSearch });
+      setFolders(Array.isArray(result.files) ? result.files : []);
+      if (!result.files?.length) setNotice("Nenhuma pasta encontrada com esse nome.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao listar pastas do Drive."); }
+    finally { setFolderBusy(false); }
+  }
+
+  async function loadIndexedFiles(scanId: string) {
+    const result = await call("scan_files", { scan_id: scanId, offset: 0 });
+    setIndexedFiles(Array.isArray(result.files) ? result.files : []);
+    setIndexedTotal(Number(result.total || 0));
+  }
+
+  async function advanceScan(scanId: string) {
+    setScanBusy(true); setError("");
+    try {
+      let latest: DriveScan | null = scan;
+      let done = false;
+      // Processa blocos pequenos para manter a interface responsiva e permitir retomada.
+      for (let step = 0; step < 6; step++) {
+        const result = await call("scan_step", { scan_id: scanId });
+        latest = result.scan as DriveScan;
+        setScan(latest);
+        done = Boolean(result.done);
+        if (done || result.waiting) break;
+      }
+      if (latest) {
+        await loadIndexedFiles(scanId);
+        if (done) setNotice("Varredura concluída. Os arquivos e subpastas foram indexados; os originais continuam no Google Drive.");
+        else setNotice("Etapa concluída. Você pode continuar a varredura sem perder o progresso.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Falha durante a varredura. O progresso já registrado foi preservado.");
+      try {
+        const state = await call("scan_status", { scan_id: scanId });
+        setScan(state.scan as DriveScan);
+      } catch { /* mantém o último estado conhecido */ }
+    } finally { setScanBusy(false); }
+  }
+
+  async function startScan() {
+    if (!selectedFolder) return;
+    setScanBusy(true); setError(""); setIndexedFiles([]); setIndexedTotal(0);
+    try {
+      const result = await call("start_scan", { folder_id: selectedFolder.id });
+      const created = result.scan as DriveScan;
+      setScan(created);
+      await advanceScan(created.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível iniciar a varredura.");
+      setScanBusy(false);
+    }
+  }
 
   useEffect(() => {
     void refreshStatus();
@@ -90,10 +158,8 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
   async function disconnect() {
     if (!window.confirm("Desconectar a conta Google? Os arquivos não serão apagados.")) return;
     setBusy(true);
-    try {
-      await call("disconnect"); setConnected(false); setGoogleEmail(""); setFiles([]); setSelected(null); setContent("");
-      setNotice("Conta Google desconectada. Os arquivos permanecem no Drive.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao desconectar."); }
+    try { await call("disconnect"); setConnected(false); setGoogleEmail(""); setFiles([]); setSelected(null); setContent(""); setScan(null); setIndexedFiles([]); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao desconectar."); }
     finally { setBusy(false); }
   }
   async function openFile(file: DriveFile) {
@@ -122,12 +188,51 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
     finally { setBusy(false); }
   }
 
+  const scanPercent = scan ? Math.min(100, Math.round((scan.processed_folders / Math.max(1, scan.total_folders)) * 100)) : 0;
   return <section className={embedded ? "drive-agent-embedded" : "drive-agent-overlay"} role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : "true"} aria-labelledby="drive-agent-title">
     <div className="drive-agent-window">
       <header className="drive-agent-header"><div className="drive-agent-brand"><span><FolderOpen size={20}/></span><div><p>TEAM CELERIS</p><h2 id="drive-agent-title">SolMarIA Drive</h2></div></div>{!embedded && <button className="drive-agent-close" type="button" onClick={onClose} aria-label="Fechar"><X size={20}/></button>}</header>
       <div className="drive-agent-body">
         {loading ? <div className="drive-agent-loading"><LoaderCircle className="is-spinning"/> Verificando conexão…</div> : connected ? <>
           <div className="drive-agent-connection"><div><span className="drive-agent-status"><i/> DRIVE INSTITUCIONAL CONECTADO</span><strong>{googleEmail || "Conta Google institucional"}</strong></div>{isAdmin && <div className="drive-agent-connection-actions"><button type="button" className="drive-agent-secondary" onClick={() => void connect()} disabled={busy}><ArrowLeftRight size={15}/>{busy ? " Trocando…" : " Trocar conta"}</button><button type="button" className="drive-agent-secondary" onClick={() => void disconnect()} disabled={busy}><LogOut size={15}/> Desconectar</button></div>}</div>
+
+          <section className="drive-agent-editor" style={{ marginBottom: 18 }}>
+            <div className="drive-agent-section-heading"><div><p>MOTOR DE VARREDURA</p><h3>Trabalhar sobre uma pasta inteira</h3></div><ScanSearch size={20}/></div>
+            <p style={{ margin: "0 0 12px", color: "var(--muted)", fontSize: 11, lineHeight: 1.55 }}>Selecione uma pasta institucional. A SolMarIA percorrerá todas as subpastas e criará um índice dos arquivos encontrados, sem mover, renomear ou apagar os originais.</p>
+            <form className="drive-agent-search" onSubmit={(event) => { event.preventDefault(); void loadFolders(); }}>
+              <Search size={16}/><input value={folderSearch} onChange={(event) => setFolderSearch(event.target.value)} placeholder="Pesquisar pasta pelo nome…"/>
+              <button type="submit" disabled={folderBusy}>{folderBusy ? "Buscando…" : "Listar pastas"}</button>
+            </form>
+            {folders.length > 0 && <div className="drive-agent-file-list" style={{ maxHeight: 190 }}>
+              {folders.map(folder => <button type="button" key={folder.id} className={selectedFolder?.id === folder.id ? "is-selected" : ""} onClick={() => setSelectedFolder(folder)}>
+                <FolderOpen size={17}/><span><strong>{folder.name}</strong><small>Pasta do Google Drive</small></span>{selectedFolder?.id === folder.id && <Check size={16}/>}
+              </button>)}
+            </div>}
+            {selectedFolder && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginTop: 12, padding: 11, borderRadius: 9, background: "var(--surface)" }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11 }}><FolderOpen size={16}/><b>{selectedFolder.name}</b></span>
+              <button type="button" className="drive-agent-primary" onClick={() => void startScan()} disabled={scanBusy}><ScanSearch size={15}/>{scanBusy ? "Iniciando…" : "Iniciar varredura completa"}</button>
+            </div>}
+            {scan && <div style={{ marginTop: 15, padding: 13, border: "1px solid var(--line)", borderRadius: 11 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <b style={{ fontSize: 12 }}>Varredura: {scan.root_folder_name}</b>
+                <small style={{ color: scan.status === "completed" ? "#16865a" : "var(--muted)", fontWeight: 800 }}>{scan.status === "completed" ? "CONCLUÍDA" : scan.status === "failed" ? "PAUSADA COM ERRO" : "EM ANDAMENTO"}</small>
+              </div>
+              <div style={{ height: 7, overflow: "hidden", margin: "11px 0", borderRadius: 99, background: "var(--line)" }}><div style={{ width: scanPercent + "%", height: "100%", borderRadius: 99, background: "#16865a", transition: "width .2s" }}/></div>
+              <div style={{ display: "flex", gap: 18, flexWrap: "wrap", color: "var(--muted)", fontSize: 10 }}>
+                <span><b>{scan.processed_folders}</b> / {scan.total_folders} pastas percorridas</span><span><b>{scan.total_files}</b> arquivos indexados</span><span>{scanPercent}%</span>
+              </div>
+              {scan.error_message && <p style={{ color: "#b33b36", fontSize: 10 }}>{scan.error_message}</p>}
+              {scan.status !== "completed" && <button type="button" className="drive-agent-secondary" style={{ marginTop: 11 }} onClick={() => void advanceScan(scan.id)} disabled={scanBusy}>{scanBusy ? <LoaderCircle size={14} className="is-spinning"/> : <RefreshCw size={14}/>} {scanBusy ? "Percorrendo pastas…" : "Continuar varredura"}</button>}
+              {indexedFiles.length > 0 && <div style={{ marginTop: 13 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 7, fontSize: 11 }}><Database size={14}/><b>Índice de arquivos ({indexedTotal})</b></div>
+                <div className="drive-agent-file-list" style={{ maxHeight: 190 }}>
+                  {indexedFiles.slice(0, 30).map(file => <div key={file.file_id} style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "8px 4px", borderBottom: "1px solid var(--line)" }}><FileText size={15}/><span style={{ display: "grid", gap: 3, minWidth: 0 }}><strong style={{ fontSize: 10, overflowWrap: "anywhere" }}>{file.name}</strong><small>{[...file.folder_path, file.mime_type].join(" / ")}</small></span></div>)}
+                </div>
+                {indexedTotal > indexedFiles.length && <small className="drive-agent-help">Exibindo os primeiros {indexedFiles.length} itens. O índice completo permanece salvo para as próximas etapas de análise.</small>}
+              </div>}
+            </div>}
+          </section>
+
           <div className="drive-agent-columns">
             <section className="drive-agent-files"><div className="drive-agent-section-heading"><div><p>ARQUIVOS</p><h3>Pesquisar no Drive</h3></div><button type="button" onClick={() => void loadFiles()} disabled={busy} aria-label="Atualizar"><RefreshCw size={16}/></button></div>
               <form className="drive-agent-search" onSubmit={(event) => { event.preventDefault(); void loadFiles(); }}><Search size={16}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome do documento…"/><button type="submit" disabled={busy}>Buscar</button></form>
