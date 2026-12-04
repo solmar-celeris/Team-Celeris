@@ -76,8 +76,9 @@ export async function onRequestPost({request,env}:Ctx){
    const documentMetadata=body.document_metadata&&typeof body.document_metadata==="object"?{
     author:String(body.document_metadata.author||"").trim().slice(0,160),
     reviewer:String(body.document_metadata.reviewer||"").trim().slice(0,160),
+    document_number:String(body.document_metadata.document_number||"").trim().slice(0,80),
     reference_link:String(body.document_metadata.reference_link||"").trim().slice(0,500)
-   }:{author:"",reviewer:"",reference_link:""};
+   }:{author:"",reviewer:"",document_number:"",reference_link:""};
    const getDriveItem=async(id:string)=>{
     const result=await callDrive(base,auth,key,"get_item",{file_id:id});
     const item=result.item;
@@ -107,6 +108,9 @@ export async function onRequestPost({request,env}:Ctx){
     template=await getDriveItem(templateId);
     if(template.mimeType==="application/vnd.google-apps.document"){
      const inspected=await callDrive(base,auth,key,"inspect_document_template",{file_id:template.id});
+     templateLayout=inspected.layout||null;
+    }else if(template.mimeType==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
+     const inspected=await callDrive(base,auth,key,"inspect_office_template",{file_id:template.id});
      templateLayout=inspected.layout||null;
     }
     const presentationRequest=documentType==="Apresentação PowerPoint";
@@ -160,15 +164,19 @@ export async function onRequestPost({request,env}:Ctx){
      "Para criação de documentos Word, NÃO retorne um texto integral. Retorne apenas campos com o rótulo exato que aparece no template e o valor que deve ocupar o espaço em branco ao lado dele. Não renomeie rótulos. Não inclua conteúdo para campos que não existam no template. Não invente seções nem remova campos.",
      "O sistema preencherá somente células vazias adjacentes aos rótulos ou marcadores explícitos. O arquivo será uma cópia do template. O original, a logo e toda a estrutura permanecerão intactos. Não tente redesenhar cabeçalho, tabela, logo ou layout.",
      "Use o layout do template fornecido em selected_template_layout quando disponível. Para arquivos Word, use também a representação de tabelas extraída do próprio DOCX. O nome do rótulo retornado precisa corresponder ao rótulo real do template.",
-     "Distribua os metadados fornecidos pelo usuário nos campos correspondentes do modelo, como TÍTULO, NÚMERO, OBJETIVO, ELABORADO POR/AUTOR, REVISADO POR/REVISOR, LINK/REFERÊNCIA, DATA e RESPONSÁVEL. Use apenas rótulos que existam no template. Não crie perguntas ou campos adicionais na saída.",
+     "RACIOCINE SOBRE TODO O MATERIAL ANEXADO ANTES DE PREENCHER: leia o conteúdo, identifique assunto, contexto, nomes, datas, códigos, responsáveis, objetivos, etapas e referências que estiverem efetivamente presentes. Cruze as informações com o template e distribua cada dado no campo certo. Os arquivos anexados são a principal fonte de conteúdo; não se limite ao resumo do pedido.",
+     "Não faça perguntas ao usuário, nem interrompa a preparação com needs_input. Tome a melhor decisão possível com base no template, nas instruções, nos anexos e nos metadados fornecidos. Se uma informação não puder ser sustentada pelas fontes, use [INFORMAR] no campo correspondente. Não invente fatos, nomes, datas ou números.",
+     "IMPORTANTE: o campo NÚMERO / POP-Nº é o identificador numérico do documento. Nunca preencha esse campo com a versão. Não use v01, v02 ou qualquer versão como número do POP. A versão é somente um componente separado do nome do arquivo, não o conteúdo do campo NÚMERO. Primeiro use document_metadata.document_number se fornecido; caso contrário, procure o identificador nos arquivos anexados e no conteúdo de origem. Se não existir, escreva [INFORMAR].",
+     "Autor/ELABORADO POR, revisor/REVISADO POR e LINK/REFERÊNCIA devem ser extraídos prioritariamente dos arquivos anexados e do conteúdo de origem. Metadados digitados no formulário são correções explícitas e prevalecem sobre os anexos. Se não houver informação disponível, preencha [INFORMAR] em vez de perguntar.",
+     "Distribua também título, objetivo, procedimento, data, responsáveis e demais informações apenas nos campos e seções reais do modelo. Não deixe de usar informações relevantes que estejam nos anexos, mas não acrescente campos inexistentes.",
      "Se a instrução ou o anexo pedir conteúdo para um campo que não existe no modelo, não invente um novo local; registre em notes que esse dado não tem campo correspondente no template.",
      "Em atualização documental, preserve integralmente as partes não mencionadas no pedido. Altere somente os trechos necessários para cumprir as instruções explícitas. Não reescreva o documento inteiro por estilo, não corrija outros problemas e não faça melhorias paralelas.",
      (isPresentation
-       ? "Para apresentação, gere slides em sequência lógica, com títulos curtos e texto objetivo, respeitando o template visual."
+       ? "Para apresentação, gere slides em sequência lógica, com títulos curtos e texto objetivo, respeitando o template visual e sem perguntar ao usuário."
        : taskType==="create_document"
-         ? "Para documento Word, retorne fields como uma lista de pares {label,value}, usando o texto exato dos rótulos do template e valores sem repetir o rótulo."
+         ? "Para documento Word, retorne fields como uma lista de pares {label,value}, usando o texto exato dos rótulos do template e valores sem repetir o rótulo. Inclua [INFORMAR] nos campos cujo dado não esteja nas fontes."
          : "Para atualização de documento, retorne o conteúdo textual necessário para a atualização solicitada.")
-       + " Retorne SOMENTE JSON válido neste formato: " + outputSchema + ". Se não houver dados suficientes, use needs_input=true, questions com perguntas objetivas e deixe fields, content ou slides vazio. Não inclua operação, nome de arquivo, pasta ou ID no JSON."
+       + " Retorne SOMENTE JSON válido neste formato: " + outputSchema + ". needs_input deve ser false e questions deve ser []. Nunca solicite esclarecimentos. Não inclua operação, nome de arquivo, pasta ou ID no JSON."
     ].join("\n");
     const context={
      selected_task:mode,
@@ -188,8 +196,7 @@ export async function onRequestPost({request,env}:Ctx){
      max_tokens:7500,temperature:.1
     });
     const parsed=parseJson(generated.response||"");
-    const questions=Array.isArray(parsed.questions)?parsed.questions.map((q:any)=>String(q).slice(0,500)).slice(0,8):[];
-    if(parsed.needs_input===true)return out({needs_input:true,questions,proposal:null,message:"A tarefa precisa de informações adicionais antes de preparar o conteúdo."});
+    const questions:string[]=[];
     if(isPresentation){
      const slides=Array.isArray(parsed.slides)?parsed.slides.map((slide:any)=>({
        title:String(slide?.title||"").slice(0,180),
@@ -199,11 +206,39 @@ export async function onRequestPost({request,env}:Ctx){
      proposal.slides=slides;
      proposal.output_format="presentation";
     }else if(taskType==="create_document"){
-     const fields=Array.isArray(parsed.fields)?parsed.fields.map((field:any)=>({
+     const aiFields=Array.isArray(parsed.fields)?parsed.fields.map((field:any)=>({
        label:String(field?.label||"").trim().slice(0,160),
        value:String(field?.value||"").trim().slice(0,12000)
      })).filter((field:any)=>field.label&&field.value).slice(0,120):[];
-     if(!fields.length)return out({error:"A IA não identificou campos de preenchimento no template. Confira se o modelo possui rótulos e espaços correspondentes."},422);
+     const normalizeLabel=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+     const overrides:Array<{label:string;value:string}>=[
+      ...(documentMetadata.document_number?[{label:"NÚMERO",value:documentMetadata.document_number}]:[]),
+      ...(documentMetadata.author?[{label:"ELABORADO POR",value:documentMetadata.author}]:[]),
+      ...(documentMetadata.reviewer?[{label:"REVISADO POR",value:documentMetadata.reviewer}]:[]),
+      ...(documentMetadata.reference_link?[{label:"LINK",value:documentMetadata.reference_link}]:[])
+     ];
+     const mergeValues=[...aiFields];
+     for(const override of overrides){
+      const existing=mergeValues.findIndex((field:any)=>["numero","number","pop numero","pop n"].includes(normalizeLabel(field.label))&&normalizeLabel(override.label)==="numero" || normalizeLabel(field.label)===normalizeLabel(override.label));
+      if(existing>=0)mergeValues[existing]={...mergeValues[existing],value:override.value};
+      else mergeValues.push(override);
+     }
+     const slots=Array.isArray(templateLayout?.fillable_fields)?templateLayout.fillable_fields:[];
+     const fields=slots.length
+       ?slots.map((slot:any)=>{
+          const label=String(slot.label||"").trim().slice(0,160);
+          const exact=mergeValues.find((field:any)=>normalizeLabel(field.label)===normalizeLabel(label));
+          const aliasMap:Record<string,string[]>={
+           "numero":["number","pop numero","pop n"],
+           "elaborado por":["autor","author"],
+           "revisado por":["revisor","reviewer"],
+           "link":["referencia","referencia link","url"]
+          };
+          const matched=exact||mergeValues.find((field:any)=>(aliasMap[normalizeLabel(label)]||[]).includes(normalizeLabel(field.label)));
+          return {label,value:matched?.value||"[INFORMAR]"};
+        })
+       :mergeValues;
+     if(!fields.length)return out({error:"O template não apresentou campos identificáveis para preenchimento. O arquivo original foi preservado."},422);
      proposal.fields=fields;
      proposal.output_format="document";
     }else{

@@ -208,6 +208,7 @@ export default function SolmariaWorkspace({
   const [sector, setSector] = useState("");
   const [author, setAuthor] = useState("");
   const [reviewer, setReviewer] = useState("");
+  const [documentNumber, setDocumentNumber] = useState("");
   const [referenceLink, setReferenceLink] = useState("");
   const [desiredName, setDesiredName] = useState("");
   const [procedureTitle, setProcedureTitle] = useState("");
@@ -299,6 +300,7 @@ export default function SolmariaWorkspace({
     setSector("");
     setAuthor("");
     setReviewer("");
+    setDocumentNumber("");
     setReferenceLink("");
     setDesiredName("");
     setProcedureTitle("");
@@ -353,7 +355,6 @@ export default function SolmariaWorkspace({
     if (!connected || preparing || executing) return false;
     if (needsName() && !desiredName.trim()) return false;
     if (taskType === "create_document" && !outputName) return false;
-    if (taskType === "create_document" && (!author.trim() || !reviewer.trim())) return false;
     if (needsDestination() && !destinationFolder) return false;
     if (needsTarget() && !targetFile) return false;
     if (needsInstructions() && !instructions.trim()) return false;
@@ -463,6 +464,7 @@ export default function SolmariaWorkspace({
         document_metadata: taskType === "create_document" ? {
           author: author.trim(),
           reviewer: reviewer.trim(),
+          document_number: documentNumber.trim(),
           reference_link: referenceLink.trim(),
         } : null,
         naming: {
@@ -605,6 +607,7 @@ export default function SolmariaWorkspace({
                     setSector("");
                     setAuthor("");
                     setReviewer("");
+                    setDocumentNumber("");
                     setReferenceLink("");
                     setDesiredName("");
                     setProcedureTitle("");
@@ -721,13 +724,19 @@ export default function SolmariaWorkspace({
                       <b>Responsáveis e referências</b>
                       <small>Essas informações serão distribuídas nos campos correspondentes do template, quando existirem.</small>
                     </div>
+                    {documentType === "POP" && (
+                      <label className="solmaria-task-field">
+                        <span>Número do POP (opcional — não é a versão)</span>
+                        <input maxLength={80} value={documentNumber} onChange={event => setDocumentNumber(event.target.value)} placeholder="Será identificado no arquivo anexado, se disponível" />
+                      </label>
+                    )}
                     <label className="solmaria-task-field">
-                      <span>Autor / Elaborado por</span>
-                      <input required maxLength={160} value={author} onChange={event => setAuthor(event.target.value)} placeholder="Nome de quem elaborou o documento" />
+                      <span>Autor / Elaborado por (opcional)</span>
+                      <input maxLength={160} value={author} onChange={event => setAuthor(event.target.value)} placeholder="A IA tentará identificar no material anexado" />
                     </label>
                     <label className="solmaria-task-field">
-                      <span>Revisor / Revisado por</span>
-                      <input required maxLength={160} value={reviewer} onChange={event => setReviewer(event.target.value)} placeholder="Nome de quem revisou o documento" />
+                      <span>Revisor / Revisado por (opcional)</span>
+                      <input maxLength={160} value={reviewer} onChange={event => setReviewer(event.target.value)} placeholder="A IA tentará identificar no material anexado" />
                     </label>
                     <label className="solmaria-task-field">
                       <span>Link de referência (opcional)</span>

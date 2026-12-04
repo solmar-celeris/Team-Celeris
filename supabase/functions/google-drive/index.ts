@@ -367,6 +367,50 @@ Deno.serve(async (request) => {
       const uniqueLabels = [...new Set(filledLabels)];
       return response(200, { filled_count: uniqueLabels.length, filled_labels: uniqueLabels, document_id: id }, origin);
     }
+    if (body.action === "inspect_office_template") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_document_id" }, origin);
+      const metadata = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,size,trashed")).json();
+      if (metadata.mimeType !== "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || metadata.trashed) return response(415, { error: "template_must_be_an_active_docx" }, origin);
+      if (Number(metadata.size || 0) > 15 * 1024 * 1024) return response(413, { error: "docx_template_exceeds_15mb_limit" }, origin);
+      const media = new Uint8Array(await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media")).arrayBuffer());
+      const zip = await JSZip.loadAsync(media);
+      const xml = await zip.file("word/document.xml")?.async("string");
+      if (!xml) return response(415, { error: "invalid_docx_package" }, origin);
+      const getElements = (source: string, tag: string) => {
+        const matcher = new RegExp("<" + tag + "(?:\\s[^>]*)?>|</" + tag + ">", "g");
+        const result: Array<{ start:number; end:number }> = [];
+        let depth=0,start=-1;
+        for (const match of source.matchAll(matcher)) {
+          const token=match[0], pos=match.index ?? 0;
+          if(token.startsWith("</")){depth--;if(depth===0)result.push({start,end:pos+token.length});}
+          else if(!token.endsWith("/>")){if(depth===0)start=pos;depth++;}
+        }
+        return result;
+      };
+      const decodeXml=(value:string)=>value.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+      const textOf=(source:string)=>([...source.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)]).map(match=>decodeXml(match[1])).join("").trim();
+      const isBlank=(value:string)=>!value||/^\{\{[^}]+\}\}$/.test(value)||/^\[\[?[^\]]+\]\]?$/.test(value)||/^[_ .-]{3,}$/.test(value)||/^(preencher|informar|inserir|descrever|indicar|digite|exemplo:)\b/i.test(value);
+      const tables:any[]=[];
+      const slots:any[]=[];
+      for(const [tableIndex,table] of getElements(xml,"w:tbl").entries()){
+        const tableXml=xml.slice(table.start,table.end);
+        const rows=getElements(tableXml,"w:tr").map((row,rowIndex)=>{
+          const rowXml=tableXml.slice(row.start,row.end);
+          const cells=getElements(rowXml,"w:tc").map((cell,columnIndex)=>({
+            column_index:columnIndex,
+            text:textOf(rowXml.slice(cell.start,cell.end)),
+            blank:isBlank(textOf(rowXml.slice(cell.start,cell.end)))
+          }));
+          for(let i=0;i<cells.length-1;i++){
+            if(cells[i].text&&cells[i+1].blank)slots.push({label:cells[i].text,table_index:tableIndex,row_index:rowIndex,column_index:i+1});
+          }
+          return {row_index:rowIndex,cells};
+        });
+        tables.push({table_index:tableIndex,rows});
+      }
+      return response(200,{document:{id:metadata.id,name:metadata.name},layout:{tables,fillable_fields:slots}},origin);
+    }
     if (body.action === "fill_office_template") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
