@@ -206,6 +206,166 @@ Deno.serve(async (request) => {
       if (item.trashed) return response(404, { error: "drive_item_is_trashed" }, origin);
       return response(200, { item }, origin);
     }
+    if (body.action === "inspect_document_template") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_document_id" }, origin);
+      const metadata = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,trashed")).json();
+      if (metadata.mimeType !== "application/vnd.google-apps.document" || metadata.trashed) return response(415, { error: "template_must_be_a_google_document" }, origin);
+      const document = await (await google(token, "https://docs.googleapis.com/v1/documents/" + encodeURIComponent(id) + "?includeTabsContent=true")).json();
+      const bodyContent = document.tabs?.[0]?.documentTab?.body?.content || document.body?.content || [];
+      const textOf = (content: any[]): string => (content || []).map((element: any) => {
+        if (element.paragraph) return (element.paragraph.elements || []).map((part: any) => part.textRun?.content || "").join("");
+        if (element.table) return (element.table.tableRows || []).map((row: any) => (row.tableCells || []).map((cell: any) => textOf(cell.content || [])).join(" | ")).join("\n");
+        return "";
+      }).join("").replace(/\n+$/g, "");
+      const placeholder = (value: string) => {
+        const v = value.trim();
+        return !v || /^\{\{[^}]+\}\}$/.test(v) || /^\[\[?[^\]]+\]\]?$/.test(v) ||
+          /^[_ .-]{3,}$/.test(v) || /^(preencher|a preencher|inserir|informar|descrever|indicar|especificar|digite|exemplo:)\b/i.test(v);
+      };
+      const tables: any[] = [];
+      const slots: any[] = [];
+      const walk = (content: any[], path: number[] = []) => {
+        for (const [elementIndex, element] of (content || []).entries()) {
+          if (!element.table) continue;
+          const tableIndex = tables.length;
+          const rows = (element.table.tableRows || []).map((row: any, rowIndex: number) => {
+            const cells = (row.tableCells || []).map((cell: any, columnIndex: number) => ({
+              column_index: columnIndex,
+              text: textOf(cell.content || []).trim().slice(0, 500),
+              blank: placeholder(textOf(cell.content || [])),
+            }));
+            for (let columnIndex = 0; columnIndex < cells.length - 1; columnIndex++) {
+              const label = cells[columnIndex].text;
+              const value = cells[columnIndex + 1];
+              if (label && value.blank) slots.push({ label, table_index: tableIndex, row_index: rowIndex, column_index: columnIndex + 1 });
+            }
+            return { row_index: rowIndex, cells };
+          });
+          tables.push({ table_index: tableIndex, start_index: element.startIndex, rows });
+          for (const [rowIndex, row] of (element.table.tableRows || []).entries()) {
+            for (const [columnIndex, cell] of (row.tableCells || []).entries()) {
+              walk(cell.content || [], [...path, tableIndex, rowIndex, columnIndex]);
+            }
+          }
+        }
+      };
+      walk(bodyContent);
+      const bodyText = textOf(bodyContent).slice(0, 30000);
+      return response(200, {
+        document: { id: metadata.id, name: metadata.name, title: document.title },
+        layout: { text: bodyText, tables, fillable_fields: slots },
+      }, origin);
+    }
+    if (body.action === "fill_document_template") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      const inputFields = Array.isArray(body.fields) ? body.fields.slice(0, 120) : [];
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !inputFields.length) return response(400, { error: "document_and_fields_required" }, origin);
+      const metadata = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,trashed")).json();
+      if (metadata.mimeType !== "application/vnd.google-apps.document" || metadata.trashed) return response(415, { error: "only_active_google_documents_can_be_filled" }, origin);
+      const fields = inputFields.map((field: any) => ({
+        label: typeof field?.label === "string" ? field.label.trim().slice(0, 160) : "",
+        value: typeof field?.value === "string" ? field.value.trim().slice(0, 12000) : "",
+      })).filter((field: any) => field.label && field.value);
+      const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const fieldMap = new Map(fields.map((field: any) => [normalize(field.label), field.value]));
+      const aliases: Record<string, string[]> = {
+        "titulo": ["title", "titulo do procedimento", "nome do procedimento", "nome do documento"],
+        "numero": ["number", "versao", "número", "codigo", "código"],
+        "objetivo": ["objective", "finalidade"],
+        "elaborado por": ["autor", "author", "responsavel pela elaboracao", "responsável pela elaboração"],
+        "autor": ["elaborado por", "responsavel pela elaboracao", "responsável pela elaboração"],
+        "revisado por": ["revisor", "reviewer", "responsavel pela revisao", "responsável pela revisão"],
+        "revisor": ["revisado por", "responsavel pela revisao", "responsável pela revisão"],
+        "link": ["link de referencia", "link de referência", "referencia", "referência", "url"],
+        "data": ["data da reuniao", "data da reunião", "meeting date"],
+      };
+      const findValue = (label: string) => {
+        const key = normalize(label);
+        if (fieldMap.has(key)) return fieldMap.get(key) || "";
+        for (const alias of aliases[key] || []) {
+          const value = fieldMap.get(normalize(alias));
+          if (value) return value;
+        }
+        for (const [candidate, value] of fieldMap.entries()) {
+          if (candidate && (candidate.includes(key) || key.includes(candidate)) && Math.min(candidate.length, key.length) > 3) return value;
+        }
+        return "";
+      };
+      const document = await (await google(token, "https://docs.googleapis.com/v1/documents/" + encodeURIComponent(id) + "?includeTabsContent=true")).json();
+      const bodyContent = document.tabs?.[0]?.documentTab?.body?.content || document.body?.content || [];
+      const textOf = (content: any[]): string => (content || []).map((element: any) => {
+        if (element.paragraph) return (element.paragraph.elements || []).map((part: any) => part.textRun?.content || "").join("");
+        if (element.table) return (element.table.tableRows || []).map((row: any) => (row.tableCells || []).map((cell: any) => textOf(cell.content || [])).join(" | ")).join("\n");
+        return "";
+      }).join("");
+      const isPlaceholder = (value: string) => {
+        const v = value.trim();
+        return !v || /^\{\{[^}]+\}\}$/.test(v) || /^\[\[?[^\]]+\]\]?$/.test(v) ||
+          /^[_ .-]{3,}$/.test(v) || /^(preencher|a preencher|inserir|informar|descrever|indicar|especificar|digite|exemplo:)\b/i.test(v);
+      };
+      const insertions: Array<{ index: number; text: string; label: string }> = [];
+      const replacements: Array<{ searchText: string; replaceText: string; label: string }> = [];
+      const filledLabels: string[] = [];
+      const inspect = (content: any[]) => {
+        for (const element of content || []) {
+          if (!element.table) continue;
+          for (const row of element.table.tableRows || []) {
+            const cells = row.tableCells || [];
+            for (let columnIndex = 0; columnIndex < cells.length - 1; columnIndex++) {
+              const label = textOf(cells[columnIndex].content || []).trim();
+              const valueCell = cells[columnIndex + 1];
+              const currentText = textOf(valueCell.content || []).trim();
+              if (!label) continue;
+              const value = findValue(label);
+              if (!value) continue;
+              if (isPlaceholder(currentText)) {
+                if (currentText) {
+                  replacements.push({ searchText: currentText, replaceText: value, label });
+                } else {
+                  const paragraph = (valueCell.content || []).find((item: any) => item.paragraph);
+                  const index = Number(paragraph?.startIndex ?? (Number(valueCell.startIndex) + 1));
+                  if (Number.isFinite(index) && index > 0) insertions.push({ index, text: value, label });
+                }
+                filledLabels.push(label);
+                columnIndex++;
+              }
+            }
+            for (const cell of cells) inspect(cell.content || []);
+          }
+        }
+      };
+      inspect(bodyContent);
+      // Explicit {{FIELD}} placeholders outside tables are also supported without reconstructing the document.
+      const replaceTokens = (content: any[]) => {
+        for (const element of content || []) {
+          if (element.paragraph) {
+            const text = (element.paragraph.elements || []).map((part: any) => part.textRun?.content || "").join("");
+            for (const match of text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)) {
+              const value = findValue(match[1]);
+              if (value) replacements.push({ searchText: match[0], replaceText: value, label: match[1] });
+            }
+          }
+          if (element.table) for (const row of element.table.tableRows || []) for (const cell of row.tableCells || []) replaceTokens(cell.content || []);
+        }
+      };
+      replaceTokens(bodyContent);
+      const requests: any[] = [];
+      for (const replacement of replacements) {
+        requests.push({ replaceAllText: { containsText: { text: replacement.searchText, matchCase: true }, replaceText: replacement.replaceText } });
+        filledLabels.push(replacement.label);
+      }
+      insertions.sort((a, b) => b.index - a.index);
+      for (const insertion of insertions) requests.push({ insertText: { location: { index: insertion.index }, text: insertion.text } });
+      if (!requests.length) return response(409, { error: "template_fields_not_found", message: "Não encontrei campos vazios ao lado dos rótulos do template. O modelo precisa conter células de preenchimento vazias ou marcadores {{CAMPO}}.", filled_count: 0 }, origin);
+      await google(token, "https://docs.googleapis.com/v1/documents/" + encodeURIComponent(id) + ":batchUpdate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requests }),
+      });
+      const uniqueLabels = [...new Set(filledLabels)];
+      return response(200, { filled_count: uniqueLabels.length, filled_labels: uniqueLabels, document_id: id }, origin);
+    }
     if (body.action === "import_office_template") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";

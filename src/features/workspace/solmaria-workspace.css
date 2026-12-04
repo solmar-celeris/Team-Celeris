@@ -175,3 +175,8 @@
 .solmaria-task-guidance { display:grid; gap:5px; padding:11px 12px; border-left:3px solid #075c9e; border-radius:8px; background:#075c9e0b; }
 .solmaria-task-guidance>p { margin:0; color:var(--muted,#536477); font-size:10px; line-height:1.6; }
 .solmaria-task-field input[readonly] { color:var(--muted,#64748b); background:var(--surface,#f1f4f8); }
+
+.solmaria-task-mapped-fields { display:grid; gap:12px; padding:13px; border:1px solid var(--line,#dce4ee); border-radius:11px; background:var(--surface,#f6f8fb); }
+.solmaria-task-slides-heading { display:grid; gap:4px; }
+.solmaria-task-slides-heading>b { color:var(--ink,#1e293b); font-size:11px; }
+.solmaria-task-slides-heading>small { color:var(--muted,#64748b); font-size:9px; line-height:1.5; }

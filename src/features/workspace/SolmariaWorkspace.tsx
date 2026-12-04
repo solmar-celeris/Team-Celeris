@@ -38,6 +38,7 @@ type Proposal = {
   template_file_mime_type?: string | null;
   output_format?: "document" | "presentation";
   slides?: Array<{ title: string; body: string }>;
+  fields?: Array<{ label: string; value: string }>;
   target_file_id?: string | null;
   target_file_name?: string;
   rationale?: string;
@@ -205,6 +206,9 @@ export default function SolmariaWorkspace({
   const [step, setStep] = useState<Step>("form");
   const [documentType, setDocumentType] = useState("POP");
   const [sector, setSector] = useState("");
+  const [author, setAuthor] = useState("");
+  const [reviewer, setReviewer] = useState("");
+  const [referenceLink, setReferenceLink] = useState("");
   const [desiredName, setDesiredName] = useState("");
   const [procedureTitle, setProcedureTitle] = useState("");
   const [version, setVersion] = useState("v01");
@@ -293,6 +297,9 @@ export default function SolmariaWorkspace({
     setStep("form");
     setDocumentType("POP");
     setSector("");
+    setAuthor("");
+    setReviewer("");
+    setReferenceLink("");
     setDesiredName("");
     setProcedureTitle("");
     setVersion("v01");
@@ -346,6 +353,7 @@ export default function SolmariaWorkspace({
     if (!connected || preparing || executing) return false;
     if (needsName() && !desiredName.trim()) return false;
     if (taskType === "create_document" && !outputName) return false;
+    if (taskType === "create_document" && (!author.trim() || !reviewer.trim())) return false;
     if (needsDestination() && !destinationFolder) return false;
     if (needsTarget() && !targetFile) return false;
     if (needsInstructions() && !instructions.trim()) return false;
@@ -452,6 +460,11 @@ export default function SolmariaWorkspace({
         document_type: documentType,
         sector: sector || null,
         desired_name: taskType === "create_document" ? outputName : desiredName.trim(),
+        document_metadata: taskType === "create_document" ? {
+          author: author.trim(),
+          reviewer: reviewer.trim(),
+          reference_link: referenceLink.trim(),
+        } : null,
         naming: {
           procedure_title: procedureTitle,
           version,
@@ -590,6 +603,9 @@ export default function SolmariaWorkspace({
                     setTaskType(next);
                     setDocumentType("POP");
                     setSector("");
+                    setAuthor("");
+                    setReviewer("");
+                    setReferenceLink("");
                     setDesiredName("");
                     setProcedureTitle("");
                     setVersion("v01");
@@ -696,6 +712,27 @@ export default function SolmariaWorkspace({
                       <strong>{outputName || "Preencha os campos acima e selecione o setor."}</strong>
                       <span>O padrão será aplicado ao arquivo criado. O template original não será renomeado.</span>
                     </div>
+                  </section>
+                )}
+
+                {taskType === "create_document" && (
+                  <section className="solmaria-task-naming">
+                    <div className="solmaria-task-naming-heading">
+                      <b>Responsáveis e referências</b>
+                      <small>Essas informações serão distribuídas nos campos correspondentes do template, quando existirem.</small>
+                    </div>
+                    <label className="solmaria-task-field">
+                      <span>Autor / Elaborado por</span>
+                      <input required maxLength={160} value={author} onChange={event => setAuthor(event.target.value)} placeholder="Nome de quem elaborou o documento" />
+                    </label>
+                    <label className="solmaria-task-field">
+                      <span>Revisor / Revisado por</span>
+                      <input required maxLength={160} value={reviewer} onChange={event => setReviewer(event.target.value)} placeholder="Nome de quem revisou o documento" />
+                    </label>
+                    <label className="solmaria-task-field">
+                      <span>Link de referência (opcional)</span>
+                      <input maxLength={500} value={referenceLink} onChange={event => setReferenceLink(event.target.value)} placeholder="https://..." />
+                    </label>
                   </section>
                 )}
 
@@ -847,6 +884,27 @@ export default function SolmariaWorkspace({
                     ))}
                   </section>
                 )}
+                {proposal.fields && proposal.fields.length > 0 && (
+                  <section className="solmaria-task-mapped-fields" aria-label="Campos do template preenchidos pela SolMarIA">
+                    <div className="solmaria-task-slides-heading">
+                      <b>Campos que serão preenchidos no template</b>
+                      <small>A estrutura, tabelas, logotipo e formatação existentes serão preservados. Revise os valores antes de salvar.</small>
+                    </div>
+                    {proposal.fields.map((field, index) => (
+                      <label className="solmaria-task-field" key={index}>
+                        <span>{field.label}</span>
+                        <textarea
+                          rows={field.value.length > 140 ? 4 : 2}
+                          value={field.value}
+                          onChange={event => setProposal(current => current ? {
+                            ...current,
+                            fields: current.fields?.map((item, fieldIndex) => fieldIndex === index ? { ...item, value: event.target.value } : item),
+                          } : current)}
+                        />
+                      </label>
+                    ))}
+                  </section>
+                )}
                 {proposal.content !== undefined && (
                   <label className="solmaria-task-field">
                     <span>{proposal.operation === "update_doc" ? "Prévia do documento atualizado" : "Documento gerado · revise antes de salvar"}</span>
@@ -858,7 +916,7 @@ export default function SolmariaWorkspace({
                 {error && <p className="solmaria-task-error" role="alert">{error}</p>}
                 <footer className="solmaria-task-form-footer">
                   <button type="button" className="solmaria-task-secondary" onClick={() => { setStep("form"); setError(""); }} disabled={executing}><ArrowLeft size={15} /> Voltar e ajustar</button>
-                  <button type="button" className="solmaria-task-primary" onClick={() => void executeTask()} disabled={executing || !proposal.title.trim() || (proposal.operation === "create_doc" && proposal.output_format === "presentation" ? !proposal.slides?.length || proposal.slides.some(slide => !slide.title.trim() && !slide.body.trim()) : ((proposal.operation === "create_doc" || proposal.operation === "update_doc") && !proposal.content?.trim()))}>
+                  <button type="button" className="solmaria-task-primary" onClick={() => void executeTask()} disabled={executing || !proposal.title.trim() || (proposal.operation === "create_doc" && proposal.output_format === "presentation" ? !proposal.slides?.length || proposal.slides.some(slide => !slide.title.trim() && !slide.body.trim()) : proposal.operation === "create_doc" ? !proposal.fields?.length || proposal.fields.some(field => !field.label.trim() || !field.value.trim()) : proposal.operation === "update_doc" && !proposal.content?.trim())}>
                     {executing ? <><LoaderCircle className="solmaria-task-spin" size={16} /> Executando…</> : <><Check size={16} /> Confirmar e executar</>}
                   </button>
                 </footer>
