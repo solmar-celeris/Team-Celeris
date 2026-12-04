@@ -7,6 +7,7 @@ type DriveFile = { id: string; name: string; mimeType: string; modifiedTime?: st
 type DriveFolder = { id: string; name: string; mimeType: string; modifiedTime?: string };
 type DriveScan = { id: string; root_folder_name: string; status: string; total_files: number; total_folders: number; processed_folders: number; error_message?: string | null; analysis_markdown?: string | null };
 type IndexedFile = { file_id: string; name: string; mime_type: string; folder_path: string[]; size_bytes?: number | null; processing_status?: string; processing_error?: string | null };
+type DriveAction = { id: string; action_type: string; title: string; description: string; payload: Record<string, unknown>; status: string; result?: Record<string, unknown> | null; error_message?: string | null };
 
 export default function DriveAgentPanel({ client, isAdmin, embedded = false, onClose }: { client: SupabaseClient; isAdmin: boolean; embedded?: boolean; onClose?: () => void }) {
   const [connected, setConnected] = useState(false);
@@ -30,6 +31,9 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
   const [scan, setScan] = useState<DriveScan | null>(null);
   const [indexedFiles, setIndexedFiles] = useState<IndexedFile[]>([]);
   const [indexedTotal, setIndexedTotal] = useState(0);\n  const [contentBusy, setContentBusy] = useState(false);\n  const [contentOffset, setContentOffset] = useState(0);\n  const [contentSummary, setContentSummary] = useState("");\n  const [analysisBusy, setAnalysisBusy] = useState(false);\n  const [analysisMarkdown, setAnalysisMarkdown] = useState("");
+  const [actions, setActions] = useState<DriveAction[]>([]);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState("");
 
   const call = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     const { data, error: invokeError } = await client.functions.invoke("google-drive", { body: { action, ...extra } });
@@ -133,6 +137,36 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
       setNotice("Análise concluída com Workers AI: " + String(result.files_analyzed || 0) + " arquivos incluídos no contexto." + (result.partial ? " A amostra foi parcial." : ""));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao analisar a pasta."); }
     finally { setAnalysisBusy(false); }
+  }
+
+  async function loadActions(scanId: string) {
+    const result = await call("list_actions", { scan_id: scanId });
+    setActions(Array.isArray(result.actions) ? result.actions as DriveAction[] : []);
+  }
+
+  async function generateActionPlan(scanId: string) {
+    setPlanBusy(true); setError("");
+    try {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente.");
+      const response = await fetch("/api/solmaria/drive-process", { method: "POST", headers: { Authorization: "Bearer " + session.access_token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "x-supabase-url": import.meta.env.VITE_SUPABASE_URL, "Content-Type": "application/json" }, body: JSON.stringify({ action: "plan", scan_id: scanId }) });
+      const result = await response.json() as { actions?: DriveAction[]; error?: string };
+      if (!response.ok) throw new Error(result.error || "Falha ao gerar o plano.");
+      await loadActions(scanId);
+      setNotice((result.actions?.length || 0) + " ações propostas. Revise antes de aprovar.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao gerar plano."); }
+    finally { setPlanBusy(false); }
+  }
+
+  async function decideAction(scanId: string, actionId: string, approve: boolean) {
+    setActionBusy(actionId); setError("");
+    try {
+      if (approve && !window.confirm("Confirma executar esta ação no Google Drive? Ela ficará registrada no histórico.")) return;
+      await call(approve ? "execute_action" : "reject_action", { scan_id: scanId, action_id: actionId, ...(approve ? { confirmed: true } : {}) });
+      await loadActions(scanId);
+      setNotice(approve ? "Ação executada e registrada." : "Sugestão descartada.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao decidir a ação."); }
+    finally { setActionBusy(""); }
   }
 
   async function startScan() {
@@ -269,6 +303,22 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
                   <button type="button" className="drive-agent-primary" onClick={() => void analyzeFolder(scan.id)} disabled={analysisBusy || contentBusy}><Database size={14}/>{analysisBusy ? "Analisando…" : "Analisar pasta com IA"}</button>
                 </div>
                 {contentSummary && <p className="drive-agent-help">{contentSummary}</p>}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                  <button type="button" className="drive-agent-primary" onClick={() => void generateActionPlan(scan.id)} disabled={planBusy || analysisBusy || contentBusy || scan.status !== "completed"}><Database size={14}/>{planBusy ? "Preparando plano…" : "Gerar plano de organização"}</button>
+                </div>
+                {actions.length > 0 && <div style={{ display: "grid", gap: 9, marginTop: 13 }}>
+                  <b style={{ fontSize: 12 }}>Ações sugeridas · aprovação manual obrigatória</b>
+                  {actions.map(action => <div key={action.id} style={{ border: "1px solid var(--line)", borderRadius: 9, padding: 11, display: "grid", gap: 6 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}><b style={{ fontSize: 11 }}>{action.title}</b><small style={{ fontWeight: 800, color: action.status === "executed" ? "#16865a" : action.status === "failed" ? "#b33b36" : "var(--muted)" }}>{({ pending: "AGUARDANDO", executing: "EXECUTANDO", executed: "EXECUTADA", rejected: "DESCARTADA", failed: "FALHOU" } as Record<string,string>)[action.status] || action.status}</small></div>
+                    <small style={{ color: "var(--muted)", lineHeight: 1.5 }}>{action.description}</small>
+                    {action.error_message && <small style={{ color: "#b33b36" }}>{action.error_message}</small>}
+                    {action.status === "pending" && <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+                      <button type="button" className="drive-agent-primary" onClick={() => void decideAction(scan.id, action.id, true)} disabled={Boolean(actionBusy)}>{actionBusy === action.id ? "Processando…" : "Aprovar e executar"}</button>
+                      <button type="button" className="drive-agent-secondary" onClick={() => void decideAction(scan.id, action.id, false)} disabled={Boolean(actionBusy)}>Descartar</button>
+                    </div>}
+                    {action.result && <small className="drive-agent-help">Concluída no Drive: {String(action.result.name || action.result.id || "registro salvo")}</small>}
+                  </div>)}
+                </div>}
                 {analysisMarkdown && <article style={{ marginTop: 13, padding: 13, border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }}><b style={{ fontSize: 12 }}>Análise da SolMarIA</b><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", font: "11px/1.6 inherit", color: "var(--ink)" }}>{analysisMarkdown}</pre></article>}
               </div>}
             </div>}

@@ -217,7 +217,7 @@ Deno.serve(async (request) => {
       if (queueError) { await admin.from("solmaria_drive_scans").delete().eq("id", scan.id); throw new Error("drive_scan_queue_create_failed"); }
       return response(200, { scan }, origin);
     }
-    if (["scan_status", "scan_files", "scan_step", "read_scan_file", "save_scan_file_content", "save_scan_analysis"].includes(String(body.action))) {
+    if (["scan_status", "scan_files", "scan_step", "read_scan_file", "save_scan_file_content", "save_scan_analysis", "list_actions", "propose_actions", "execute_action", "reject_action"].includes(String(body.action))) {
       const scanId = typeof body.scan_id === "string" ? body.scan_id : "";
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(scanId)) return response(400, { error: "invalid_scan_id" }, origin);
       const { data: scan, error: scanError } = await admin.from("solmaria_drive_scans").select("*").eq("id", scanId).maybeSingle();
@@ -269,6 +269,101 @@ Deno.serve(async (request) => {
         const { error: saveError } = await admin.from("solmaria_drive_scans").update({ analysis_markdown: analysis, analyzed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", scanId);
         if (saveError) throw new Error("drive_scan_analysis_save_failed");
         return response(200, { saved: true }, origin);
+      }
+      if (body.action === "list_actions") {
+        const { data, error } = await admin.from("solmaria_drive_actions").select("id,action_type,title,description,payload,status,result,error_message,created_at,executed_at").eq("scan_id", scanId).order("created_at");
+        if (error) throw new Error("drive_actions_read_failed");
+        return response(200, { actions: data || [] }, origin);
+      }
+      if (body.action === "propose_actions") {
+        const proposed = Array.isArray(body.actions) ? body.actions.slice(0, 20) as Record<string, unknown>[] : [];
+        const { data: files } = await admin.from("solmaria_drive_scan_files").select("file_id").eq("scan_id", scanId);
+        const fileIds = new Set((files || []).map((x: any) => x.file_id));
+        const { data: folders } = await admin.from("solmaria_drive_scan_queue").select("folder_id").eq("scan_id", scanId);
+        const folderIds = new Set((folders || []).map((x: any) => x.folder_id));
+        const rows: Record<string, unknown>[] = [];
+        for (const item of proposed) {
+          const type = String(item.action_type || "");
+          const title = typeof item.title === "string" ? item.title.trim().slice(0, 180) : "";
+          const description = typeof item.description === "string" ? item.description.trim().slice(0, 1000) : "";
+          const raw = item.payload && typeof item.payload === "object" ? item.payload as Record<string, unknown> : {};
+          if (!title || !["create_folder", "create_doc", "copy_file", "rename_file", "move_file"].includes(type)) continue;
+          const payload: Record<string, unknown> = {};
+          if (type === "create_folder" || type === "create_doc") {
+            const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 180) : "";
+            const parent = typeof raw.parent_folder_id === "string" ? raw.parent_folder_id : scan.root_folder_id;
+            if (!name || !folderIds.has(parent)) continue;
+            payload.name = name; payload.parent_folder_id = parent;
+            if (type === "create_doc") {
+              const content = typeof raw.content === "string" ? raw.content.slice(0, 30000) : "";
+              if (!content) continue;
+              payload.content = content;
+            }
+          } else {
+            const fileId = typeof raw.file_id === "string" ? raw.file_id : "";
+            if (!fileIds.has(fileId)) continue;
+            payload.file_id = fileId;
+            if (type === "copy_file") {
+              const parent = typeof raw.parent_folder_id === "string" ? raw.parent_folder_id : scan.root_folder_id;
+              if (!folderIds.has(parent)) continue;
+              payload.parent_folder_id = parent;
+              if (typeof raw.name === "string") payload.name = raw.name.trim().slice(0, 180);
+            } else if (type === "rename_file") {
+              const name = typeof raw.new_name === "string" ? raw.new_name.trim().slice(0, 180) : "";
+              if (!name) continue;
+              payload.new_name = name;
+            } else {
+              const target = typeof raw.target_folder_id === "string" ? raw.target_folder_id : "";
+              if (!folderIds.has(target)) continue;
+              payload.target_folder_id = target;
+            }
+          }
+          rows.push({ scan_id: scanId, proposed_by: user.id, action_type: type, title, description, payload, status: "pending" });
+        }
+        if (!rows.length) return response(400, { error: "no_valid_actions" }, origin);
+        const { data, error } = await admin.from("solmaria_drive_actions").insert(rows).select("id,action_type,title,description,payload,status,created_at");
+        if (error) throw new Error("drive_actions_create_failed");
+        return response(200, { actions: data || [] }, origin);
+      }
+      if (body.action === "reject_action") {
+        const actionId = typeof body.action_id === "string" ? body.action_id : "";
+        const { data, error } = await admin.from("solmaria_drive_actions").update({ status: "rejected", updated_at: new Date().toISOString() }).eq("id", actionId).eq("scan_id", scanId).eq("status", "pending").select("id,status").maybeSingle();
+        if (error || !data) return response(409, { error: "action_not_pending" }, origin);
+        return response(200, { action: data }, origin);
+      }
+      if (body.action === "execute_action") {
+        const actionId = typeof body.action_id === "string" ? body.action_id : "";
+        if (body.confirmed !== true || !/^[0-9a-f-]{36}$/i.test(actionId)) return response(400, { error: "explicit_confirmation_required" }, origin);
+        const { data: pending } = await admin.from("solmaria_drive_actions").select("*").eq("id", actionId).eq("scan_id", scanId).eq("status", "pending").maybeSingle();
+        if (!pending) return response(409, { error: "action_not_pending" }, origin);
+        const { data: action } = await admin.from("solmaria_drive_actions").update({ status: "executing", approved_by: user.id, approved_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", actionId).eq("status", "pending").select("*").maybeSingle();
+        if (!action) return response(409, { error: "action_already_claimed" }, origin);
+        const p = action.payload as Record<string, unknown>;
+        try {
+          let result: Record<string, unknown>;
+          const parent = String(p.parent_folder_id || scan.root_folder_id);
+          if (action.action_type === "create_folder") {
+            result = await (await google(token, "https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType,webViewLink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: p.name, mimeType: "application/vnd.google-apps.folder", parents: [parent] }) })).json();
+          } else if (action.action_type === "create_doc") {
+            result = await (await google(token, "https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType,webViewLink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: p.name, mimeType: "application/vnd.google-apps.document", parents: [parent] }) })).json();
+            await google(token, "https://docs.googleapis.com/v1/documents/" + result.id + ":batchUpdate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requests: [{ insertText: { location: { index: 1 }, text: String(p.content || "") } }] }) });
+          } else if (action.action_type === "copy_file") {
+            result = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(String(p.file_id)) + "/copy?fields=id,name,mimeType,webViewLink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...(p.name ? { name: p.name } : {}), parents: [parent] }) })).json();
+          } else if (action.action_type === "rename_file") {
+            result = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(String(p.file_id)) + "?fields=id,name,mimeType,webViewLink", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: p.new_name }) })).json();
+          } else if (action.action_type === "move_file") {
+            const meta = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(String(p.file_id)) + "?fields=id,parents")).json();
+            const params = new URLSearchParams({ addParents: String(p.target_folder_id), removeParents: (meta.parents || []).join(","), fields: "id,name,mimeType,webViewLink,parents" });
+            result = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(String(p.file_id)) + "?" + params, { method: "PATCH" })).json();
+          } else throw new Error("unsupported_drive_action");
+          const { data: done, error } = await admin.from("solmaria_drive_actions").update({ status: "executed", result, executed_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }).eq("id", actionId).select("id,status,result,executed_at").single();
+          if (error) throw new Error("drive_action_audit_update_failed");
+          return response(200, { action: done }, origin);
+        } catch (cause) {
+          const message = cause instanceof Error ? cause.message : "drive_action_failed";
+          await admin.from("solmaria_drive_actions").update({ status: "failed", error_message: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", actionId);
+          throw cause;
+        }
       }
 
       if (body.action === "scan_files") {
