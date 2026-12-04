@@ -42,7 +42,18 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
 
   const call = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     const { data, error: invokeError } = await client.functions.invoke("google-drive", { body: { action, ...extra } });
-    if (invokeError) throw invokeError;
+    if (invokeError) {
+      let message = invokeError.message || "Falha ao comunicar com o Google Drive.";
+      const context = (invokeError as Error & { context?: unknown }).context;
+      if (context instanceof Response) {
+        try {
+          const payload = await context.clone().json() as { error?: unknown; message?: unknown };
+          if (typeof payload.error === "string") message = payload.error;
+          else if (typeof payload.message === "string") message = payload.message;
+        } catch { /* mantém a mensagem original do Supabase */ }
+      }
+      throw new Error(message);
+    }
     if (data?.error) throw new Error(String(data.error));
     return data as Record<string, any>;
   }, [client]);
