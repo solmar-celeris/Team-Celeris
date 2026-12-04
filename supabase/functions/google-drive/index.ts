@@ -346,8 +346,13 @@ Deno.serve(async (request) => {
       const isProcedureHeading = (value: string) => {
         const cleaned = value.replace(/\n/g, " ").replace(/^\s*\d+(?:\.\d+)*\s*/, "").replace(/:$/, "").trim();
         const key = normalize(cleaned);
-        return ["procedimento", "procedimentos", "procedimento operacional", "etapas do procedimento",
-          "descricao do procedimento", "passo a passo", "execucao do procedimento"].includes(key);
+        return key.startsWith("procedimento") ||
+          key.startsWith("etapas do procedimento") ||
+          key.startsWith("descricao do procedimento") ||
+          key.startsWith("metodo operacional") ||
+          key === "execucao" ||
+          key.startsWith("execucao do procedimento") ||
+          key.includes("passo a passo");
       };
       const sectionParagraphText = (element: any) => (element?.paragraph?.elements || [])
         .map((part: any) => part.textRun?.content || "").join("").replace(/\n+$/g, "").trim();
