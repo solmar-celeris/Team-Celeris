@@ -28,7 +28,7 @@ function buildOutputFileName(documentType:string,sector:string,naming:any){
 }
 async function callDrive(base:URL,auth:string,key:string,action:string,extra:any={}) {
  const r=await fetch(new URL("/functions/v1/google-drive",base),{method:"POST",headers:{Authorization:auth,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
- const d=await r.json().catch(()=>({})); if(!r.ok||d.error)throw new Error(d.error||"Falha ao acessar o Drive."); return d;
+ const d=await r.json().catch(()=>({})); if(!r.ok||d.error)throw new Error(d.message||d.error||"Falha ao acessar o Drive."); return d;
 }
 function parseJson(value:unknown){if(value&&typeof value==="object"&&!Array.isArray(value))return value as Record<string,any>;if(typeof value!=="string")throw new Error("A IA retornou uma resposta em formato inválido. Tente novamente.");const a=value.indexOf("{"),b=value.lastIndexOf("}");if(a<0||b<=a)throw new Error("A IA não retornou uma proposta válida.");return JSON.parse(value.slice(a,b+1));}
 async function readDriveForAgent(env:any,base:URL,auth:string,key:string,file:any){

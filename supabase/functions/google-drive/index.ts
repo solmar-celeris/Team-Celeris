@@ -431,6 +431,53 @@ Deno.serve(async (request) => {
         }
       };
       fillProcedureSections(bodyContent);
+      // Fallback: se o mecanismo de célula/parágrafo adjacente não gerou uma inserção,
+      // insere o texto imediatamente após o título existente da seção PROCEDIMENTO.
+      const procedureField = fields.find((field: any) => /procedimento|passo a passo|etapas|execucao|metodo operacional/.test(normalize(field.label)));
+      const procedureValueForFallback = procedureField?.value || "";
+      if (procedureField && !procedureValueForFallback.trim()) {
+        return response(422, {
+          error: "procedure_content_empty",
+          message: "A proposta chegou sem conteúdo para o campo PROCEDIMENTO. O documento não será finalizado.",
+          procedure_filled: false,
+          filled_count: 0,
+        }, origin);
+      }
+      const procedureWriteQueued = () =>
+        insertions.some((item) => normalize(item.label).includes("procedimento")) ||
+        replacements.some((item) => normalize(item.label).includes("procedimento"));
+      const findProcedureHeadingEnd = (content: any[]): number => {
+        for (const element of content || []) {
+          if (element.paragraph && isProcedureHeading(sectionParagraphText(element))) {
+            const endIndex = Number(element.endIndex ??
+              element.paragraph.elements?.[element.paragraph.elements.length - 1]?.endIndex ?? 0);
+            if (endIndex > 1) return endIndex - 1;
+          }
+          if (element.table) {
+            for (const row of element.table.tableRows || []) {
+              for (const cell of row.tableCells || []) {
+                const found = findProcedureHeadingEnd(cell.content || []);
+                if (found > 1) return found;
+              }
+            }
+          }
+        }
+        return 0;
+      };
+      if (procedureField && !procedureWriteQueued()) {
+        const headingEnd = findProcedureHeadingEnd(bodyContent);
+        if (headingEnd > 1) {
+          insertions.push({ index: headingEnd, text: "\n" + procedureValueForFallback, label: "PROCEDIMENTO" });
+          filledLabels.push("PROCEDIMENTO");
+        } else {
+          return response(409, {
+            error: "procedure_section_not_found",
+            message: "A seção PROCEDIMENTO não foi localizada no template. Nenhum documento final será entregue.",
+            procedure_filled: false,
+            filled_count: 0,
+          }, origin);
+        }
+      }
       // Explicit {{FIELD}} placeholders outside tables are also supported without reconstructing the document.
       const replaceTokens = (content: any[]) => {
         for (const element of content || []) {
@@ -456,6 +503,12 @@ Deno.serve(async (request) => {
         if (!existing || (insertion.label === "PROCEDIMENTO" && existing.label !== "PROCEDIMENTO")) uniqueInsertions.set(insertion.index, insertion);
       }
       insertions.splice(0, insertions.length, ...uniqueInsertions.values());
+      const uniqueInsertions = new Map<number, { index: number; text: string; label: string }>();
+      for (const insertion of insertions) {
+        const existing = uniqueInsertions.get(insertion.index);
+        if (!existing || (insertion.label === "PROCEDIMENTO" && existing.label !== "PROCEDIMENTO")) uniqueInsertions.set(insertion.index, insertion);
+      }
+      insertions.splice(0, insertions.length, ...uniqueInsertions.values());
       insertions.sort((a, b) => b.index - a.index);
       for (const insertion of insertions) requests.push({ insertText: { location: { index: insertion.index }, text: insertion.text } });
       if (!requests.length) return response(409, { error: "template_fields_not_found", message: "Não encontrei campos vazios ao lado dos rótulos do template. O modelo precisa conter células de preenchimento vazias ou marcadores {{CAMPO}}.", filled_count: 0 }, origin);
@@ -465,7 +518,31 @@ Deno.serve(async (request) => {
         body: JSON.stringify({ requests }),
       });
       const uniqueLabels = [...new Set(filledLabels)];
-      return response(200, { filled_count: uniqueLabels.length, filled_labels: uniqueLabels, document_id: id }, origin);
+      let procedureFilled = !procedureField;
+      if (procedureField) {
+        const verifyDocument = await (await google(token,
+          "https://docs.googleapis.com/v1/documents/" + encodeURIComponent(id) + "?includeTabsContent=true"
+        )).json();
+        const verifyBody = verifyDocument.tabs?.[0]?.documentTab?.body?.content || verifyDocument.body?.content || [];
+        const verifiedText = normalize(textOf(verifyBody));
+        const expectedText = normalize(procedureValueForFallback).slice(0, 80);
+        procedureFilled = expectedText.length >= 20 && verifiedText.includes(expectedText);
+        if (!procedureFilled) {
+          return response(409, {
+            error: "procedure_post_write_verification_failed",
+            message: "O Google Docs não confirmou a gravação do conteúdo de PROCEDIMENTO. O documento não será considerado concluído.",
+            procedure_filled: false,
+            filled_count: uniqueLabels.length,
+            filled_labels: uniqueLabels,
+          }, origin);
+        }
+      }
+      return response(200, {
+        filled_count: uniqueLabels.length,
+        filled_labels: uniqueLabels,
+        procedure_filled: procedureFilled,
+        document_id: id,
+      }, origin);
     }
     if (body.action === "inspect_office_template") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
