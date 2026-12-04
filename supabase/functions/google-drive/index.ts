@@ -197,6 +197,97 @@ Deno.serve(async (request) => {
       return response(200, { disconnected: true }, origin);
     }
     const token = await getToken(admin);
+
+    if (body.action === "list_folders") {
+      const search = typeof body.search === "string" ? body.search.trim().slice(0, 100) : "";
+      const clauses = ["mimeType = 'application/vnd.google-apps.folder'", "trashed = false"];
+      if (search) clauses.push("name contains '" + search.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'");
+      const params = new URLSearchParams({ q: clauses.join(" and "), pageSize: "100", orderBy: "name", fields: "files(id,name,mimeType,modifiedTime,webViewLink,parents),nextPageToken", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
+      const result = await google(token, "https://www.googleapis.com/drive/v3/files?" + params);
+      return response(200, await result.json(), origin);
+    }
+    if (body.action === "start_scan") {
+      const folderId = typeof body.folder_id === "string" ? body.folder_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(folderId)) return response(400, { error: "invalid_folder_id" }, origin);
+      const folder = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(folderId) + "?fields=id,name,mimeType,webViewLink")).json();
+      if (folder.mimeType !== "application/vnd.google-apps.folder") return response(400, { error: "selected_item_is_not_a_folder" }, origin);
+      const { data: scan, error: scanError } = await admin.from("solmaria_drive_scans").insert({ root_folder_id: folder.id, root_folder_name: folder.name, created_by: user.id, status: "queued" }).select("*").single();
+      if (scanError || !scan) throw new Error("drive_scan_create_failed");
+      const { error: queueError } = await admin.from("solmaria_drive_scan_queue").insert({ scan_id: scan.id, folder_id: folder.id, folder_name: folder.name, folder_path: [folder.name], state: "pending" });
+      if (queueError) { await admin.from("solmaria_drive_scans").delete().eq("id", scan.id); throw new Error("drive_scan_queue_create_failed"); }
+      return response(200, { scan }, origin);
+    }
+    if (body.action === "scan_status" || body.action === "scan_files" || body.action === "scan_step") {
+      const scanId = typeof body.scan_id === "string" ? body.scan_id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(scanId)) return response(400, { error: "invalid_scan_id" }, origin);
+      const { data: scan, error: scanError } = await admin.from("solmaria_drive_scans").select("*").eq("id", scanId).maybeSingle();
+      if (scanError || !scan) return response(404, { error: "drive_scan_not_found" }, origin);
+      if (scan.created_by !== user.id && !isAdmin) return response(403, { error: "drive_scan_forbidden" }, origin);
+      if (body.action === "scan_status") {
+        const { count: pending } = await admin.from("solmaria_drive_scan_queue").select("id", { count: "exact", head: true }).eq("scan_id", scanId).in("state", ["pending", "processing"]);
+        return response(200, { scan, pending_folders: pending || 0 }, origin);
+      }
+      if (body.action === "scan_files") {
+        const offset = Math.max(0, Math.min(1000000, Number(body.offset) || 0));
+        const { data: indexed, error: filesError, count } = await admin.from("solmaria_drive_scan_files").select("file_id,name,mime_type,parent_id,folder_path,modified_time,size_bytes,web_view_link,md5_checksum,metadata", { count: "exact" }).eq("scan_id", scanId).order("name").range(offset, offset + 99);
+        if (filesError) throw new Error("drive_scan_files_read_failed");
+        return response(200, { files: indexed || [], total: count || 0, offset }, origin);
+      }
+      if (scan.status === "completed") return response(200, { scan, done: true }, origin);
+      await admin.from("solmaria_drive_scans").update({ status: "running", started_at: scan.started_at || new Date().toISOString(), error_message: null, updated_at: new Date().toISOString() }).eq("id", scanId);
+      const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      await admin.from("solmaria_drive_scan_queue").update({ state: "pending", claimed_at: null, updated_at: new Date().toISOString() }).eq("scan_id", scanId).eq("state", "processing").lt("claimed_at", staleBefore);
+      const { data: queue, error: queueReadError } = await admin.from("solmaria_drive_scan_queue").select("*").eq("scan_id", scanId).eq("state", "pending").order("created_at").limit(1);
+      if (queueReadError) throw new Error("drive_scan_queue_read_failed");
+      if (!queue?.length) {
+        const { count: remaining } = await admin.from("solmaria_drive_scan_queue").select("id", { count: "exact", head: true }).eq("scan_id", scanId).in("state", ["pending", "processing"]);
+        if (!remaining) {
+          const { data: finished } = await admin.from("solmaria_drive_scans").update({ status: "completed", completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", scanId).select("*").single();
+          return response(200, { scan: finished || scan, done: true }, origin);
+        }
+        return response(200, { scan, done: false, waiting: true }, origin);
+      }
+      const task = queue[0];
+      await admin.from("solmaria_drive_scan_queue").update({ state: "processing", claimed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", task.id);
+      try {
+        const params = new URLSearchParams({ q: "'" + task.folder_id.replaceAll("'", "\\'") + "' in parents and trashed = false", pageSize: "1000", orderBy: "name", fields: "nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,parents,size,md5Checksum,description,shortcutDetails)", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
+        if (task.page_token) params.set("pageToken", task.page_token);
+        const page = await (await google(token, "https://www.googleapis.com/drive/v3/files?" + params)).json();
+        const entries = Array.isArray(page.files) ? page.files : [];
+        const subfolders = entries.filter((item: any) => item.mimeType === "application/vnd.google-apps.folder");
+        const regularFiles = entries.filter((item: any) => item.mimeType !== "application/vnd.google-apps.folder");
+        if (subfolders.length) {
+          const { data: addedFolders, error: addFoldersError } = await admin.from("solmaria_drive_scan_queue").upsert(subfolders.map((item: any) => ({ scan_id: scanId, folder_id: item.id, folder_name: item.name, folder_path: [...(task.folder_path || []), item.name], state: "pending" })), { onConflict: "scan_id,folder_id", ignoreDuplicates: true }).select("id");
+          if (addFoldersError) throw new Error("drive_scan_subfolder_queue_failed");
+          if (addedFolders?.length) await admin.from("solmaria_drive_scans").update({ total_folders: scan.total_folders + addedFolders.length, updated_at: new Date().toISOString() }).eq("id", scanId);
+        }
+        if (regularFiles.length) {
+          const rows = regularFiles.map((item: any) => ({ scan_id: scanId, file_id: item.id, name: item.name, mime_type: item.mimeType || "application/octet-stream", parent_id: task.folder_id, folder_path: task.folder_path || [], modified_time: item.modifiedTime || null, size_bytes: item.size ? Number(item.size) : null, web_view_link: item.webViewLink || null, md5_checksum: item.md5Checksum || null, metadata: item }));
+          const { data: inserted, error: insertError } = await admin.from("solmaria_drive_scan_files").upsert(rows, { onConflict: "scan_id,file_id", ignoreDuplicates: true }).select("id");
+          if (insertError) throw new Error("drive_scan_file_index_failed");
+          if (inserted?.length) await admin.from("solmaria_drive_scans").update({ total_files: scan.total_files + inserted.length, updated_at: new Date().toISOString() }).eq("id", scanId);
+        }
+        if (page.nextPageToken) await admin.from("solmaria_drive_scan_queue").update({ page_token: page.nextPageToken, state: "pending", claimed_at: null, updated_at: new Date().toISOString() }).eq("id", task.id);
+        else {
+          await admin.from("solmaria_drive_scan_queue").update({ state: "done", claimed_at: null, updated_at: new Date().toISOString() }).eq("id", task.id);
+          await admin.from("solmaria_drive_scans").update({ processed_folders: scan.processed_folders + 1, updated_at: new Date().toISOString() }).eq("id", scanId);
+        }
+        const { count: remaining } = await admin.from("solmaria_drive_scan_queue").select("id", { count: "exact", head: true }).eq("scan_id", scanId).in("state", ["pending", "processing"]);
+        const { data: fresh } = await admin.from("solmaria_drive_scans").select("*").eq("id", scanId).single();
+        let updatedScan = fresh || scan;
+        if (!remaining) {
+          const { data: finished } = await admin.from("solmaria_drive_scans").update({ status: "completed", completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", scanId).select("*").single();
+          updatedScan = finished || updatedScan;
+        }
+        return response(200, { scan: updatedScan, done: !remaining, page_files: regularFiles.length, page_folders: subfolders.length }, origin);
+      } catch (scanError) {
+        const reason = scanError instanceof Error ? scanError.message : "drive_scan_step_failed";
+        await admin.from("solmaria_drive_scan_queue").update({ state: "pending", claimed_at: null, updated_at: new Date().toISOString() }).eq("id", task.id);
+        await admin.from("solmaria_drive_scans").update({ status: "failed", error_message: reason, updated_at: new Date().toISOString() }).eq("id", scanId);
+        throw scanError;
+      }
+    }
+
     if (body.action === "list_files") {
       const search = typeof body.search === "string" ? body.search.trim().slice(0, 100) : "";
       const q = "trashed = false" + (search ? " and name contains '" + search.replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'" : "");
