@@ -292,6 +292,7 @@ export async function onRequestPost({request,env}:Ctx){
      max_tokens:7500,temperature:.1
     });
     const parsed=parseJson(generated.response||"");
+    let procedureFieldMissing=false;
     if(isPresentation){
      const slides=Array.isArray(parsed.slides)?parsed.slides.map((slide:any)=>({
        title:String(slide?.title||"").slice(0,180),
@@ -359,9 +360,7 @@ export async function onRequestPost({request,env}:Ctx){
         })
        :mergeValues;
      if(!fields.length)return out({error:"O template não apresentou campos identificáveis para preenchimento. O arquivo original foi preservado."},422);
-     if(sourceSteps.length&&!fields.some((field:any)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/.test(normalizeLabel(field.label)))){
-      proposal.notes=[...(Array.isArray(proposal.notes)?proposal.notes:[]),"O arquivo de origem contém etapas de procedimento, mas o template selecionado não apresenta um campo identificável para acomodá-las. Nenhum campo ou seção foi inventado."];
-     }
+     procedureFieldMissing=sourceSteps.length>0&&!fields.some((field:any)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/.test(normalizeLabel(field.label)));
      proposal.fields=fields;
      proposal.output_format="document";
     }else{
@@ -371,6 +370,7 @@ export async function onRequestPost({request,env}:Ctx){
      proposal.output_format="document";
     }
     proposal.notes=Array.isArray(parsed.notes)?parsed.notes.map((n:any)=>String(n).slice(0,500)).slice(0,8):[];
+    if(procedureFieldMissing)proposal.notes=[...(proposal.notes||[]),"O arquivo de origem contém etapas de procedimento, mas o template selecionado não apresenta um campo identificável para acomodá-las. Nenhum campo ou seção foi inventado."];
     proposal.rationale=taskType==="update_document"
       ?"A prévia contém somente as alterações solicitadas. O documento original só será atualizado após sua confirmação."
       :isPresentation
