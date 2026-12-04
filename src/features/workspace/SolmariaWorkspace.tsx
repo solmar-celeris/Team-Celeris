@@ -360,9 +360,6 @@ export default function SolmariaWorkspace({
   function needsInstructions() {
     return ["create_document", "update_document"].includes(taskType);
   }
-  function needsAttachments() {
-    return ["create_document", "update_document"].includes(taskType);
-  }
   function needsTemplate() {
     return taskType === "create_document";
   }
