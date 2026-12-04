@@ -164,7 +164,7 @@ export async function onRequestPost({request,env}:Ctx){
      "Para criação de documentos Word, NÃO retorne um texto integral. Retorne apenas campos com o rótulo exato que aparece no template e o valor que deve ocupar o espaço em branco ao lado dele. Não renomeie rótulos. Não inclua conteúdo para campos que não existam no template. Não invente seções nem remova campos.",
      "O sistema preencherá somente células vazias adjacentes aos rótulos ou marcadores explícitos. O arquivo será uma cópia do template. O original, a logo e toda a estrutura permanecerão intactos. Não tente redesenhar cabeçalho, tabela, logo ou layout.",
      "Use o layout do template fornecido em selected_template_layout quando disponível. Para arquivos Word, use também a representação de tabelas extraída do próprio DOCX. O nome do rótulo retornado precisa corresponder ao rótulo real do template.",
-     "RACIOCINE SOBRE TODO O MATERIAL ANEXADO ANTES DE PREENCHER: leia o conteúdo, identifique assunto, contexto, nomes, datas, códigos, responsáveis, objetivos, etapas e referências que estiverem efetivamente presentes. Cruze as informações com o template e distribua cada dado no campo certo. Os arquivos anexados são a principal fonte de conteúdo; não se limite ao resumo do pedido.",
+     "RACIOCINE SOBRE TODO O MATERIAL ANEXADO ANTES DE PREENCHER: leia integralmente o conteúdo extraído de cada arquivo anexado, identifique assunto, contexto, nomes, datas, códigos, responsáveis, objetivos, etapas e referências que estiverem efetivamente presentes. Cruze as informações com o template e distribua cada dado no campo certo. Os arquivos anexados são a fonte primária e obrigatória de conteúdo; não se limite ao resumo do pedido nem ignore detalhes presentes nos anexos.",
      "Não faça perguntas ao usuário, nem interrompa a preparação com needs_input. Tome a melhor decisão possível com base no template, nas instruções, nos anexos e nos metadados fornecidos. Se uma informação não puder ser sustentada pelas fontes, use [INFORMAR] no campo correspondente. Não invente fatos, nomes, datas ou números.",
      "IMPORTANTE: o campo NÚMERO / POP-Nº é o identificador numérico do documento. Nunca preencha esse campo com a versão. Não use v01, v02 ou qualquer versão como número do POP. A versão é somente um componente separado do nome do arquivo, não o conteúdo do campo NÚMERO. Primeiro use document_metadata.document_number se fornecido; caso contrário, procure o identificador nos arquivos anexados e no conteúdo de origem. Se não existir, escreva [INFORMAR].",
      "Autor/ELABORADO POR, revisor/REVISADO POR e LINK/REFERÊNCIA devem ser extraídos prioritariamente dos arquivos anexados e do conteúdo de origem. Metadados digitados no formulário são correções explícitas e prevalecem sobre os anexos. Se não houver informação disponível, preencha [INFORMAR] em vez de perguntar.",
@@ -184,7 +184,12 @@ export async function onRequestPost({request,env}:Ctx){
      sector,
      exact_user_instructions:instructions,
      requested_output_name:taskType==="create_document"?desiredName:null,
-     output_naming_fields:taskType==="create_document"?naming:null,
+     output_naming_fields:taskType==="create_document"?{
+      procedure_title:naming.procedure_title,
+      meeting_name:naming.meeting_name,
+      meeting_date:naming.meeting_date,
+      document_title:naming.document_title
+     }:null,
      document_metadata:taskType==="create_document"?documentMetadata:null,
      selected_template:template?{name:template.name,mimeType:template.mimeType,content:templateContent}:null,
      selected_template_layout:templateLayout,
@@ -196,7 +201,6 @@ export async function onRequestPost({request,env}:Ctx){
      max_tokens:7500,temperature:.1
     });
     const parsed=parseJson(generated.response||"");
-    const questions:string[]=[];
     if(isPresentation){
      const slides=Array.isArray(parsed.slides)?parsed.slides.map((slide:any)=>({
        title:String(slide?.title||"").slice(0,180),
@@ -218,8 +222,18 @@ export async function onRequestPost({request,env}:Ctx){
       ...(documentMetadata.reference_link?[{label:"LINK",value:documentMetadata.reference_link}]:[])
      ];
      const mergeValues=[...aiFields];
+     const equivalentLabels=(a:string,b:string)=>{
+      const aliases:Record<string,string[]>={
+       "numero":["number","pop numero","pop n","identificador"],
+       "elaborado por":["autor","author"],
+       "revisado por":["revisor","reviewer"],
+       "link":["url","referencia","referencia link"]
+      };
+      const left=normalizeLabel(a),right=normalizeLabel(b);
+      return left===right||(aliases[left]||[]).includes(right)||(aliases[right]||[]).includes(left);
+     };
      for(const override of overrides){
-      const existing=mergeValues.findIndex((field:any)=>["numero","number","pop numero","pop n"].includes(normalizeLabel(field.label))&&normalizeLabel(override.label)==="numero" || normalizeLabel(field.label)===normalizeLabel(override.label));
+      const existing=mergeValues.findIndex((field:any)=>equivalentLabels(field.label,override.label));
       if(existing>=0)mergeValues[existing]={...mergeValues[existing],value:override.value};
       else mergeValues.push(override);
      }

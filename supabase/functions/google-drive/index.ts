@@ -272,7 +272,7 @@ Deno.serve(async (request) => {
       const fieldMap = new Map(fields.map((field: any) => [normalize(field.label), field.value]));
       const aliases: Record<string, string[]> = {
         "titulo": ["title", "titulo do procedimento", "nome do procedimento", "nome do documento"],
-        "numero": ["number", "versao", "número", "codigo", "código"],
+        "numero": ["number", "pop numero", "identificador", "codigo", "código"],
         "objetivo": ["objective", "finalidade"],
         "elaborado por": ["autor", "author", "responsavel pela elaboracao", "responsável pela elaboração"],
         "autor": ["elaborado por", "responsavel pela elaboracao", "responsável pela elaboração"],
@@ -430,7 +430,7 @@ Deno.serve(async (request) => {
       const fieldMap = new Map(fields.map((field: any) => [normalize(field.label), field.value]));
       const aliases: Record<string, string[]> = {
         "titulo": ["title", "titulo do procedimento", "nome do procedimento", "nome do documento"],
-        "numero": ["number", "versao", "codigo"],
+        "numero": ["number", "pop numero", "identificador", "codigo"],
         "objetivo": ["objective", "finalidade"],
         "elaborado por": ["autor", "author", "responsavel pela elaboracao"],
         "autor": ["elaborado por", "responsavel pela elaboracao"],

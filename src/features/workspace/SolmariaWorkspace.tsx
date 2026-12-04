@@ -355,6 +355,7 @@ export default function SolmariaWorkspace({
     if (!connected || preparing || executing) return false;
     if (needsName() && !desiredName.trim()) return false;
     if (taskType === "create_document" && !outputName) return false;
+    if (taskType === "create_document" && attachments.length === 0) return false;
     if (needsDestination() && !destinationFolder) return false;
     if (needsTarget() && !targetFile) return false;
     if (needsInstructions() && !instructions.trim()) return false;
@@ -818,13 +819,13 @@ export default function SolmariaWorkspace({
 
                 {needsAttachments() && (
                   <div className="solmaria-task-field">
-                    <span>Anexar arquivos de referência (opcional)</span>
+                    <span>Arquivo(s) de origem <b aria-hidden="true">*</b></span>
                     <div className="solmaria-task-attachments">
                       <input ref={attachmentInput} type="file" hidden multiple onChange={event => addAttachments(event.target.files)} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*" />
                       <button type="button" className="solmaria-task-picker-button" onClick={() => attachmentInput.current?.click()} disabled={attachments.length >= 4}>
                         <Paperclip size={15} /> Anexar arquivos
                       </button>
-                      <small>Até 4 arquivos · 5 MB por arquivo</small>
+                      <small>Obrigatório para criação · até 4 arquivos · 5 MB por arquivo. A IA analisará o material antes de preencher o template.</small>
                     </div>
                     {attachments.map((file, index) => (
                       <div className="solmaria-task-attachment" key={file.name + index}>
