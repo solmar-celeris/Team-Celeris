@@ -217,7 +217,7 @@ Deno.serve(async (request) => {
       if (queueError) { await admin.from("solmaria_drive_scans").delete().eq("id", scan.id); throw new Error("drive_scan_queue_create_failed"); }
       return response(200, { scan }, origin);
     }
-    if (body.action === "scan_status" || body.action === "scan_files" || body.action === "scan_step") {
+    if (["scan_status", "scan_files", "scan_step", "read_scan_file", "save_scan_file_content", "save_scan_analysis"].includes(String(body.action))) {
       const scanId = typeof body.scan_id === "string" ? body.scan_id : "";
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(scanId)) return response(400, { error: "invalid_scan_id" }, origin);
       const { data: scan, error: scanError } = await admin.from("solmaria_drive_scans").select("*").eq("id", scanId).maybeSingle();
@@ -227,9 +227,54 @@ Deno.serve(async (request) => {
         const { count: pending } = await admin.from("solmaria_drive_scan_queue").select("id", { count: "exact", head: true }).eq("scan_id", scanId).in("state", ["pending", "processing"]);
         return response(200, { scan, pending_folders: pending || 0 }, origin);
       }
+
+      if (body.action === "read_scan_file") {
+        const fileId = typeof body.file_id === "string" ? body.file_id : "";
+        if (!/^[A-Za-z0-9_-]{5,200}$/.test(fileId)) return response(400, { error: "invalid_file_id" }, origin);
+        const { data: indexed, error: indexedError } = await admin.from("solmaria_drive_scan_files").select("file_id,name,mime_type,metadata").eq("scan_id", scanId).eq("file_id", fileId).maybeSingle();
+        if (indexedError || !indexed) return response(404, { error: "indexed_drive_file_not_found" }, origin);
+        let url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media";
+        let contentType = indexed.mime_type || "application/octet-stream";
+        if (contentType === "application/vnd.google-apps.document") { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/export?mimeType=text%2Fplain"; contentType = "text/plain"; }
+        else if (contentType === "application/vnd.google-apps.spreadsheet") { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/export?mimeType=text%2Fcsv"; contentType = "text/csv"; }
+        else if (contentType === "application/vnd.google-apps.presentation") { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/export?mimeType=application%2Fpdf"; contentType = "application/pdf"; }
+        const downloaded = await google(token, url);
+        const length = Number(downloaded.headers.get("content-length") || 0);
+        if (length > 10 * 1024 * 1024) return response(413, { error: "drive_file_exceeds_10mb_processing_limit", file_id: fileId }, origin);
+        const bytes = await downloaded.arrayBuffer();
+        if (bytes.byteLength > 10 * 1024 * 1024) return response(413, { error: "drive_file_exceeds_10mb_processing_limit", file_id: fileId }, origin);
+        return new Response(bytes, { status: 200, headers: {
+          "Content-Type": contentType, "Cache-Control": "no-store",
+          "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
+          "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Expose-Headers": "X-File-Name, X-Source-Mime-Type",
+          "X-File-Name": encodeURIComponent(indexed.name), "X-Source-Mime-Type": contentType, "Vary": "Origin",
+        }});
+      }
+      if (body.action === "save_scan_file_content") {
+        const fileId = typeof body.file_id === "string" ? body.file_id : "";
+        const extracted = typeof body.extracted_text === "string" ? body.extracted_text.slice(0, 100000) : "";
+        const processingStatus = body.processing_status === "failed" ? "failed" : "completed";
+        if (!/^[A-Za-z0-9_-]{5,200}$/.test(fileId)) return response(400, { error: "invalid_file_id" }, origin);
+        const { data: saved, error: saveError } = await admin.from("solmaria_drive_scan_files").update({
+          extracted_text: extracted, processing_status: processingStatus,
+          processing_error: typeof body.processing_error === "string" ? body.processing_error.slice(0, 1000) : null,
+          processed_at: new Date().toISOString(),
+        }).eq("scan_id", scanId).eq("file_id", fileId).select("file_id,processing_status").maybeSingle();
+        if (saveError || !saved) throw new Error("drive_file_content_save_failed");
+        return response(200, { saved }, origin);
+      }
+      if (body.action === "save_scan_analysis") {
+        const analysis = typeof body.analysis_markdown === "string" ? body.analysis_markdown.slice(0, 100000) : "";
+        if (!analysis) return response(400, { error: "analysis_required" }, origin);
+        const { error: saveError } = await admin.from("solmaria_drive_scans").update({ analysis_markdown: analysis, analyzed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", scanId);
+        if (saveError) throw new Error("drive_scan_analysis_save_failed");
+        return response(200, { saved: true }, origin);
+      }
+
       if (body.action === "scan_files") {
         const offset = Math.max(0, Math.min(1000000, Number(body.offset) || 0));
-        const { data: indexed, error: filesError, count } = await admin.from("solmaria_drive_scan_files").select("file_id,name,mime_type,parent_id,folder_path,modified_time,size_bytes,web_view_link,md5_checksum,metadata", { count: "exact" }).eq("scan_id", scanId).order("name").range(offset, offset + 99);
+        const pageLimit = Math.max(1, Math.min(100, Number(body.limit) || 100));
+        const { data: indexed, error: filesError, count } = await admin.from("solmaria_drive_scan_files").select("file_id,name,mime_type,parent_id,folder_path,modified_time,size_bytes,web_view_link,md5_checksum,metadata,extracted_text,processing_status,processing_error,processed_at", { count: "exact" }).eq("scan_id", scanId).order("name").range(offset, offset + pageLimit - 1);
         if (filesError) throw new Error("drive_scan_files_read_failed");
         return response(200, { files: indexed || [], total: count || 0, offset }, origin);
       }
