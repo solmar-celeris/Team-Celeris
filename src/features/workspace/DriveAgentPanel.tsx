@@ -260,10 +260,11 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Falha ao ler arquivo.";
       const unsupported = /file_type_not_supported_for_text_preview|415|unsupported/i.test(message);
-      if (unsupported && fallbackTab) {
-        fallbackTab.opener = null;
-        fallbackTab.location.href = file.webViewLink || "https://drive.google.com/open?id=" + encodeURIComponent(file.id);
-        setNotice("Este formato não possui pré-visualização de texto. O arquivo foi aberto no Google Drive.");
+      if (unsupported) {
+        if (fallbackTab) fallbackTab.close();
+        setSelected(file);
+        setContent("A pré-visualização deste formato não está disponível dentro do Team Celeris. Use o link “Abrir no Drive” para visualizar o arquivo no Google Drive.");
+        setNotice("Este formato não possui pré-visualização de texto. O arquivo está disponível para abertura no Google Drive.");
       } else {
         if (fallbackTab) fallbackTab.close();
         setError(message);
