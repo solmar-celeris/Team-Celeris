@@ -448,6 +448,36 @@ Deno.serve(async (request) => {
       if (content.length > 1000000) return response(413, { error: "file_too_large_for_preview" }, origin);
       return response(200, { file: meta, content }, origin);
     }
+    if (body.action === "create_folder") {
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
+      if (!name || !/^[A-Za-z0-9_-]{5,200}$/.test(parentId)) return response(400, { error: "folder_name_and_parent_required" }, origin);
+      const folder = await (await google(token, "https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType,webViewLink,parents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", parents: [parentId] }) })).json();
+      return response(200, { file: folder }, origin);
+    }
+    if (body.action === "rename_file") {
+      const id = typeof body.file_id === "string" ? body.file_id : ""; const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !name) return response(400, { error: "file_id_and_name_required" }, origin);
+      const file = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,webViewLink,parents", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) })).json(); return response(200, { file }, origin);
+    }
+    if (body.action === "trash_file") {
+      const id = typeof body.file_id === "string" ? body.file_id : ""; if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_file_id" }, origin);
+      const file = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,trashed", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) })).json(); return response(200, { file, trashed: true }, origin);
+    }
+    if (body.action === "move_file") {
+      const id = typeof body.file_id === "string" ? body.file_id : "", target = typeof body.target_folder_id === "string" ? body.target_folder_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !/^[A-Za-z0-9_-]{5,200}$/.test(target)) return response(400, { error: "file_and_target_folder_required" }, origin);
+      const meta = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,parents")).json(); const params = new URLSearchParams({ addParents: target, removeParents: (meta.parents || []).join(","), fields: "id,name,mimeType,webViewLink,parents" });
+      const file = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?" + params, { method: "PATCH" })).json(); return response(200, { file }, origin);
+    }
+    if (body.action === "append_doc") {
+      const id = typeof body.file_id === "string" ? body.file_id : "", content = typeof body.content === "string" ? body.content.trim().slice(0, 30000) : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !content) return response(400, { error: "file_id_and_content_required" }, origin);
+      const meta = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType")).json(); if (meta.mimeType !== "application/vnd.google-apps.document") return response(415, { error: "only_google_docs_can_receive_diary_entries" }, origin);
+      const doc = await (await google(token, "https://docs.googleapis.com/v1/documents/" + id)).json(), blocks = doc.body?.content || [], endIndex = blocks.length ? Number(blocks[blocks.length - 1].endIndex || 2) : 2;
+      const stamp = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }), entry = "\n\n" + stamp + "\n" + content;
+      await google(token, "https://docs.googleapis.com/v1/documents/" + id + ":batchUpdate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requests: [{ insertText: { location: { index: Math.max(1, endIndex - 1) }, text: entry } }] }) }); return response(200, { appended: true, title: meta.name }, origin);
+    }
     if (body.action === "copy_file") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
       const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
