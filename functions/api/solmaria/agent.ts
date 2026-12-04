@@ -2,6 +2,30 @@ interface AI { run(model:string,input:any):Promise<any>; toMarkdown(files:{name:
 interface Ctx { request:Request; env:{AI?:AI} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const validId=(s:any)=>typeof s==="string"&&/^[A-Za-z0-9_-]{5,200}$/.test(s);
+function safeNamePart(value:any){
+ return typeof value==="string"?value.trim().replace(/[\\/:*?"<>|]/g," ").replace(/\s+/g," ").replace(/-+/g,"-").replace(/^[ ._-]+|[ ._-]+$/g,"").slice(0,140):"";
+}
+function validIsoDate(value:string){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const parsed=new Date(value+"T00:00:00Z");
+ return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+}
+function buildOutputFileName(documentType:string,sector:string,naming:any){
+ const area=safeNamePart(sector);
+ const procedure=safeNamePart(naming?.procedure_title);
+ const meeting=safeNamePart(naming?.meeting_name);
+ const document=safeNamePart(naming?.document_title);
+ const date=typeof naming?.meeting_date==="string"?naming.meeting_date:"";
+ const versionRaw=typeof naming?.version==="string"?naming.version.trim().toLowerCase():"";
+ const versionDigits=versionRaw.replace(/^v/,"");
+ const version=/^\d{1,3}$/.test(versionDigits)?"v"+versionDigits.padStart(2,"0"):"";
+ if(documentType==="POP"&&area&&procedure&&version)return ["POP",area,procedure,version].join(" - ");
+ if(documentType==="Ata de reunião"&&area&&meeting&&validIsoDate(date))return ["ATA",date,meeting,area].join(" - ");
+ if(documentType==="Relatório técnico preliminar"&&area&&document&&validIsoDate(date))return ["RELATÓRIO PRELIMINAR",area,document,date].join(" - ");
+ if(documentType==="Apresentação PowerPoint"&&area&&meeting&&validIsoDate(date))return ["APRESENTAÇÃO",meeting,area,date].join(" - ");
+ if(documentType==="Documento livre"&&area&&document&&validIsoDate(date))return ["DOCUMENTO",area,document,date].join(" - ");
+ return "";
+}
 async function callDrive(base:URL,auth:string,key:string,action:string,extra:any={}) {
  const r=await fetch(new URL("/functions/v1/google-drive",base),{method:"POST",headers:{Authorization:auth,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
  const d=await r.json().catch(()=>({})); if(!r.ok||d.error)throw new Error(d.error||"Falha ao acessar o Drive."); return d;
@@ -41,9 +65,11 @@ export async function onRequestPost({request,env}:Ctx){
    const allowed=["create_document","update_document","create_folder","rename_file","move_file","trash_file"];
    if(!allowed.includes(taskType))return out({error:"Selecione um tipo de tarefa válido."},400);
    const instructions=typeof body.instructions==="string"?body.instructions.trim().slice(0,12000):"";
-   const desiredName=typeof body.desired_name==="string"?body.desired_name.trim().slice(0,180):"";
+   const requestedName=typeof body.desired_name==="string"?body.desired_name.trim().slice(0,180):"";
    const documentType=String(body.document_type||"documento livre").slice(0,80);
-   const sector=String(body.sector||"não informado").slice(0,80);
+   const sector=String(body.sector||"").slice(0,80);
+   const naming=body.naming&&typeof body.naming==="object"?body.naming:{};
+   const desiredName=taskType==="create_document"?buildOutputFileName(documentType,sector,naming):requestedName;
    const destinationId=validId(body.destination_folder_id)?String(body.destination_folder_id):"";
    const targetId=validId(body.target_file_id)?String(body.target_file_id):"";
    const templateId=validId(body.template_file_id)?String(body.template_file_id):"";
@@ -70,7 +96,7 @@ export async function onRequestPost({request,env}:Ctx){
     if(taskType==="update_document"&&target.mimeType!=="application/vnd.google-apps.document")return out({error:"A atualização de conteúdo está disponível somente para arquivos Google Docs. Selecione um Google Docs."},415);
    }
    if(taskType==="create_document"){
-    if(!desiredName)return out({error:"Informe o nome do documento."},400);
+    if(!desiredName)return out({error:"Preencha os campos de identificação para gerar o nome padronizado do arquivo (setor, título, data ou versão, conforme o tipo)."},400);
     if(!instructions)return out({error:"Descreva exatamente o conteúdo que deve ser criado."},400);
     if(!templateId)return out({error:"Selecione um template obrigatório antes de preparar o documento."},400);
     template=await getDriveItem(templateId);
@@ -132,6 +158,7 @@ export async function onRequestPost({request,env}:Ctx){
      sector,
      exact_user_instructions:instructions,
      requested_output_name:taskType==="create_document"?desiredName:null,
+     output_naming_fields:taskType==="create_document"?naming:null,
      selected_template:template?{name:template.name,mimeType:template.mimeType,content:templateContent}:null,
      selected_document:target?{name:target.name,mimeType:target.mimeType,content:targetContent}:null,
      attachments:attachments.map((item:any)=>({name:item.name,mime_type:item.mime_type,content:item.content}))

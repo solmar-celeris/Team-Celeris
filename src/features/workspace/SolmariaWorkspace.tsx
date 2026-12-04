@@ -96,6 +96,73 @@ function fileFormatName(file: DriveItem) {
 
 const sectors = ["Gestão", "Financeiro", "Marketing", "Mecânica Naval", "Elétrica", "Telemetria"];
 
+type NamingDetails = {
+  procedureTitle: string;
+  version: string;
+  meetingName: string;
+  meetingDate: string;
+  documentTitle: string;
+};
+
+function localDateInputValue() {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+}
+
+function cleanNamePart(value: string) {
+  return value.trim().replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").replace(/-+/g, "-").replace(/^[ ._-]+|[ ._-]+$/g, "");
+}
+
+function buildOutputName(documentType: string, sector: string, naming: NamingDetails) {
+  const area = cleanNamePart(sector);
+  const procedure = cleanNamePart(naming.procedureTitle);
+  const meeting = cleanNamePart(naming.meetingName);
+  const document = cleanNamePart(naming.documentTitle);
+  const date = naming.meetingDate;
+  const versionRaw = naming.version.trim().toLowerCase();
+  const versionDigits = versionRaw.replace(/^v/, "");
+  const version = /^\d{1,3}$/.test(versionDigits) ? "v" + versionDigits.padStart(2, "0") : "";
+
+  if (documentType === "POP" && area && procedure && version) return ["POP", area, procedure, version].join(" - ");
+  if (documentType === "Ata de reunião" && area && meeting && /^\d{4}-\d{2}-\d{2}$/.test(date)) return ["ATA", date, meeting, area].join(" - ");
+  if (documentType === "Relatório técnico preliminar" && area && document && /^\d{4}-\d{2}-\d{2}$/.test(date)) return ["RELATÓRIO PRELIMINAR", area, document, date].join(" - ");
+  if (documentType === "Apresentação PowerPoint" && area && meeting && /^\d{4}-\d{2}-\d{2}$/.test(date)) return ["APRESENTAÇÃO", meeting, area, date].join(" - ");
+  if (documentType === "Documento livre" && area && document && /^\d{4}-\d{2}-\d{2}$/.test(date)) return ["DOCUMENTO", area, document, date].join(" - ");
+  return "";
+}
+
+function defaultInstructions(taskType: TaskType, documentType: string) {
+  if (taskType === "update_document") {
+    return "Atualize somente as partes indicadas neste pedido. Preserve a estrutura, o conteúdo e a formatação das demais partes do documento. Use os anexos apenas como referência. Não faça melhorias paralelas nem invente informações; sinalize lacunas como [INFORMAR].";
+  }
+  if (taskType !== "create_document") return "";
+  if (documentType === "POP") {
+    return "Elabore um Procedimento Operacional Padrão (POP) com base no template selecionado. Descreva o procedimento informado, com etapas claras e sequência lógica. Use somente os dados fornecidos; não invente parâmetros, responsáveis, ferramentas, riscos ou critérios. Marque informações ausentes como [INFORMAR].";
+  }
+  if (documentType === "Ata de reunião") {
+    return "Elabore a ata com base nos registros e anexos fornecidos. Organize pauta, participantes, assuntos tratados, decisões, encaminhamentos, responsáveis e prazos conforme o template. Registre somente o que estiver nas fontes; não invente presenças, deliberações ou datas. Marque lacunas como [INFORMAR].";
+  }
+  if (documentType === "Relatório técnico preliminar") {
+    return "Organize as informações e evidências fornecidas em um relatório técnico preliminar, seguindo o template. Separe fatos observados, evidências, limitações e pendências quando houver dados para isso. Não conclua além do que as fontes permitem e não invente medições ou resultados.";
+  }
+  if (documentType === "Apresentação PowerPoint") {
+    return "Prepare uma apresentação usando a estrutura e a identidade visual do template selecionado. Distribua o conteúdo em slides objetivos, com títulos claros e sequência lógica. Use somente as informações do pedido e dos anexos; não invente dados.";
+  }
+  return "Crie o documento solicitado seguindo a estrutura do template selecionado. Organize o conteúdo com clareza, use somente as informações fornecidas e não inclua seções ou informações fora do escopo do pedido. Marque lacunas como [INFORMAR].";
+}
+
+function taskGuidance(taskType: TaskType) {
+  const guidance: Record<TaskType, string> = {
+    create_document: "A SolMarIA vai preparar o documento ou apresentação usando o template obrigatório, as instruções editáveis e os anexos selecionados.",
+    update_document: "A SolMarIA vai alterar somente o documento selecionado e os trechos descritos nas instruções. As demais partes devem ser preservadas.",
+    create_folder: "A SolMarIA vai criar somente a pasta com o nome informado, dentro da pasta de destino selecionada.",
+    rename_file: "A SolMarIA vai renomear somente o item selecionado, usando o novo nome informado.",
+    move_file: "A SolMarIA vai mover somente o item selecionado para a pasta de destino escolhida.",
+    trash_file: "A SolMarIA vai enviar somente o item selecionado para a lixeira do Drive, sem exclusão permanente.",
+  };
+  return guidance[taskType];
+}
+
 async function encodeAttachment(file: File): Promise<EncodedAttachment> {
   if (file.size > 5 * 1024 * 1024) throw new Error(file.name + " excede o limite de 5 MB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -139,7 +206,13 @@ export default function SolmariaWorkspace({
   const [documentType, setDocumentType] = useState("POP");
   const [sector, setSector] = useState("");
   const [desiredName, setDesiredName] = useState("");
+  const [procedureTitle, setProcedureTitle] = useState("");
+  const [version, setVersion] = useState("v01");
+  const [meetingName, setMeetingName] = useState("");
+  const [meetingDate, setMeetingDate] = useState(localDateInputValue());
+  const [documentTitle, setDocumentTitle] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [instructionsCustomized, setInstructionsCustomized] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [destinationFolder, setDestinationFolder] = useState<{ id: string; name: string } | null>(null);
   const [templateFile, setTemplateFile] = useState<DriveItem | null>(null);
@@ -221,7 +294,13 @@ export default function SolmariaWorkspace({
     setDocumentType("POP");
     setSector("");
     setDesiredName("");
-    setInstructions("");
+    setProcedureTitle("");
+    setVersion("v01");
+    setMeetingName("");
+    setMeetingDate(localDateInputValue());
+    setDocumentTitle("");
+    setInstructions(defaultInstructions(type, "POP"));
+    setInstructionsCustomized(false);
     setAttachments([]);
     setDestinationFolder(null);
     setTemplateFile(null);
@@ -257,12 +336,16 @@ export default function SolmariaWorkspace({
     return taskType === "create_document";
   }
   function needsName() {
-    return ["create_document", "create_folder", "rename_file"].includes(taskType);
+    return ["create_folder", "rename_file"].includes(taskType);
   }
+
+  const namingDetails: NamingDetails = { procedureTitle, version, meetingName, meetingDate, documentTitle };
+  const outputName = taskType === "create_document" ? buildOutputName(documentType, sector, namingDetails) : "";
 
   function canPrepare() {
     if (!connected || preparing || executing) return false;
     if (needsName() && !desiredName.trim()) return false;
+    if (taskType === "create_document" && !outputName) return false;
     if (needsDestination() && !destinationFolder) return false;
     if (needsTarget() && !targetFile) return false;
     if (needsInstructions() && !instructions.trim()) return false;
@@ -368,7 +451,14 @@ export default function SolmariaWorkspace({
         task_type: taskType,
         document_type: documentType,
         sector: sector || null,
-        desired_name: desiredName.trim(),
+        desired_name: taskType === "create_document" ? outputName : desiredName.trim(),
+        naming: {
+          procedure_title: procedureTitle,
+          version,
+          meeting_name: meetingName,
+          meeting_date: meetingDate,
+          document_title: documentTitle,
+        },
         instructions: instructions.trim(),
         destination_folder_id: destinationFolder?.id || null,
         target_file_id: targetFile?.id || null,
@@ -501,7 +591,13 @@ export default function SolmariaWorkspace({
                     setDocumentType("POP");
                     setSector("");
                     setDesiredName("");
-                    setInstructions("");
+                    setProcedureTitle("");
+                    setVersion("v01");
+                    setMeetingName("");
+                    setMeetingDate(localDateInputValue());
+                    setDocumentTitle("");
+                    setInstructions(defaultInstructions(next, "POP"));
+                    setInstructionsCustomized(false);
                     setAttachments([]);
                     setDestinationFolder(null);
                     setTemplateFile(null);
@@ -522,6 +618,7 @@ export default function SolmariaWorkspace({
                     <select value={documentType} onChange={event => {
                       const nextType = event.target.value;
                       setDocumentType(nextType);
+                      if (!instructionsCustomized) setInstructions(defaultInstructions(taskType, nextType));
                       if (templateFile && !isCompatibleTemplate(templateFile, nextType)) setTemplateFile(null);
                     }}>
                       {documentTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
@@ -531,19 +628,89 @@ export default function SolmariaWorkspace({
 
                 {["create_document", "update_document"].includes(taskType) && (
                   <label className="solmaria-task-field">
-                    <span>Setor responsável</span>
-                    <select value={sector} onChange={event => setSector(event.target.value)}>
-                      <option value="">Não especificado</option>
+                    <span>{taskType === "create_document" ? "Setor (usado no nome de saída)" : "Setor responsável"}</span>
+                    <select required={taskType === "create_document"} value={sector} onChange={event => setSector(event.target.value)}>
+                      <option value="">{taskType === "create_document" ? "Selecione o setor" : "Não especificado"}</option>
                       {sectors.map(name => <option key={name} value={name}>{name}</option>)}
                     </select>
                   </label>
                 )}
 
+                {taskType === "create_document" && (
+                  <section className="solmaria-task-naming">
+                    <div className="solmaria-task-naming-heading">
+                      <b>Identificação do documento</b>
+                      <small>Essas respostas compõem automaticamente o nome do arquivo de saída.</small>
+                    </div>
+                    {documentType === "POP" && (
+                      <>
+                        <label className="solmaria-task-field">
+                          <span>Título do procedimento</span>
+                          <input required maxLength={120} value={procedureTitle} onChange={event => setProcedureTitle(event.target.value)} placeholder="Ex.: Inspeção do sistema de propulsão" />
+                        </label>
+                        <label className="solmaria-task-field">
+                          <span>Versão</span>
+                          <input required maxLength={8} value={version} onChange={event => setVersion(event.target.value)} placeholder="v01" />
+                          <small>Use v01 para a primeira versão, v02 para a segunda e assim por diante.</small>
+                        </label>
+                      </>
+                    )}
+                    {documentType === "Ata de reunião" && (
+                      <>
+                        <label className="solmaria-task-field">
+                          <span>Nome da reunião</span>
+                          <input required maxLength={140} value={meetingName} onChange={event => setMeetingName(event.target.value)} placeholder="Ex.: Reunião de acompanhamento semanal" />
+                        </label>
+                        <label className="solmaria-task-field">
+                          <span>Data da reunião</span>
+                          <input required type="date" value={meetingDate} onChange={event => setMeetingDate(event.target.value)} />
+                        </label>
+                      </>
+                    )}
+                    {documentType === "Apresentação PowerPoint" && (
+                      <>
+                        <label className="solmaria-task-field">
+                          <span>Nome da apresentação ou reunião</span>
+                          <input required maxLength={140} value={meetingName} onChange={event => setMeetingName(event.target.value)} placeholder="Ex.: Apresentação de resultados do semestre" />
+                        </label>
+                        <label className="solmaria-task-field">
+                          <span>Data da apresentação</span>
+                          <input required type="date" value={meetingDate} onChange={event => setMeetingDate(event.target.value)} />
+                        </label>
+                      </>
+                    )}
+                    {(documentType === "Relatório técnico preliminar" || documentType === "Documento livre") && (
+                      <>
+                        <label className="solmaria-task-field">
+                          <span>{documentType === "Relatório técnico preliminar" ? "Título do relatório" : "Título do documento"}</span>
+                          <input required maxLength={140} value={documentTitle} onChange={event => setDocumentTitle(event.target.value)} placeholder={documentType === "Relatório técnico preliminar" ? "Ex.: Avaliação preliminar do sistema elétrico" : "Digite o assunto principal"} />
+                        </label>
+                        <label className="solmaria-task-field">
+                          <span>Data de referência</span>
+                          <input required type="date" value={meetingDate} onChange={event => setMeetingDate(event.target.value)} />
+                        </label>
+                      </>
+                    )}
+                    <div className="solmaria-task-output-name">
+                      <small>NOME PADRONIZADO DA SAÍDA</small>
+                      <strong>{outputName || "Preencha os campos acima e selecione o setor."}</strong>
+                      <span>O padrão será aplicado ao arquivo criado. O template original não será renomeado.</span>
+                    </div>
+                  </section>
+                )}
+
                 {needsName() && (
                   <label className="solmaria-task-field">
-                    <span>{taskType === "create_document" ? "Nome do documento" : taskType === "create_folder" ? "Nome da nova pasta" : "Novo nome"}</span>
-                    <input required maxLength={180} value={desiredName} onChange={event => setDesiredName(event.target.value)} placeholder={taskType === "create_document" ? "Ex.: POP - Mecânica Naval - Inspeção - v01" : "Digite o nome exato"} />
+                    <span>{taskType === "create_folder" ? "Nome da nova pasta" : "Novo nome"}</span>
+                    <input required maxLength={180} value={desiredName} onChange={event => setDesiredName(event.target.value)} placeholder="Digite o nome exato" />
                   </label>
+                )}
+
+                {!needsInstructions() && (
+                  <div className="solmaria-task-guidance">
+                    <small>INSTRUÇÃO DA ATIVIDADE</small>
+                    <p>{taskGuidance(taskType)}</p>
+                  </div>
                 )}
 
                 {needsTarget() && (
@@ -593,10 +760,14 @@ export default function SolmariaWorkspace({
                 )}
 
                 {needsInstructions() && (
-                  <label className="solmaria-task-field">
-                    <span>{taskType === "update_document" ? "O que exatamente deve ser alterado?" : "Instruções para a criação"}</span>
-                    <textarea required rows={5} maxLength={12000} value={instructions} onChange={event => setInstructions(event.target.value)} placeholder={taskType === "update_document" ? "Indique as seções ou informações a alterar. O restante será preservado." : "Descreva o conteúdo, finalidade e requisitos do documento. A SolMarIA não incluirá tarefas ou seções não solicitadas."} />
-                  </label>
+                  <div className="solmaria-task-field">
+                    <span>{taskType === "update_document" ? "Instruções da atualização" : "Instruções iniciais da tarefa"}</span>
+                    <div className="solmaria-task-instruction-tools">
+                      <small>Texto sugerido automaticamente. Você pode editar livremente antes de preparar.</small>
+                      <button type="button" onClick={() => { setInstructions(defaultInstructions(taskType, documentType)); setInstructionsCustomized(false); }}>Restaurar padrão</button>
+                    </div>
+                    <textarea required rows={6} maxLength={12000} value={instructions} onChange={event => { setInstructions(event.target.value); setInstructionsCustomized(true); }} placeholder="Personalize o que a SolMarIA deve fazer." />
+                  </div>
                 )}
 
                 {needsAttachments() && (
@@ -647,7 +818,8 @@ export default function SolmariaWorkspace({
                 {(proposal.operation === "create_doc" || proposal.operation === "create_folder" || proposal.operation === "rename_file") && (
                   <label className="solmaria-task-field">
                     <span>{proposal.operation === "create_doc" ? "Nome do documento" : "Nome"}</span>
-                    <input value={proposal.title} maxLength={180} onChange={event => setProposal(current => current ? { ...current, title: event.target.value } : current)} />
+                    <input value={proposal.title} maxLength={180} readOnly={proposal.operation === "create_doc"} onChange={event => setProposal(current => current ? { ...current, title: event.target.value } : current)} />
+                    {proposal.operation === "create_doc" && <small>Nome gerado automaticamente pelas respostas de identificação. Para alterá-lo, volte ao formulário e ajuste os campos.</small>}
                   </label>
                 )}
                 {proposal.operation === "move_file" && <p className="solmaria-task-summary">O item <b>{proposal.target_file_name}</b> será movido para <b>{proposal.destination_folder_name}</b>.</p>}

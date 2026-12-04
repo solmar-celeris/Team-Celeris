@@ -160,3 +160,18 @@
 .solmaria-task-slides>div>b { font-size:11px; }
 .solmaria-task-slides>div>small { color:var(--muted,#64748b); font-size:9px; }
 .solmaria-task-slides>article { display:grid; gap:10px; padding:12px; border:1px solid var(--line,#dce4ee); border-radius:10px; background:var(--surface,#f5f7fa); }
+
+.solmaria-task-naming { display:grid; gap:12px; padding:13px; border:1px solid var(--line,#dce4ee); border-radius:11px; background:var(--surface,#f6f8fb); }
+.solmaria-task-naming-heading { display:grid; gap:4px; }
+.solmaria-task-naming-heading>b { color:var(--ink,#1e293b); font-size:11px; }
+.solmaria-task-naming-heading>small { color:var(--muted,#64748b); font-size:9px; line-height:1.5; }
+.solmaria-task-output-name { display:grid; gap:5px; padding:11px 12px; border:1px dashed #075c9e65; border-radius:9px; background:#075c9e08; }
+.solmaria-task-output-name>small,.solmaria-task-guidance>small { color:#075c9e; font-size:8px; font-weight:900; letter-spacing:.1em; }
+.solmaria-task-output-name>strong { overflow-wrap:anywhere; color:var(--ink,#1e293b); font-size:11px; line-height:1.5; }
+.solmaria-task-output-name>span { color:var(--muted,#64748b); font-size:9px; line-height:1.5; }
+.solmaria-task-instruction-tools { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.solmaria-task-instruction-tools>small { color:var(--muted,#64748b); font-size:9px; font-weight:500; line-height:1.5; }
+.solmaria-task-instruction-tools>button { border:0; padding:3px 0; color:#075c9e; background:transparent; font-size:9px; font-weight:850; cursor:pointer; }
+.solmaria-task-guidance { display:grid; gap:5px; padding:11px 12px; border-left:3px solid #075c9e; border-radius:8px; background:#075c9e0b; }
+.solmaria-task-guidance>p { margin:0; color:var(--muted,#536477); font-size:10px; line-height:1.6; }
+.solmaria-task-field input[readonly] { color:var(--muted,#64748b); background:var(--surface,#f1f4f8); }
