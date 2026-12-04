@@ -35,6 +35,9 @@ type Proposal = {
   destination_folder_name?: string;
   template_file_id?: string | null;
   template_file_name?: string | null;
+  template_file_mime_type?: string | null;
+  output_format?: "document" | "presentation";
+  slides?: Array<{ title: string; body: string }>;
   target_file_id?: string | null;
   target_file_name?: string;
   rationale?: string;
@@ -43,6 +46,9 @@ type Proposal = {
 type EncodedAttachment = { name: string; mime_type: string; base64: string };
 
 const GOOGLE_DOC = "application/vnd.google-apps.document";
+const GOOGLE_SLIDES = "application/vnd.google-apps.presentation";
+const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const taskCards: Array<{
   type: TaskType;
   title: string;
@@ -70,8 +76,23 @@ const documentTypes = [
   { value: "POP", label: "Procedimento Operacional Padrão (POP)" },
   { value: "Ata de reunião", label: "Ata de reunião" },
   { value: "Relatório técnico preliminar", label: "Relatório técnico preliminar" },
+  { value: "Apresentação PowerPoint", label: "Apresentação PowerPoint" },
   { value: "Documento livre", label: "Documento livre" },
 ];
+
+function isCompatibleTemplate(file: DriveItem, type: string) {
+  return type === "Apresentação PowerPoint"
+    ? file.mimeType === GOOGLE_SLIDES || file.mimeType === PPTX
+    : file.mimeType === GOOGLE_DOC || file.mimeType === DOCX;
+}
+
+function fileFormatName(file: DriveItem) {
+  if (file.mimeType === GOOGLE_DOC) return "Google Docs";
+  if (file.mimeType === GOOGLE_SLIDES) return "Google Apresentações";
+  if (file.mimeType === DOCX) return "Microsoft Word (.docx)";
+  if (file.mimeType === PPTX) return "Microsoft PowerPoint (.pptx)";
+  return file.mimeType.replace("application/vnd.google-apps.", "Google ");
+}
 
 const sectors = ["Gestão", "Financeiro", "Marketing", "Mecânica Naval", "Elétrica", "Telemetria"];
 
@@ -245,6 +266,7 @@ export default function SolmariaWorkspace({
     if (needsDestination() && !destinationFolder) return false;
     if (needsTarget() && !targetFile) return false;
     if (needsInstructions() && !instructions.trim()) return false;
+    if (needsTemplate() && (!templateFile || !isCompatibleTemplate(templateFile, documentType))) return false;
     if (taskType === "update_document" && targetFile?.mimeType !== GOOGLE_DOC) return false;
     return true;
   }
@@ -311,8 +333,10 @@ export default function SolmariaWorkspace({
   }
 
   function chooseTemplate(item: DriveItem) {
-    if (item.mimeType !== GOOGLE_DOC) {
-      setBrowserError("O template precisa ser um Google Docs.");
+    if (!isCompatibleTemplate(item, documentType)) {
+      setBrowserError(documentType === "Apresentação PowerPoint"
+        ? "Para uma apresentação, selecione um arquivo PowerPoint (.pptx) ou Google Apresentações."
+        : "Para este documento, selecione um arquivo Word (.docx) ou Google Docs.");
       return;
     }
     setTemplateFile(item);
@@ -495,7 +519,11 @@ export default function SolmariaWorkspace({
                 {taskType === "create_document" && (
                   <label className="solmaria-task-field">
                     <span>Tipo de documento</span>
-                    <select value={documentType} onChange={event => setDocumentType(event.target.value)}>
+                    <select value={documentType} onChange={event => {
+                      const nextType = event.target.value;
+                      setDocumentType(nextType);
+                      if (templateFile && !isCompatibleTemplate(templateFile, nextType)) setTemplateFile(null);
+                    }}>
                       {documentTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
                     </select>
                   </label>
@@ -549,16 +577,18 @@ export default function SolmariaWorkspace({
 
                 {needsTemplate() && (
                   <div className="solmaria-task-field">
-                    <span>Template (opcional)</span>
+                    <span>Template obrigatório <b aria-hidden="true">*</b></span>
                     <div className="solmaria-task-picker-row">
                       <div className={"solmaria-task-selected " + (templateFile ? "has-selection" : "")}>
                         <FileText size={16} />
-                        <span>{templateFile?.name || "Nenhum template selecionado"}</span>
+                        <span>{templateFile?.name || "Selecione um modelo para continuar"}</span>
                         {templateFile && <button type="button" onClick={() => setTemplateFile(null)} aria-label="Remover template">×</button>}
                       </div>
                       <button type="button" className="solmaria-task-picker-button" onClick={() => void openPicker("template")}>Escolher template</button>
                     </div>
-                    <small>A SolMarIA usará somente o modelo escolhido. Sem seleção, criará sem template.</small>
+                    <small>{documentType === "Apresentação PowerPoint"
+                      ? "Obrigatório: arquivo .pptx ou Google Apresentações. Quando o modelo for PowerPoint, o resultado será salvo em .pptx."
+                      : "Obrigatório: arquivo .docx ou Google Docs. Quando o modelo for Word, o resultado será salvo em .docx. O original será preservado."}</small>
                   </div>
                 )}
 
@@ -611,7 +641,7 @@ export default function SolmariaWorkspace({
                   <div><small>TIPO DE TAREFA</small><b>{taskLabels[taskType]}</b></div>
                   {proposal.target_file_name && <div><small>ITEM SELECIONADO</small><b>{proposal.target_file_name}</b></div>}
                   {proposal.destination_folder_name && <div><small>DESTINO</small><b>{proposal.destination_folder_name}</b></div>}
-                  {proposal.template_file_name && <div><small>TEMPLATE</small><b>{proposal.template_file_name}</b></div>}
+                  {proposal.template_file_name && <div><small>TEMPLATE</small><b>{proposal.template_file_name}</b>{proposal.template_file_mime_type && <small>{proposal.template_file_mime_type === DOCX ? "Word (.docx)" : proposal.template_file_mime_type === PPTX ? "PowerPoint (.pptx)" : proposal.template_file_mime_type === GOOGLE_SLIDES ? "Google Apresentações" : "Google Docs"}</small>}</div>}
                 </div>
 
                 {(proposal.operation === "create_doc" || proposal.operation === "create_folder" || proposal.operation === "rename_file") && (
@@ -622,6 +652,29 @@ export default function SolmariaWorkspace({
                 )}
                 {proposal.operation === "move_file" && <p className="solmaria-task-summary">O item <b>{proposal.target_file_name}</b> será movido para <b>{proposal.destination_folder_name}</b>.</p>}
                 {proposal.operation === "delete_file" && <p className="solmaria-task-warning">O item <b>{proposal.target_file_name}</b> será enviado para a lixeira do Drive.</p>}
+                {proposal.slides && proposal.slides.length > 0 && (
+                  <section className="solmaria-task-slides" aria-label="Prévia dos slides gerados">
+                    <div><b>Apresentação preparada</b><small>{proposal.slides.length} slides · revise títulos e conteúdo antes de salvar</small></div>
+                    {proposal.slides.map((slide, index) => (
+                      <article key={index}>
+                        <label className="solmaria-task-field">
+                          <span>Slide {index + 1} · Título</span>
+                          <input value={slide.title} onChange={event => setProposal(current => current ? {
+                            ...current,
+                            slides: current.slides?.map((item, slideIndex) => slideIndex === index ? { ...item, title: event.target.value } : item),
+                          } : current)} />
+                        </label>
+                        <label className="solmaria-task-field">
+                          <span>Conteúdo</span>
+                          <textarea rows={5} value={slide.body} onChange={event => setProposal(current => current ? {
+                            ...current,
+                            slides: current.slides?.map((item, slideIndex) => slideIndex === index ? { ...item, body: event.target.value } : item),
+                          } : current)} />
+                        </label>
+                      </article>
+                    ))}
+                  </section>
+                )}
                 {proposal.content !== undefined && (
                   <label className="solmaria-task-field">
                     <span>{proposal.operation === "update_doc" ? "Prévia do documento atualizado" : "Documento gerado · revise antes de salvar"}</span>
@@ -633,7 +686,7 @@ export default function SolmariaWorkspace({
                 {error && <p className="solmaria-task-error" role="alert">{error}</p>}
                 <footer className="solmaria-task-form-footer">
                   <button type="button" className="solmaria-task-secondary" onClick={() => { setStep("form"); setError(""); }} disabled={executing}><ArrowLeft size={15} /> Voltar e ajustar</button>
-                  <button type="button" className="solmaria-task-primary" onClick={() => void executeTask()} disabled={executing || !proposal.title.trim() || ((proposal.operation === "create_doc" || proposal.operation === "update_doc") && !proposal.content?.trim())}>
+                  <button type="button" className="solmaria-task-primary" onClick={() => void executeTask()} disabled={executing || !proposal.title.trim() || (proposal.operation === "create_doc" && proposal.output_format === "presentation" ? !proposal.slides?.length || proposal.slides.some(slide => !slide.title.trim() && !slide.body.trim()) : ((proposal.operation === "create_doc" || proposal.operation === "update_doc") && !proposal.content?.trim()))}>
                     {executing ? <><LoaderCircle className="solmaria-task-spin" size={16} /> Executando…</> : <><Check size={16} /> Confirmar e executar</>}
                   </button>
                 </footer>
@@ -686,8 +739,8 @@ export default function SolmariaWorkspace({
                 ))}
                 {browserFiles.map(file => (
                   <div className="solmaria-picker-item" key={file.id}>
-                    <FileText size={17} /><span><b>{file.name}</b><small>{file.mimeType.replace("application/vnd.google-apps.", "Google ")}</small></span>
-                    {pickerMode === "template" && <button type="button" className="solmaria-picker-use" onClick={() => chooseTemplate(file)} disabled={file.mimeType !== GOOGLE_DOC}>Usar template</button>}
+                    <FileText size={17} /><span><b>{file.name}</b><small>{fileFormatName(file)}</small></span>
+                    {pickerMode === "template" && <button type="button" className="solmaria-picker-use" onClick={() => chooseTemplate(file)} disabled={!isCompatibleTemplate(file, documentType)}>Usar template</button>}
                     {pickerMode === "target" && <button type="button" className="solmaria-picker-use" onClick={() => chooseTarget(file)} disabled={taskType === "update_document" && file.mimeType !== GOOGLE_DOC}>Selecionar</button>}
                   </div>
                 ))}

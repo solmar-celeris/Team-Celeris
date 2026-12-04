@@ -154,3 +154,9 @@
   .solmaria-picker-footer .solmaria-task-primary { width: 100%; min-height: 42px; }
 }
 :root[data-theme="dark"] .solmaria-task-page { background: #0e1a2a; }
+
+.solmaria-task-slides { display:grid; gap:10px; }
+.solmaria-task-slides>div { display:grid; gap:4px; }
+.solmaria-task-slides>div>b { font-size:11px; }
+.solmaria-task-slides>div>small { color:var(--muted,#64748b); font-size:9px; }
+.solmaria-task-slides>article { display:grid; gap:10px; padding:12px; border:1px solid var(--line,#dce4ee); border-radius:10px; background:var(--surface,#f5f7fa); }

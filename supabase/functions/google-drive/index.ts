@@ -206,6 +206,117 @@ Deno.serve(async (request) => {
       if (item.trashed) return response(404, { error: "drive_item_is_trashed" }, origin);
       return response(200, { item }, origin);
     }
+    if (body.action === "import_office_template") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !name || !/^[A-Za-z0-9_-]{5,200}$/.test(parentId)) return response(400, { error: "file_name_and_destination_required" }, origin);
+      const metadata = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,size")).json();
+      const targetMime = metadata.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ? "application/vnd.google-apps.document"
+        : metadata.mimeType === "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          ? "application/vnd.google-apps.presentation"
+          : "";
+      if (!targetMime) return response(415, { error: "only_docx_and_pptx_templates_can_be_imported" }, origin);
+      const destination = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(parentId) + "?fields=id,mimeType,trashed")).json();
+      if (destination.mimeType !== "application/vnd.google-apps.folder" || destination.trashed) return response(409, { error: "invalid_office_import_destination" }, origin);
+      if (Number(metadata.size || 0) > 10 * 1024 * 1024) return response(413, { error: "office_template_exceeds_10mb_limit" }, origin);
+      const mediaResponse = await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media");
+      const media = new Uint8Array(await mediaResponse.arrayBuffer());
+      if (!media.byteLength || media.byteLength > 10 * 1024 * 1024) return response(413, { error: "office_template_exceeds_10mb_limit" }, origin);
+      const boundary = "TeamCeleris_" + crypto.randomUUID().replaceAll("-", "");
+      const encoder = new TextEncoder();
+      const metadataPart = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+        JSON.stringify({ name, mimeType: targetMime, parents: [parentId] }) + "\r\n--" + boundary +
+        "\r\nContent-Type: " + metadata.mimeType + "\r\n\r\n";
+      const ending = "\r\n--" + boundary + "--";
+      const headBytes = encoder.encode(metadataPart);
+      const endBytes = encoder.encode(ending);
+      const uploadBody = new Uint8Array(headBytes.length + media.length + endBytes.length);
+      uploadBody.set(headBytes, 0);
+      uploadBody.set(media, headBytes.length);
+      uploadBody.set(endBytes, headBytes.length + media.length);
+      const created = await (await google(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink,parents", {
+        method: "POST",
+        headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+        body: uploadBody,
+      })).json();
+      return response(200, { file: created, converted_from: metadata.mimeType }, origin);
+    }
+    if (body.action === "export_workspace_file") {
+      const id = typeof body.file_id === "string" ? body.file_id : "";
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 180) : "";
+      const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
+      const officeMime = typeof body.office_mime_type === "string" ? body.office_mime_type : "";
+      const exportTypes: Record<string, { workspace: string; extension: string }> = {
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { workspace: "application/vnd.google-apps.document", extension: ".docx" },
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": { workspace: "application/vnd.google-apps.presentation", extension: ".pptx" },
+      };
+      const config = exportTypes[officeMime];
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || !name || !/^[A-Za-z0-9_-]{5,200}$/.test(parentId) || !config) return response(400, { error: "invalid_office_export_request" }, origin);
+      const metadata = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType")).json();
+      if (metadata.mimeType !== config.workspace) return response(415, { error: "workspace_file_type_does_not_match_export" }, origin);
+      const destination = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(parentId) + "?fields=id,mimeType,trashed")).json();
+      if (destination.mimeType !== "application/vnd.google-apps.folder" || destination.trashed) return response(409, { error: "invalid_office_export_destination" }, origin);
+      const exported = await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=" + encodeURIComponent(officeMime));
+      const media = new Uint8Array(await exported.arrayBuffer());
+      if (!media.byteLength || media.byteLength > 25 * 1024 * 1024) return response(413, { error: "exported_office_file_too_large" }, origin);
+      const boundary = "TeamCeleris_" + crypto.randomUUID().replaceAll("-", "");
+      const encoder = new TextEncoder();
+      const safeName = name.toLowerCase().endsWith(config.extension) ? name : name + config.extension;
+      const metadataPart = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+        JSON.stringify({ name: safeName, mimeType: officeMime, parents: [parentId] }) + "\r\n--" + boundary +
+        "\r\nContent-Type: " + officeMime + "\r\n\r\n";
+      const ending = "\r\n--" + boundary + "--";
+      const headBytes = encoder.encode(metadataPart);
+      const endBytes = encoder.encode(ending);
+      const uploadBody = new Uint8Array(headBytes.length + media.length + endBytes.length);
+      uploadBody.set(headBytes, 0);
+      uploadBody.set(media, headBytes.length);
+      uploadBody.set(endBytes, headBytes.length + media.length);
+      const created = await (await google(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink,parents", {
+        method: "POST",
+        headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+        body: uploadBody,
+      })).json();
+      return response(200, { file: created }, origin);
+    }
+    if (body.action === "append_presentation_slides") {
+      const id = typeof body.presentation_id === "string" ? body.presentation_id : "";
+      const slides = Array.isArray(body.slides) ? body.slides.slice(0, 15) : [];
+      if (!/^[A-Za-z0-9_-]{5,200}$/.test(id) || slides.length < 3) return response(400, { error: "invalid_presentation_or_slides" }, origin);
+      const metadata = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,webViewLink")).json();
+      if (metadata.mimeType !== "application/vnd.google-apps.presentation") return response(415, { error: "only_google_presentations_can_receive_slides" }, origin);
+      const requests: Array<Record<string, unknown>> = [];
+      for (const raw of slides) {
+        const title = typeof raw?.title === "string" ? raw.title.trim().slice(0, 180) : "";
+        const bodyText = typeof raw?.body === "string" ? raw.body.trim().slice(0, 4000) : "";
+        if (!title && !bodyText) continue;
+        const unique = crypto.randomUUID().replaceAll("-", "");
+        const pageId = "celeris_slide_" + unique.slice(0, 18);
+        const titleId = "celeris_title_" + unique.slice(0, 18);
+        const bodyId = "celeris_body_" + unique.slice(0, 18);
+        requests.push({
+          createSlide: {
+            objectId: pageId,
+            slideLayoutReference: { predefinedLayout: "TITLE_AND_BODY" },
+            placeholderIdMappings: [
+              { layoutPlaceholder: { type: "TITLE", index: 0 }, objectId: titleId },
+              { layoutPlaceholder: { type: "BODY", index: 0 }, objectId: bodyId },
+            ],
+          },
+        });
+        if (title) requests.push({ insertText: { objectId: titleId, text: title } });
+        if (bodyText) requests.push({ insertText: { objectId: bodyId, text: bodyText } });
+      }
+      if (!requests.length) return response(400, { error: "presentation_has_no_nonempty_slides" }, origin);
+      await google(token, "https://slides.googleapis.com/v1/presentations/" + encodeURIComponent(id) + ":batchUpdate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requests }),
+      });
+      return response(200, { file: { id, name: metadata.name, mimeType: metadata.mimeType, webViewLink: "https://docs.google.com/presentation/d/" + id + "/edit" }, slides_added: requests.filter((request) => "createSlide" in request).length }, origin);
+    }
     if (body.action === "list_folders") {
       const search = typeof body.search === "string" ? body.search.trim().slice(0, 100) : "";
       const parentId = typeof body.parent_folder_id === "string" ? body.parent_folder_id : "";
