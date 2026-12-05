@@ -1413,19 +1413,22 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </a>
 
         <div className="workspace-top-actions">
-          <button
-            type="button"
-            className={`workspace-theme-toggle${theme === 'dark' ? ' is-on' : ''}`}
-            role="switch"
-            aria-checked={theme === 'dark'}
-            aria-label="Tema escuro"
-            title={theme === 'dark' ? 'Desativar tema escuro' : 'Ativar tema escuro'}
-            onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-          >
-            <span className="workspace-theme-toggle-thumb">
-              {theme === 'dark' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
-            </span>
-          </button>
+          {!workspacePopupOpen && (
+            <button
+              type="button"
+              className={`workspace-theme-toggle${theme === 'dark' ? ' is-on' : ''}`}
+              role="switch"
+              aria-checked={theme === 'dark'}
+              aria-label="Tema escuro"
+              title={theme === 'dark' ? 'Desativar tema escuro' : 'Ativar tema escuro'}
+              onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+            >
+              <span className="workspace-theme-toggle-thumb">
+                {theme === 'dark' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+              </span>
+            </button>
+  
+          )}
           <span className={`workspace-role workspace-role-${profile.role}`} title={`Nível de acesso: ${profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}`}>{profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}</span>
           <ProfileMenu
             client={client}
@@ -1856,7 +1859,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
             </section>
           )}
-          {tab === 'solmaria' && <SolmariaWorkspace client={client} userId={userId} isAdmin={profile.role === 'admin'} onClose={() => navigateToTab('home')} />}
+          {tab === 'solmaria' && <SolmariaWorkspace client={client} userId={userId} isAdmin={profile.role === 'admin'} theme={theme} onThemeChange={onThemeChange} onClose={() => navigateToTab('home')} />}
           {tab === 'conversations' && (
             <SharedContentWorkspace client={client} mode="announcements" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} targetAnnouncementId={pushTarget?.type === 'announcement' ? pushTarget.itemId : undefined} />
           )}

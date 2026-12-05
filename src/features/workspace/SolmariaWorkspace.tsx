@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ArrowLeft, ArrowLeftRight, ArrowRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
-  FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Pencil, Plus, RefreshCw,
-  ShieldCheck, Trash2, X,
+  FileText, Folder, FolderOpen, LoaderCircle, Moon, Paperclip, Pencil, Plus, RefreshCw,
+  ShieldCheck, Sun, Trash2, X,
 } from "lucide-react";
 import "./solmaria-workspace.css";
 import SolmariaDocumentStudio from "./SolmariaDocumentStudio";
@@ -214,11 +214,13 @@ function BadgeConfidence({ value }: { value: string }) {
 }
 
 export default function SolmariaWorkspace({
-  client, isAdmin, onClose,
+  client, isAdmin, theme, onThemeChange, onClose,
 }: {
   client: SupabaseClient;
   userId: string;
   isAdmin: boolean;
+  theme: "light" | "dark";
+  onThemeChange: (theme: "light" | "dark") => void;
   onClose?: () => void;
 }) {
   const [connected, setConnected] = useState(false);
@@ -658,6 +660,19 @@ export default function SolmariaWorkspace({
           <div><h1>SolMarIA</h1><small>AGENTE DE AUTOMAÇÃO DO DRIVE</small></div>
         </div>
         <div className="solmaria-task-header-actions">
+          <button
+            type="button"
+            className={"solmaria-theme-toggle" + (theme === "dark" ? " is-on" : "")}
+            role="switch"
+            aria-checked={theme === "dark"}
+            aria-label="Tema escuro"
+            title={theme === "dark" ? "Desativar tema escuro" : "Ativar tema escuro"}
+            onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}
+          >
+            <span className="solmaria-theme-toggle-thumb">
+              {theme === "dark" ? <Moon size={13} aria-hidden="true" /> : <Sun size={13} aria-hidden="true" />}
+            </span>
+          </button>
           <span className={"solmaria-task-status " + (connected ? "is-connected" : "is-offline")}>
             <i />{checking ? "Verificando Drive…" : connected ? (email || "Drive conectado") : "Drive desconectado"}
           </span>
