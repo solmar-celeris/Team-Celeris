@@ -1413,6 +1413,19 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </a>
 
         <div className="workspace-top-actions">
+          <button
+            type="button"
+            className={`workspace-theme-toggle${theme === 'dark' ? ' is-on' : ''}`}
+            role="switch"
+            aria-checked={theme === 'dark'}
+            aria-label="Tema escuro"
+            title={theme === 'dark' ? 'Desativar tema escuro' : 'Ativar tema escuro'}
+            onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+          >
+            <span className="workspace-theme-toggle-thumb">
+              {theme === 'dark' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+            </span>
+          </button>
           <span className={`workspace-role workspace-role-${profile.role}`} title={`Nível de acesso: ${profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}`}>{profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}</span>
           <ProfileMenu
             client={client}
@@ -1457,9 +1470,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </nav>
       </header>
 
-      <button type="button" className="workspace-theme-action" aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}>
-        {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-      </button>
       <button type="button" className="workspace-help-floater" aria-label="Ajuda do Team Celeris" title="Ajuda" aria-expanded={helpOpen} onClick={() => setHelpOpen((open) => !open)}>
         <HelpCircle aria-hidden="true" />
       </button>
