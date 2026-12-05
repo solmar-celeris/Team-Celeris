@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Moon, Sun, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -1413,28 +1413,14 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </a>
 
         <div className="workspace-top-actions">
-          {tab === 'home' && (
-            <button
-              type="button"
-              className={`workspace-theme-toggle${theme === 'dark' ? ' is-on' : ''}`}
-              role="switch"
-              aria-checked={theme === 'dark'}
-              aria-label="Tema escuro"
-              title={theme === 'dark' ? 'Desativar tema escuro' : 'Ativar tema escuro'}
-              onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-            >
-              <span className="workspace-theme-toggle-thumb">
-                {theme === 'dark' ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
-              </span>
-            </button>
-  
-          )}
           <span className={`workspace-role workspace-role-${profile.role}`} title={`Nível de acesso: ${profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}`}>{profile.role==='admin'?'Administrador':profile.role==='developer'?'Desenvolvedor':'Membro'}</span>
           <ProfileMenu
             client={client}
             userId={userId}
             fallbackName={displayName}
             photoUrl={avatarUrl}
+            theme={theme}
+            onThemeChange={onThemeChange}
             onUpdated={handleProfileUpdated}
             isDeveloper={isDeveloper}
             onOpenDeveloperStudio={() => setVisualEditorOpen(true)}

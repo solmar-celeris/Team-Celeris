@@ -171,3 +171,15 @@
     border-radius:13px!important;
   }
 }
+
+
+/* Seletor de tema disponível somente nas configurações de perfil. */
+.profile-theme-switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0}
+.profile-theme-switch-label{color:var(--ink);font-size:12px;font-weight:700}
+.profile-theme-switch{position:relative;display:inline-flex;align-items:center;width:46px;height:26px;flex:0 0 46px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--surface);cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.profile-theme-switch.is-on{border-color:var(--ocean);background:var(--ocean)}
+.profile-theme-switch-thumb{display:block;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .18s ease}
+.profile-theme-switch.is-on .profile-theme-switch-thumb{transform:translateX(20px)}
+.profile-theme-switch:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
+.profile-theme-description{margin:0;color:var(--muted);font-size:10px;line-height:1.45}
+@media(max-width:600px){.profile-theme-section{padding:11px}.profile-theme-switch-row{min-height:32px}}

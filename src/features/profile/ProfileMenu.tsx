@@ -23,6 +23,8 @@ type ProfileMenuProps = {
   userId: string;
   fallbackName: string;
   photoUrl: string | null;
+  theme: 'light' | 'dark';
+  onThemeChange: (theme: 'light' | 'dark') => void;
   onUpdated: (value: { fullName: string; photoUrl: string | null }) => void;
   isDeveloper: boolean;
   onOpenDeveloperStudio: () => void;
@@ -42,7 +44,7 @@ function initialFrom(name: string): string {
   return Array.from(name.trim())[0]?.toLocaleUpperCase('pt-BR') ?? '?';
 }
 
-export default function ProfileMenu({ client, userId, fallbackName, photoUrl, onUpdated, isDeveloper, onOpenDeveloperStudio, onLogout }: ProfileMenuProps) {
+export default function ProfileMenu({ client, userId, fallbackName, photoUrl, theme, onThemeChange, onUpdated, isDeveloper, onOpenDeveloperStudio, onLogout }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState(fallbackName);
   const [avatarPath, setAvatarPath] = useState<string | null>(null);
@@ -378,6 +380,27 @@ export default function ProfileMenu({ client, userId, fallbackName, photoUrl, on
                 </button>
               )}
               {desktopPushMessage && <p className="profile-notification-feedback" role="status">{desktopPushMessage}</p>}
+            </section>
+
+            <section className="profile-theme-section" aria-labelledby="profile-theme-title">
+              <div className="profile-theme-heading">
+                <p className="workspace-kicker">APARÊNCIA</p>
+                <h3 id="profile-theme-title">Tema do aplicativo</h3>
+              </div>
+              <div className="profile-theme-switch-row">
+                <span className="profile-theme-switch-label">{theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</span>
+                <button
+                  type="button"
+                  className={`profile-theme-switch${theme === 'dark' ? ' is-on' : ''}`}
+                  role="switch"
+                  aria-checked={theme === 'dark'}
+                  aria-label="Ativar tema escuro"
+                  onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+                >
+                  <span className="profile-theme-switch-thumb" />
+                </button>
+              </div>
+              <p className="profile-theme-description">A alteração é aplicada imediatamente neste aplicativo.</p>
             </section>
 
             <div className="profile-photo-row">
