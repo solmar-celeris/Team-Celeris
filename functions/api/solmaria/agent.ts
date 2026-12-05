@@ -329,7 +329,8 @@ export async function onRequestPost({request,env}:Ctx){
     target_file_name:target?.name||null,
     template_file_id:template?.id||null,
     template_file_name:template?.name||null,
-    template_file_mime_type:template?.mimeType||null
+    template_file_mime_type:template?.mimeType||null,
+    template_layout:templateLayout||null
    };
    if(taskType==="create_document"||taskType==="update_document"){
     if(!env.AI?.run)return out({error:"Workers AI não está configurado para preparar documentos."},503);

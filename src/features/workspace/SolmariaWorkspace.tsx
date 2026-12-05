@@ -6,6 +6,7 @@ import {
   ShieldCheck, Trash2, X,
 } from "lucide-react";
 import "./solmaria-workspace.css";
+import SolmariaDocumentStudio from "./SolmariaDocumentStudio";
 
 type TaskType =
   | "create_document"
@@ -27,6 +28,23 @@ type DriveItem = {
   parents?: string[];
 };
 type BrowserFolder = { id: string; name: string; mimeType: string };
+type TemplateLayout = {
+  text?: string;
+  paragraphs?: string[];
+  tables?: Array<{
+    table_index?: number;
+    rows?: Array<{
+      row_index?: number;
+      cells?: Array<{ column_index?: number; text?: string; blank?: boolean }>;
+    }>;
+  }>;
+  fillable_fields?: Array<{
+    label?: string;
+    table_index?: number;
+    row_index?: number;
+    column_index?: number;
+  }>;
+};
 type Proposal = {
   operation: "create_doc" | "update_doc" | "create_folder" | "move_file" | "rename_file" | "delete_file";
   title: string;
@@ -36,6 +54,7 @@ type Proposal = {
   template_file_id?: string | null;
   template_file_name?: string | null;
   template_file_mime_type?: string | null;
+  template_layout?: TemplateLayout | null;
   output_format?: "document" | "presentation";
   slides?: Array<{ title: string; body: string }>;
   fields?: Array<{ label: string; value: string }>;
@@ -670,7 +689,7 @@ export default function SolmariaWorkspace({
         <div className="solmaria-task-overlay" role="presentation" onMouseDown={event => {
           if (event.target === event.currentTarget) closeTask();
         }}>
-          <section className="solmaria-task-dialog" role="dialog" aria-modal="true" aria-labelledby="solmaria-task-dialog-title">
+          <section className={"solmaria-task-dialog" + (step === "review" && taskType === "create_document" && proposal?.output_format !== "presentation" ? " is-document-review" : "")} role="dialog" aria-modal="true" aria-labelledby="solmaria-task-dialog-title">
             <header className="solmaria-task-dialog-header">
               <div>
                 <p>ATIVIDADE AUTOMATIZADA</p>
@@ -967,7 +986,7 @@ export default function SolmariaWorkspace({
             )}
 
             {step === "review" && proposal && (
-              <div className="solmaria-task-review">
+              <div className={"solmaria-task-review" + (taskType === "create_document" && proposal.output_format !== "presentation" ? " is-document-review-body" : "")}>
                 <div className="solmaria-task-review-status"><ShieldCheck size={18} /> {prepareMessage}</div>
                 <div className="solmaria-task-review-grid">
                   <div><small>TIPO DE TAREFA</small><b>{taskLabels[taskType]}</b></div>
@@ -1008,26 +1027,21 @@ export default function SolmariaWorkspace({
                     ))}
                   </section>
                 )}
-                {proposal.fields && proposal.fields.length > 0 && (
-                  <section className="solmaria-task-mapped-fields" aria-label="Campos do template preenchidos pela SolMarIA">
-                    <div className="solmaria-task-slides-heading">
-                      <b>Campos que serão preenchidos no template</b>
-                      <small>A estrutura, tabelas, logotipo e formatação existentes serão preservados. Revise os valores antes de salvar.</small>
-                    </div>
-                    {proposal.fields.map((field, index) => (
-                      <label className="solmaria-task-field" key={index}>
-                        <span>{field.label}</span>
-                        <textarea
-                          rows={field.value.length > 140 ? 4 : 2}
-                          value={field.value}
-                          onChange={event => setProposal(current => current ? {
-                            ...current,
-                            fields: current.fields?.map((item, fieldIndex) => fieldIndex === index ? { ...item, value: event.target.value } : item),
-                          } : current)}
-                        />
-                      </label>
-                    ))}
-                  </section>
+                {proposal.operation === "create_doc" && proposal.output_format !== "presentation" && proposal.fields && (
+                  <SolmariaDocumentStudio
+                    title={proposal.title}
+                    templateName={proposal.template_file_name || templateFile?.name || "Template selecionado"}
+                    templateLayout={proposal.template_layout}
+                    fields={proposal.fields}
+                    sourceFiles={attachments.map(file => ({ name: file.name, size: file.size }))}
+                    sourceDetection={sourceDetection}
+                    documentType={documentType}
+                    sector={sector}
+                    onFieldChange={(index, value) => setProposal(current => current ? {
+                      ...current,
+                      fields: current.fields?.map((field, fieldIndex) => fieldIndex === index ? { ...field, value } : field),
+                    } : current)}
+                  />
                 )}
                 {proposal.content !== undefined && (
                   <label className="solmaria-task-field">

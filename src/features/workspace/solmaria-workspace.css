@@ -219,3 +219,271 @@
 }
 
 .solmaria-task-template-default { display:block; margin-top:5px; color:var(--muted,#64748b); font-size:9px; line-height:1.45; }
+
+
+/* Editor documental inspirado no Overleaf: fonte, LaTeX e prévia lado a lado. */
+.solmaria-task-dialog.is-document-review {
+  width: min(1480px, 98vw);
+  height: min(960px, 95dvh);
+  max-height: 95dvh;
+}
+.solmaria-task-review.is-document-review-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.solmaria-studio {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 480px;
+  height: min(650px, 69dvh);
+  overflow: hidden;
+  border: 1px solid var(--line, #dce4ee);
+  border-radius: 13px;
+  background: #eef2f6;
+}
+.solmaria-studio-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  padding: 0 13px;
+  border-bottom: 1px solid #d5dde7;
+  color: #34465b;
+  background: #f8fafc;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .09em;
+}
+.solmaria-studio-topbar > span:last-child {
+  color: #718096;
+  font-size: 8px;
+  letter-spacing: .04em;
+}
+.solmaria-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, .86fr) minmax(0, 1.14fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.solmaria-studio-source {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid #d5dde7;
+  background: #f8fafc;
+}
+.solmaria-studio-section { padding: 12px 13px; border-bottom: 1px solid #e0e6ed; }
+.solmaria-studio-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: #6a7a8c;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: .13em;
+}
+.solmaria-studio-source-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #e0e6ed;
+  border-radius: 8px;
+  color: #26384c;
+  background: #fff;
+  font-size: 10px;
+}
+.solmaria-studio-source-file + .solmaria-studio-source-file { margin-top: 5px; }
+.solmaria-studio-source-file svg { flex: none; color: #14629b; }
+.solmaria-studio-source-file span { overflow-wrap: anywhere; }
+.solmaria-studio-source-file small { margin-left: auto; color: #8290a0; white-space: nowrap; }
+.solmaria-studio-analysis {
+  padding: 9px 10px;
+  border-left: 3px solid #0d6aa7;
+  border-radius: 0 8px 8px 0;
+  color: #526276;
+  background: #eaf2f8;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.solmaria-studio-analysis p { margin: 0; }
+.solmaria-studio-analysis p + p { margin-top: 6px; }
+.solmaria-studio-tabs {
+  display: flex;
+  gap: 5px;
+  padding: 9px 12px 0;
+  background: #f8fafc;
+}
+.solmaria-studio-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 33px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px 8px 0 0;
+  color: #64748b;
+  background: transparent;
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.solmaria-studio-tabs button.is-active {
+  border-color: #dce4ee;
+  border-bottom-color: #fff;
+  color: #075c9e;
+  background: #fff;
+}
+.solmaria-studio-fields {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  border-top: 1px solid #dce4ee;
+  background: #fff;
+}
+.solmaria-studio-field { display: grid; gap: 5px; }
+.solmaria-studio-field > span { color: #506176; font-size: 9px; font-weight: 850; }
+.solmaria-studio-field textarea {
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 9px;
+  resize: vertical;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  outline: none;
+  color: #24364a;
+  background: #fbfcfe;
+  font: 10px/1.55 Inter, Arial, sans-serif;
+}
+.solmaria-studio-field textarea:focus { border-color: #0d6aa7; box-shadow: 0 0 0 2px #0d6aa71a; }
+.solmaria-studio-field textarea.is-long { min-height: 112px; }
+.solmaria-studio-code {
+  flex: 1 1 auto;
+  min-height: 220px;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  border-top: 1px solid #dce4ee;
+  color: #d9e8f8;
+  background: #172638;
+  font: 10px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.solmaria-studio-code-note {
+  margin: 0;
+  padding: 9px 12px;
+  color: #718096;
+  background: #f8fafc;
+  font-size: 8px;
+  line-height: 1.5;
+}
+.solmaria-studio-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #e8edf3;
+}
+.solmaria-studio-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 50px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #d5dde7;
+  background: #f8fafc;
+}
+.solmaria-studio-preview-heading > div { display: grid; gap: 3px; min-width: 0; }
+.solmaria-studio-preview-heading small { color: #718096; font-size: 8px; font-weight: 850; letter-spacing: .12em; }
+.solmaria-studio-preview-heading strong { overflow: hidden; color: #2b3d51; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.solmaria-studio-preview-heading > span {
+  flex: none;
+  padding: 5px 7px;
+  border: 1px solid #dce4ee;
+  border-radius: 6px;
+  color: #64748b;
+  background: #fff;
+  font-size: 8px;
+  font-weight: 850;
+}
+.solmaria-studio-paper-scroll { flex: 1 1 auto; min-height: 0; padding: 15px; overflow: auto; }
+.solmaria-studio-paper {
+  width: min(794px, 100%);
+  min-height: 1123px;
+  margin: 0 auto;
+  padding: 50px 54px;
+  border: 1px solid #d9dee5;
+  color: #202b38;
+  background: #fff;
+  box-shadow: 0 8px 25px #1b2d411c;
+  font: 11px/1.65 Arial, Helvetica, sans-serif;
+}
+.solmaria-studio-paper-title { margin: 0 0 20px; padding-bottom: 12px; border-bottom: 2px solid #0b568b; }
+.solmaria-studio-paper-title small {
+  display: block;
+  margin-bottom: 9px;
+  color: #637387;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.solmaria-studio-paper-title h2 { margin: 0; color: #153a58; font-size: 19px; line-height: 1.25; }
+.solmaria-studio-paper-title p { margin: 7px 0 0; color: #617286; font-size: 9px; font-weight: 750; }
+.solmaria-studio-paper-paragraph { margin: 0 0 11px; white-space: pre-wrap; }
+.solmaria-studio-paper-table { width: 100%; margin: 14px 0; border-collapse: collapse; table-layout: fixed; font-size: 9px; }
+.solmaria-studio-paper-table td {
+  padding: 7px 8px;
+  border: 1px solid #9aa8b7;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.solmaria-studio-paper-table td.is-label { color: #2a4056; background: #edf2f6; font-weight: 750; }
+.solmaria-studio-paper-table td.is-value { color: #202b38; }
+.solmaria-studio-paper-field { margin: 16px 0; }
+.solmaria-studio-paper-field h3 { margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid #c8d2dc; color: #234c6b; font-size: 11px; }
+.solmaria-studio-paper-field p { margin: 0; white-space: pre-wrap; }
+.solmaria-studio-empty {
+  padding: 16px;
+  border: 1px dashed #cbd5df;
+  border-radius: 9px;
+  color: #6c7c8e;
+  font-size: 10px;
+  text-align: center;
+}
+.solmaria-studio-preservation-note { margin: 8px 0 0; color: #6d7c8e; font-size: 9px; line-height: 1.5; }
+
+@media (max-width: 860px) {
+  .solmaria-task-dialog.is-document-review { width: min(100%, 98vw); height: 96dvh; max-height: 96dvh; }
+  .solmaria-studio { height: auto; min-height: 0; overflow: visible; }
+  .solmaria-studio-grid { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .solmaria-studio-source { max-height: 520px; border-right: 0; border-bottom: 1px solid #d5dde7; }
+  .solmaria-studio-preview { min-height: 620px; }
+  .solmaria-studio-paper-scroll { max-height: 68dvh; padding: 10px; }
+  .solmaria-studio-paper { min-height: 900px; padding: 30px 25px; }
+}
+@media (max-width: 540px) {
+  .solmaria-task-dialog.is-document-review { border-radius: 0; }
+  .solmaria-studio-topbar { padding: 0 9px; font-size: 8px; }
+  .solmaria-studio-topbar > span:last-child { font-size: 7px; }
+  .solmaria-studio-preview { min-height: 560px; }
+  .solmaria-studio-paper { min-height: 760px; padding: 22px 17px; }
+  .solmaria-studio-paper-title h2 { font-size: 16px; }
+}

@@ -1542,7 +1542,8 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       </button>
 
       <div className={`workspace-frame${workspacePopupOpen ? ' is-popup' : ''}`} role={workspacePopupOpen ? 'dialog' : undefined} aria-modal={workspacePopupOpen || undefined} aria-label={workspacePopupOpen ? contextualPageHeading.title : undefined}>
-        <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}`} id="workspace">
+        <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}${tab === 'solmaria' ? ' is-solmaria-page' : ''}`} id="workspace">
+          {tab !== 'solmaria' && (
           <div className={`workspace-page-heading${tab === 'agenda' ? ' is-calendar-heading' : ''}${tab === 'activities' ? ' is-activities-heading' : ''}`}>
             <div className="workspace-heading-identity">
               <span className="workspace-heading-icon" aria-hidden="true">
@@ -1584,6 +1585,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               )}
             </div>
           </div>
+          )}
 
           {tab === 'agenda' && <div className="workspace-module-tabs is-agenda" role="tablist" aria-label="Guias do calendário">
             <button type="button" role="tab" aria-selected={agendaSubtab === 'calendar'} className={agendaSubtab === 'calendar' ? 'is-active' : ''} onClick={() => navigateToAgendaSubtab('calendar')}><CalendarDays aria-hidden="true" /><span>Calendário</span></button>

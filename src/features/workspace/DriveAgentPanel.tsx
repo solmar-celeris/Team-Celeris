@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, FilePlus2, FileText, FolderOpen, LoaderCircle, LogOut, RefreshCw, Save, Search, X, ArrowLeftRight, ScanSearch, Database } from "lucide-react";
+import { Check, FilePlus2, FileText, FolderOpen, LoaderCircle, RefreshCw, Save, Search, X, ScanSearch, Database } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import "./drive-agent.css";
 
@@ -240,13 +240,6 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
       window.location.assign(String(result.auth_url));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao iniciar OAuth."); setBusy(false); }
   }
-  async function disconnect() {
-    if (!window.confirm("Desconectar a conta Google? Os arquivos não serão apagados.")) return;
-    setBusy(true);
-    try { await call("disconnect"); setConnected(false); setGoogleEmail(""); setFiles([]); setSelected(null); setContent(""); setScan(null); setIndexedFiles([]); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao desconectar."); }
-    finally { setBusy(false); }
-  }
   async function openFile(file: DriveFile) {
     setError(""); setNotice("");
     const inlineTypes = [
@@ -310,7 +303,7 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
       <header className="drive-agent-header"><div className="drive-agent-brand"><span><FolderOpen size={20}/></span><div><p>TEAM CELERIS</p><h2 id="drive-agent-title">SolMarIA Drive</h2></div></div>{!embedded && <button className="drive-agent-close" type="button" onClick={onClose} aria-label="Fechar"><X size={20}/></button>}</header>
       <div className="drive-agent-body">
         {loading ? <div className="drive-agent-loading"><LoaderCircle className="is-spinning"/> Verificando conexão…</div> : connected ? <>
-          <div className="drive-agent-connection"><div><span className="drive-agent-status"><i/> DRIVE INSTITUCIONAL CONECTADO</span><strong>{googleEmail || "Conta Google institucional"}</strong></div>{isAdmin && <div className="drive-agent-connection-actions"><button type="button" className="drive-agent-secondary" onClick={() => void connect()} disabled={busy}><ArrowLeftRight size={15}/>{busy ? " Trocando…" : " Trocar conta"}</button><button type="button" className="drive-agent-secondary" onClick={() => void disconnect()} disabled={busy}><LogOut size={15}/> Desconectar</button></div>}</div>
+          <div className="drive-agent-connection"><div><span className="drive-agent-status"><i/> DRIVE INSTITUCIONAL CONECTADO</span><strong>{googleEmail || "Conta Google institucional"}</strong></div></div>
 
           <section className="drive-agent-editor" style={{ marginBottom: 18 }}>
             <div className="drive-agent-section-heading"><div><p>MOTOR DE VARREDURA</p><h3>Trabalhar sobre uma pasta inteira</h3></div><ScanSearch size={20}/></div>

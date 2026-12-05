@@ -5943,3 +5943,7 @@ body:has(.workspace-frame.is-popup),
   .workspace-help-messages{padding:11px!important}
   .workspace-help-message p{font-size:11px!important}
 }
+
+
+/* SolMarIA utiliza seu próprio cabeçalho e ocupa toda a área disponível. */
+.workspace-main.is-solmaria-page { padding: 0 !important; }
