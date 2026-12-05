@@ -1205,3 +1205,46 @@
     font-size: 14px !important;
   }
 }
+
+
+/* Compartilhamento de tela: preservar toda a imagem e a proporção do conteúdo. */
+.meetings-custom-video-tile.is-screen-share video,
+.meetings-custom-video-tile.is-screen-share video.meetings-custom-video,
+.workspace-meetings-overlay.is-fullscreen .meetings-custom-video-tile.is-screen-share video,
+.public-meeting-page .meetings-custom-video-tile.is-screen-share video {
+  object-fit: contain !important;
+  object-position: center center !important;
+}
+
+/* Feedback visível quando a captura de tela não puder ser iniciada. */
+.meetings-screen-share-feedback {
+  position: absolute !important;
+  z-index: 90 !important;
+  left: 50% !important;
+  bottom: calc(100% + 10px) !important;
+  transform: translateX(-50%) !important;
+  width: min(560px, calc(100vw - 28px)) !important;
+  margin: 0 !important;
+  padding: 10px 13px !important;
+  border: 1px solid rgba(248, 113, 113, .45) !important;
+  border-radius: 11px !important;
+  color: #7f1d1d !important;
+  background: #fff1f2 !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18) !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+  text-align: center !important;
+}
+.meetings-mobile-screen-share-feedback {
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  border: 1px solid rgba(248, 113, 113, .45) !important;
+  border-radius: 10px !important;
+  color: #fecaca !important;
+  background: rgba(127, 29, 29, .28) !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+}
+@media (max-width: 760px) {
+  .meetings-call-controls .meetings-screen-share-feedback { display: none !important; }
+}

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Bot, Share2, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, Leaf, GripVertical, Newspaper, Megaphone, MessageCircle, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -492,16 +492,8 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [draftWeekStart, setDraftWeekStart] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [shareCopied, setShareCopied] = useState(false);
   const [pushTargetNotice, setPushTargetNotice] = useState('');
   const [dialogError, setDialogError] = useState('');
-
-  const publicSection = tab === 'home' ? 'feed'
-    : tab === 'activities' ? 'activities'
-    : tab === 'agenda' ? agendaSubtab
-    : tab === 'conversations' ? 'announcements'
-    : tab === 'manual' ? 'norms'
-    : null;
 
   const helpCurrentSection = tab === 'agenda'
     ? `Agenda / ${agendaSubtab === 'calendar' ? 'Calendário' : agendaSubtab === 'availability' ? 'Disponibilidades' : 'Reuniões'}`
@@ -553,20 +545,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   function submitHelpMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void sendHelpMessage(helpDraft);
-  }
-
-  async function shareCurrentSection() {
-    if (!publicSection) return;
-    const url = new URL(window.location.origin);
-    url.searchParams.set('public', '1');
-    url.searchParams.set('tab', publicSection);
-    try {
-      await navigator.clipboard.writeText(url.toString());
-      setShareCopied(true);
-      window.setTimeout(() => setShareCopied(false), 1000);
-    } catch {
-      setFeedback('Não foi possível copiar automaticamente. Verifique a permissão da área de transferência.');
-    }
   }
 
   useEffect(() => {
@@ -1556,9 +1534,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             </div>
             <div className="workspace-heading-actions">
               {workspacePopupOpen && <button className="workspace-popup-close" type="button" aria-label="Fechar guia" title="Fechar" onClick={() => { setWorkspacePopupOpen(false); navigateToTab('home'); }}><X aria-hidden="true" /></button>}
-              {publicSection && <button className="workspace-refresh workspace-share-button" type="button" onClick={() => void shareCurrentSection()} aria-live="polite">
-                {shareCopied ? <><Check size={15} color="#16a34a" /> Link copiado</> : <><Share2 size={15} /> Compartilhar</>}
-              </button>}
               {tab === 'membersChat' && <button className="workspace-refresh" type="button" onClick={() => navigateToTab(chatReturnTab)}><ArrowLeftRight size={14} /> Voltar ao workspace</button>}
               {(tab === 'activities' || tab === 'home') && <span className="workspace-cycle-chip">PERÍODO · {formatFullDate(cycleStart)} – {formatFullDate(cycleEnd)} · {cycleWeeksCount} SEMANAS</span>}
               {(tab === 'activities' || tab === 'home') && profile.role === 'admin' && <button className="workspace-refresh workspace-period-button" type="button" onClick={() => { setPeriodError(''); setPeriodDialogOpen(true); }}>Editar período</button>}

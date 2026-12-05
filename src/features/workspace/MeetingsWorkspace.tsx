@@ -52,7 +52,7 @@ export function MeetingVideoLayout() {
     <div className="meetings-custom-video-grid">
       {uniqueTracks.map((track) => (
         <div
-          className="meetings-custom-video-tile"
+          className={`meetings-custom-video-tile${track.source === Track.Source.ScreenShare ? " is-screen-share" : ""}`}
           key={`${track.participant.identity}-${track.source}`}
         >
           <VideoTrack
@@ -75,17 +75,39 @@ export function MeetingVideoLayout() {
 export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartRecording, onStopRecording, onDownloadRecording, canEndMeeting = false, inviteCopied = false, isRecording = false, recordingBusy = false, recordingReady = false, variant = 'host' }: { onLeave: () => void; onShareInvite?: () => void; onEndMeeting?: () => void; onStartRecording?: () => void; onStopRecording?: () => void; onDownloadRecording?: () => void; canEndMeeting?: boolean; inviteCopied?: boolean; isRecording?: boolean; recordingBusy?: boolean; recordingReady?: boolean; variant?: 'host' | 'guest' }) {
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
   const [screenShareBusy, setScreenShareBusy] = useState(false);
+  const [screenShareError, setScreenShareError] = useState('');
   const [mobileMenu, setMobileMenu] = useState<'more' | 'leave' | null>(null);
   const screenShareLock = useRef(false);
   const toggleScreenShare = async () => {
     if (screenShareLock.current) return;
+
+    const enableShare = !localParticipant.isScreenShareEnabled;
+    if (enableShare && (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function')) {
+      setScreenShareError('Este navegador ou dispositivo não oferece suporte ao compartilhamento de tela. Tente pelo Chrome ou Edge em um computador.');
+      return;
+    }
+
     screenShareLock.current = true;
     setScreenShareBusy(true);
+    setScreenShareError('');
     try {
-      await localParticipant.setScreenShareEnabled(!isScreenShareEnabled);
+      // A chamada acontece diretamente no clique, preservando a autorização do navegador
+      // para abrir o seletor nativo de tela, janela ou aba.
+      await localParticipant.setScreenShareEnabled(enableShare, enableShare ? { contentHint: 'detail' } : undefined);
       setMobileMenu(null);
     } catch (error) {
       console.error('Não foi possível alternar o compartilhamento de tela.', error);
+      const errorName = error instanceof Error ? error.name : '';
+      const message = errorName === 'NotAllowedError' || errorName === 'AbortError'
+        ? 'O compartilhamento foi cancelado ou bloqueado. Autorize a captura no navegador e tente novamente.'
+        : errorName === 'NotFoundError'
+          ? 'Nenhuma tela ou janela disponível para compartilhar.'
+          : errorName === 'NotReadableError'
+            ? 'O sistema não conseguiu capturar a tela. Feche outra captura de tela ativa e tente novamente.'
+            : error instanceof Error && error.message
+              ? `Não foi possível compartilhar a tela: ${error.message}`
+              : 'Não foi possível compartilhar a tela. Verifique as permissões do navegador e tente novamente.';
+      setScreenShareError(message);
     } finally {
       screenShareLock.current = false;
       setScreenShareBusy(false);
@@ -106,7 +128,7 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
       </button>
       <button type="button" className={isScreenShareEnabled ? 'meetings-control is-active' : 'meetings-control'} aria-label={isScreenShareEnabled ? 'Parar compartilhamento' : 'Compartilhar tela'} aria-pressed={isScreenShareEnabled} disabled={screenShareBusy}
         onClick={() => void toggleScreenShare()}>
-        <MonitorUp size={22} strokeWidth={1.9} /><span>{isScreenShareEnabled ? 'Parar tela' : 'Compartilhar'}</span>
+        <MonitorUp size={22} strokeWidth={1.9} /><span>{screenShareBusy ? 'Preparando…' : isScreenShareEnabled ? 'Parar tela' : 'Compartilhar'}</span>
       </button>
       {onShareInvite && <button type="button" className={inviteCopied ? "meetings-control meetings-control-invite is-copied" : "meetings-control meetings-control-invite"} aria-label={inviteCopied ? "Link copiado" : "Compartilhar convite"} onClick={onShareInvite}>
         {inviteCopied ? <Check className="meetings-copy-success-icon" size={22} strokeWidth={2.5} /> : <Share2 size={22} strokeWidth={1.9} />}<span>{inviteCopied ? "Link copiado" : "Compartilhar convite"}</span>
@@ -120,6 +142,8 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
       {canEndMeeting && onEndMeeting && <button type="button" className="meetings-control meetings-control-end" aria-label="Encerrar reunião para todos" onClick={onEndMeeting}>
         <PhoneOff size={22} strokeWidth={1.9} /><span>Encerrar reunião</span>
       </button>}
+
+      {screenShareError && <p className="meetings-screen-share-feedback" role="status">{screenShareError}</p>}
 
       <div className="meetings-mobile-toolbar" aria-label="Controles rápidos">
         <button type="button" className={isCameraEnabled ? "meetings-mobile-control" : "meetings-mobile-control is-off"} aria-label={isCameraEnabled ? "Desligar câmera" : "Ligar câmera"} onClick={() => void localParticipant.setCameraEnabled(!isCameraEnabled)}>
@@ -141,8 +165,9 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
           <div className="meetings-mobile-sheet-handle" />
           {mobileMenu === "more" ? <>
             <h3>Mais opções</h3>
+            {screenShareError && <p className="meetings-mobile-screen-share-feedback" role="status">{screenShareError}</p>}
             <button type="button" className="meetings-mobile-sheet-action" disabled={screenShareBusy} onClick={() => void toggleScreenShare()}>
-              <MonitorUp size={22} /><span>{isScreenShareEnabled ? "Parar compartilhamento de tela" : "Compartilhar tela"}</span>
+              <MonitorUp size={22} /><span>{screenShareBusy ? "Preparando compartilhamento…" : isScreenShareEnabled ? "Parar compartilhamento de tela" : "Compartilhar tela"}</span>
             </button>
             {onShareInvite && <button type="button" className="meetings-mobile-sheet-action" onClick={() => { onShareInvite(); setMobileMenu(null); }}>
               <Share2 size={22} /><span>{inviteCopied ? "Link copiado" : "Compartilhar convite"}</span>
