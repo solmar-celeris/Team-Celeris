@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Code2, FileText, Pencil, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Code2, FileText, Pencil, RotateCcw, Sparkles } from "lucide-react";
 
 type DocumentField = { label: string; value: string };
 type SourceFile = { name: string; size: number };
@@ -17,6 +17,7 @@ type TemplateLayout = {
 type RenderedCell = { text: string; isLabel: boolean; isValue: boolean };
 type RenderedTable = { rows: Array<{ cells: RenderedCell[] }> };
 type RenderedTemplate = { paragraphs: string[]; tables: RenderedTable[]; extraFields: DocumentField[] };
+type ParsedLatexField = { index: number; value: string };
 
 type Props = {
   title: string;
@@ -95,11 +96,19 @@ function renderTemplate(layout: TemplateLayout | null | undefined, fields: Docum
 }
 
 function latexEscape(value: string) {
-  return value
-    .replace(/\\/g, "\\textbackslash{}")
-    .replace(/([{}%$&#_])/g, "\\$1")
-    .replace(/\^/g, "\\textasciicircum{}")
-    .replace(/~/g, "\\textasciitilde{}");
+  const replacements: Record<string, string> = {
+    "\\": "\\textbackslash{}",
+    "{": "\\{",
+    "}": "\\}",
+    "%": "\\%",
+    "$": "\\$",
+    "&": "\\&",
+    "#": "\\#",
+    "_": "\\_",
+    "^": "\\textasciicircum{}",
+    "~": "\\textasciitilde{}",
+  };
+  return value.replace(/[\\{}%$&#_^~]/g, character => replacements[character] || character);
 }
 
 function latexText(value: string) {
@@ -109,13 +118,14 @@ function latexText(value: string) {
 function buildLatexSource(
   title: string,
   templateName: string,
-  rendered: RenderedTemplate,
+  fields: DocumentField[],
   documentType: string,
   sector: string,
 ) {
   const lines = [
-    "% Conteúdo organizado pela SolMarIA a partir do template: " + templateName,
-    "% A execução no Drive preenche uma cópia do arquivo original.",
+    "% SolMarIA · editor de conteúdo para o template institucional",
+    "% Edite o segundo argumento de cada \\CelerisField para alterar o documento.",
+    "% A prévia à direita é sincronizada quando você aplica a fonte.",
     "\\documentclass[12pt,a4paper]{article}",
     "\\usepackage[utf8]{inputenc}",
     "\\usepackage[T1]{fontenc}",
@@ -123,27 +133,80 @@ function buildLatexSource(
     "\\usepackage{geometry}",
     "\\usepackage{array,longtable}",
     "\\geometry{margin=2cm}",
+    "\\newcommand{\\CelerisField}[2]{\\par\\noindent\\textbf{#1}\\par #2\\par\\medskip}",
     "\\begin{document}",
     "\\begin{center}",
     "\\Large\\textbf{" + latexEscape(title) + "}",
     "\\end{center}",
+    "\\noindent\\textit{Template base: " + latexEscape(templateName) + "}\\par",
   ];
-  if (documentType) lines.push("\\noindent\\textbf{" + latexEscape(documentType) + "}\\par");
+  if (documentType) lines.push("\\noindent\\textbf{Tipo:} " + latexEscape(documentType) + "\\par");
   if (sector) lines.push("\\noindent\\textbf{Setor:} " + latexEscape(sector) + "\\par");
-  rendered.paragraphs.forEach(paragraph => lines.push("\\noindent " + latexText(paragraph) + "\\par"));
-  rendered.tables.forEach(table => {
-    const count = Math.max(1, ...table.rows.map(row => row.cells.length));
-    const columns = "|" + Array.from({ length: count }, () => "p{" + (0.92 / count).toFixed(2) + "\\linewidth}|").join("");
-    lines.push("\\begin{center}", "\\begin{longtable}{" + columns + "}", "\\hline");
-    table.rows.forEach(row => lines.push(row.cells.map(cell => latexText(cell.text)).join(" & ") + " \\\\ \\hline"));
-    lines.push("\\end{longtable}", "\\end{center}");
+  lines.push("", "% ---------- CAMPOS EDITÁVEIS ----------");
+  fields.forEach(field => {
+    lines.push("\\CelerisField{" + latexEscape(field.label) + "}{" + latexText(field.value) + "}");
   });
-  rendered.extraFields.forEach(field => {
-    lines.push("\\subsection*{" + latexEscape(field.label) + "}");
-    lines.push(latexText(field.value) + "\\par");
-  });
-  lines.push("\\end{document}");
+  lines.push("% ---------- FIM DOS CAMPOS ----------", "\\end{document}");
   return lines.join("\n");
+}
+
+function readLatexGroup(source: string, openingIndex: number) {
+  if (source[openingIndex] !== "{") return null;
+  let depth = 0;
+  let value = "";
+  for (let index = openingIndex; index < source.length; index++) {
+    const character = source[index];
+    if (character === "\\") {
+      value += character;
+      if (index + 1 < source.length) {
+        value += source[index + 1];
+        index++;
+      }
+      continue;
+    }
+    if (character === "{") {
+      depth++;
+      if (depth > 1) value += character;
+      continue;
+    }
+    if (character === "}") {
+      depth--;
+      if (depth === 0) return { value, end: index + 1 };
+      value += character;
+      continue;
+    }
+    value += character;
+  }
+  return null;
+}
+
+function decodeLatexText(value: string) {
+  return value
+    .replace(/\\\\\r?\n/g, "\n")
+    .replace(/\\textbackslash\{\}/g, "\u0000")
+    .replace(/\\textasciicircum\{\}/g, "^")
+    .replace(/\\textasciitilde\{\}/g, "~")
+    .replace(/\\([{}%$&#_])/g, "$1")
+    .replace(/\u0000/g, "\\");
+}
+
+function parseLatexFields(source: string, fields: DocumentField[]): ParsedLatexField[] {
+  const parsed: ParsedLatexField[] = [];
+  const commandPattern = /\\CelerisField\b/g;
+  let match: RegExpExecArray | null;
+  while ((match = commandPattern.exec(source)) !== null) {
+    let cursor = commandPattern.lastIndex;
+    while (/\s/.test(source[cursor] || "")) cursor++;
+    const label = readLatexGroup(source, cursor);
+    if (!label) continue;
+    cursor = label.end;
+    while (/\s/.test(source[cursor] || "")) cursor++;
+    const value = readLatexGroup(source, cursor);
+    if (!value) continue;
+    const index = findFieldIndex(fields, decodeLatexText(label.value));
+    if (index >= 0) parsed.push({ index, value: decodeLatexText(value.value) });
+  }
+  return parsed;
 }
 
 function formatSize(size: number) {
@@ -155,20 +218,45 @@ export default function SolmariaDocumentStudio({
   title, templateName, templateLayout, fields, sourceFiles, sourceDetection,
   documentType, sector, onFieldChange,
 }: Props) {
-  const [activePane, setActivePane] = useState<"content" | "latex">("content");
+  const [activePane, setActivePane] = useState<"content" | "latex">("latex");
   const rendered = useMemo(() => renderTemplate(templateLayout, fields), [templateLayout, fields]);
   const latexSource = useMemo(
-    () => buildLatexSource(title, templateName, rendered, documentType, sector),
-    [title, templateName, rendered, documentType, sector],
+    () => buildLatexSource(title, templateName, fields, documentType, sector),
+    [title, templateName, fields, documentType, sector],
   );
+  const [latexDraft, setLatexDraft] = useState(latexSource);
+  const [latexMessage, setLatexMessage] = useState("");
+  const lineNumbersRef = useRef<HTMLPreElement>(null);
+  const codeEditorRef = useRef<HTMLTextAreaElement>(null);
   const summary = sourceDetection?.subject || sourceDetection?.summary || "";
   const objective = sourceDetection?.objective || "";
+  const lineCount = latexDraft.split("\n").length;
+
+  useEffect(() => {
+    if (activePane === "content") setLatexDraft(latexSource);
+  }, [activePane, latexSource]);
+
+  function applyLatexSource() {
+    const updates = parseLatexFields(latexDraft, fields);
+    if (!updates.length) {
+      setLatexMessage("Nenhum comando \\CelerisField reconhecido. Preserve os comandos dos campos para sincronizar a prévia.");
+      return;
+    }
+    updates.forEach(field => onFieldChange(field.index, field.value));
+    setLatexMessage(updates.length + " campo(s) aplicado(s) à prévia do documento.");
+  }
+
+  function syncLineNumbers() {
+    if (lineNumbersRef.current && codeEditorRef.current) {
+      lineNumbersRef.current.scrollTop = codeEditorRef.current.scrollTop;
+    }
+  }
 
   return (
-    <section className="solmaria-studio" aria-label="Editor e prévia do documento">
+    <section className="solmaria-studio" aria-label="Editor LaTeX e prévia do documento">
       <div className="solmaria-studio-topbar">
-        <span>EDITOR DOCUMENTAL · SOLMARIA</span>
-        <span>PRÉVIA SINCRONIZADA · AINDA NÃO SALVO</span>
+        <span>EDITOR LATEX · SOLMARIA</span>
+        <span>FONTE EDITÁVEL · PRÉVIA DO TEMPLATE AO LADO</span>
       </div>
       <div className="solmaria-studio-grid">
         <aside className="solmaria-studio-source">
@@ -193,11 +281,11 @@ export default function SolmariaDocumentStudio({
             {sourceDetection?.title && <p className="solmaria-studio-preservation-note">Título detectado: <b>{sourceDetection.title}</b></p>}
           </div>
           <div className="solmaria-studio-tabs" role="tablist" aria-label="Fonte do documento">
-            <button type="button" role="tab" aria-selected={activePane === "content"} className={activePane === "content" ? "is-active" : ""} onClick={() => setActivePane("content")}>
-              <Pencil size={13} /> Conteúdo
-            </button>
             <button type="button" role="tab" aria-selected={activePane === "latex"} className={activePane === "latex" ? "is-active" : ""} onClick={() => setActivePane("latex")}>
               <Code2 size={13} /> LaTeX
+            </button>
+            <button type="button" role="tab" aria-selected={activePane === "content"} className={activePane === "content" ? "is-active" : ""} onClick={() => setActivePane("content")}>
+              <Pencil size={13} /> Campos
             </button>
           </div>
           {activePane === "content" ? (
@@ -215,15 +303,42 @@ export default function SolmariaDocumentStudio({
               ))}
             </div>
           ) : (
-            <>
-              <pre className="solmaria-studio-code">{latexSource}</pre>
-              <p className="solmaria-studio-code-note">A fonte LaTeX é sincronizada com os campos. Ela representa a estrutura do conteúdo; o arquivo salvo preserva a formatação do template no Drive.</p>
-            </>
+            <div className="solmaria-studio-code-workspace">
+              <div className="solmaria-studio-code-toolbar">
+                <span>main.tex</span>
+                <span>{lineCount} linhas · UTF-8</span>
+                <div>
+                  <button type="button" onClick={() => { setLatexDraft(latexSource); setLatexMessage("Fonte restaurada a partir dos campos atuais."); }}>
+                    <RotateCcw size={12} /> Restaurar
+                  </button>
+                  <button type="button" className="is-apply" onClick={applyLatexSource}>
+                    <Check size={12} /> Aplicar ao documento
+                  </button>
+                </div>
+              </div>
+              <div className="solmaria-studio-code-editor">
+                <pre ref={lineNumbersRef} className="solmaria-studio-line-numbers" aria-hidden="true">
+                  {Array.from({ length: lineCount }, (_, index) => String(index + 1)).join("\n")}
+                </pre>
+                <textarea
+                  ref={codeEditorRef}
+                  className="solmaria-studio-code-input"
+                  value={latexDraft}
+                  spellCheck={false}
+                  wrap="off"
+                  aria-label="Código fonte LaTeX"
+                  onChange={event => { setLatexDraft(event.target.value); setLatexMessage(""); }}
+                  onScroll={syncLineNumbers}
+                />
+              </div>
+              <p className="solmaria-studio-code-note">Edite o segundo argumento de cada <code>\CelerisField{rótulo}{conteúdo}</code> e clique em “Aplicar ao documento”. A prévia será atualizada sem alterar o template original.</p>
+              {latexMessage && <p className="solmaria-studio-latex-message" role="status">{latexMessage}</p>}
+            </div>
           )}
         </aside>
         <section className="solmaria-studio-preview" aria-label="Prévia do documento">
           <div className="solmaria-studio-preview-heading">
-            <div><small>PRÉ-VISUALIZAÇÃO DO MODELO</small><strong>{templateName}</strong></div>
+            <div><small>PRÉ-VISUALIZAÇÃO DO TEMPLATE</small><strong>{templateName}</strong></div>
             <span>A4 · RASCUNHO</span>
           </div>
           <div className="solmaria-studio-paper-scroll">

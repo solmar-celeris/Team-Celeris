@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  ArrowLeft, ArrowRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
+  ArrowLeft, ArrowLeftRight, ArrowRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
   FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Pencil, Plus, RefreshCw,
   ShieldCheck, Trash2, X,
 } from "lucide-react";
@@ -224,6 +224,7 @@ export default function SolmariaWorkspace({
   const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
   const [email, setEmail] = useState("");
+  const [switchingAccount, setSwitchingAccount] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -329,6 +330,20 @@ export default function SolmariaWorkspace({
   }
 
   useEffect(() => { void refreshDriveStatus(); }, [client]);
+
+  async function switchDriveAccount() {
+    if (!isAdmin || switchingAccount) return;
+    setSwitchingAccount(true);
+    setError("");
+    try {
+      const data = await driveAction("start");
+      if (!data.auth_url) throw new Error("URL de autorização ausente.");
+      window.location.assign(String(data.auth_url));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Falha ao iniciar a troca da conta Google.");
+      setSwitchingAccount(false);
+    }
+  }
 
   function resetTask(type: TaskType) {
     setTaskType(type);
@@ -646,11 +661,21 @@ export default function SolmariaWorkspace({
           <span className={"solmaria-task-status " + (connected ? "is-connected" : "is-offline")}>
             <i />{checking ? "Verificando Drive…" : connected ? (email || "Drive conectado") : "Drive desconectado"}
           </span>
+          {connected && isAdmin && (
+            <button
+              type="button"
+              className="solmaria-task-switch-account"
+              onClick={() => void switchDriveAccount()}
+              disabled={switchingAccount || checking}
+              title="Trocar a conta Google conectada"
+              aria-label="Trocar conta do Google Drive"
+            >
+              <ArrowLeftRight size={15} />
+              <span>{switchingAccount ? "Abrindo…" : "Trocar conta"}</span>
+            </button>
+          )}
           {!connected && !checking && isAdmin && (
-            <button type="button" className="solmaria-task-connect" onClick={() => void driveAction("start").then(data => {
-              if (!data.auth_url) throw new Error("URL de autorização ausente.");
-              window.location.assign(String(data.auth_url));
-            }).catch(cause => setError(cause instanceof Error ? cause.message : "Falha ao conectar."))}>
+            <button type="button" className="solmaria-task-connect" onClick={() => void switchDriveAccount()}>
               Conectar Drive
             </button>
           )}
