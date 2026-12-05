@@ -496,10 +496,14 @@ export async function onRequestPost({request,env}:Ctx){
        :mergeValues;
      const layoutLabels=(Array.isArray(templateLayout?.tables)?templateLayout.tables:[])
       .flatMap((table:any)=>(Array.isArray(table.rows)?table.rows:[]).flatMap((row:any)=>(Array.isArray(row.cells)?row.cells:[]).map((cell:any)=>String(cell.text||"").trim()).filter(Boolean)));
-     const procedureTemplateLabel=layoutLabels.find((label:string)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/i.test(normalizeLabel(label)));
-     if(sourceProcedure&&!fields.some((field:any)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/.test(normalizeLabel(field.label)))){
-      fields.push({label:procedureTemplateLabel||"PROCEDIMENTO",value:sourceProcedure});
+     const isProcedureLabel=(label:string)=>/^(?:pop ?)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(normalizeLabel(label));
+     const procedureTemplateLabel=layoutLabels.find((label:string)=>/^\[\[?POPPROCEDIMENTOS\]\]?$/i.test(label))||layoutLabels.find(isProcedureLabel);
+     if(sourceProcedure&&procedureTemplateLabel){
+      const existing=fields.findIndex((field:any)=>isProcedureLabel(field.label));
+      fields=fields.filter((field:any)=>!isProcedureLabel(field.label)&&!/^pop procedimento operacional padrao$/.test(normalizeLabel(field.label)));
+      fields.splice(existing<0?fields.length:Math.min(existing,fields.length),0,{label:procedureTemplateLabel,value:sourceProcedure});
      }
+     if(documentType==="POP"&&sourceProcedure&&!procedureTemplateLabel&&!fields.some((field:any)=>isProcedureLabel(field.label)))return out({error:"O template POP não contém uma área de PROCEDIMENTOS identificável."},422);
      if(documentType==="POP"&&!sourceProcedure.trim())return out({error:"Não foi possível identificar etapas operacionais suficientes no arquivo anexado para preencher o campo PROCEDIMENTO. Nenhum documento vazio foi criado. Anexe um material que descreva as atividades ou operações."},422);
      if(!fields.length)return out({error:"O template não apresentou campos identificáveis para preenchimento. O arquivo original foi preservado."},422);
      procedureFieldMissing=Boolean(sourceProcedure)&&!fields.some((field:any)=>/procedimento|passo a passo|etapas|execucao|metodo operacional/.test(normalizeLabel(field.label)));

@@ -287,6 +287,10 @@ Deno.serve(async (request) => {
       };
       const findValue = (label: string) => {
         const key = normalize(label);
+        if (/^(?:pop ?)?procedimentos?$/.test(key)) {
+          for (const [candidate,value] of fieldMap.entries()) if (/^(?:pop ?)?procedimentos?$/.test(candidate)) return value;
+          return "";
+        }
         if (fieldMap.has(key)) return fieldMap.get(key) || "";
         for (const alias of aliases[key] || []) {
           const value = fieldMap.get(normalize(alias));
@@ -589,6 +593,15 @@ Deno.serve(async (request) => {
           }
           return {row_index:rowIndex,cells};
         });
+        for (let rowIndex=0;rowIndex<rows.length;rowIndex++) {
+          const row=rows[rowIndex];
+          const previous=rows[rowIndex-1];
+          for (const cell of row.cells) {
+            const marker=/^\[\[?POPPROCEDIMENTOS\]\]?$/i.test(cell.text);
+            const section=row.cells.length===1&&cell.blank&&previous?.cells.length===1&&/^PROCEDIMENTOS?$/i.test(previous.cells[0].text.trim());
+            if ((marker||section)&&!slots.some(slot=>slot.table_index===tableIndex&&slot.row_index===rowIndex&&slot.column_index===cell.column_index)) slots.push({label:marker?cell.text:previous.cells[0].text,table_index:tableIndex,row_index:rowIndex,column_index:cell.column_index});
+          }
+        }
         tables.push({table_index:tableIndex,rows});
       }
       return response(200,{document:{id:metadata.id,name:metadata.name},layout:{tables,fillable_fields:slots}},origin);
@@ -739,7 +752,7 @@ Deno.serve(async (request) => {
             const currentRowXml = tableXml.slice(currentRow.start, currentRow.end);
             const currentCells = getElements(currentRowXml, "w:tc");
             const sectionLabel = currentCells.map((cell) => textOfCell(currentRowXml.slice(cell.start, cell.end))).find((label) =>
-              /procedimento|passo a passo|etapas|execucao|metodo operacional/i.test(normalize(label))
+              /^(?:pop ?)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(normalize(label))
             );
             if (!sectionLabel) continue;
             const value = findValue(sectionLabel);
@@ -758,6 +771,18 @@ Deno.serve(async (request) => {
           }
           xml = xml.slice(0, table.start) + tableXml + xml.slice(table.end);
         }
+        for (const cell of getElements(xml,"w:tc").sort((a,b)=>b.start-a.start)) {
+          const cellXml=xml.slice(cell.start,cell.end);
+          const label=textOfCell(cellXml);
+          if (!/^\[\[?POPPROCEDIMENTOS\]\]?$/i.test(label)) continue;
+          const value=findValue(label);
+          if (!value) continue;
+          const updated=writeCell(cellXml,value);
+          if (!updated) continue;
+          xml=xml.slice(0,cell.start)+updated+xml.slice(cell.end);
+          totalFilled++; filledLabels.push(label);
+        }
+        zip.file(path, xml);
         xml = xml.replace(/<w:t\b([^>]*)>([\s\S]*?)<\/w:t>/g, (full, attrs, rawText) => {
           const decoded = decodeXml(rawText);
           const next = decoded.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, label) => {
@@ -772,6 +797,7 @@ Deno.serve(async (request) => {
         zip.file(path, xml);
       }
       if (!totalFilled) return response(409, { error: "template_fields_not_found", message: "Não encontrei células de preenchimento com rótulos correspondentes no Word. O arquivo original foi preservado.", filled_count: 0 }, origin);
+      if (fields.some(field=>/^(?:pop ?)?procedimentos?$/.test(normalize(field.label)))&&!filledLabels.some(label=>/^(?:pop ?)?procedimentos?$/.test(normalize(label)))) return response(409,{error:"procedure_field_not_filled",message:"Não foi possível preencher a célula PROCEDIMENTOS. Nenhum arquivo incompleto foi salvo."},origin);
       const outputBytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
       const outputName = name.toLowerCase().endsWith(".docx") ? name : name + ".docx";
       const boundary = "TeamCeleris_" + crypto.randomUUID().replaceAll("-", "");

@@ -32,7 +32,9 @@ type Props = {
 };
 
 function normalizeLabel(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const key = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (/^(?:pop ?)?procedimentos?$/.test(key)) return "procedimentos";
+  return key;
 }
 
 function findFieldIndex(fields: DocumentField[], label: string) {
@@ -42,6 +44,7 @@ function findFieldIndex(fields: DocumentField[], label: string) {
   if (exact >= 0) return exact;
   return fields.findIndex(field => {
     const candidate = normalizeLabel(field.label);
+    if (key === "procedimentos" || candidate === "procedimentos") return false;
     return candidate.length > 3 && key.length > 3 && (candidate.includes(key) || key.includes(candidate));
   });
 }
@@ -67,7 +70,11 @@ function renderTemplate(layout: TemplateLayout | null | undefined, fields: Docum
             item.column_index === column
           );
           const previousLabel = cells[cellIndex - 1]?.text || "";
-          const label = slot?.label || (cell.blank ? previousLabel : "");
+          const previousRow = (table.rows || [])[(table.rows || []).indexOf(row) - 1];
+          const sectionLabel = previousRow?.cells?.length === 1 ? previousRow.cells[0].text || "" : "";
+          const marker = (cell.text || "").trim().match(/^\[\[?([^\]]+)\]\]?$/)?.[1];
+          const procedureCell = cells.length === 1 && normalizeLabel(sectionLabel) === "procedimentos" && cell.blank;
+          const label = marker && normalizeLabel(marker) === "procedimentos" ? marker : procedureCell ? sectionLabel : slot?.label || (cell.blank ? previousLabel : "");
           const fieldIndex = findFieldIndex(fields, label);
           if (fieldIndex >= 0) consumed.add(fieldIndex);
           const text = fieldIndex >= 0 ? fields[fieldIndex].value : fillTokens(cell.text || "", fields);
