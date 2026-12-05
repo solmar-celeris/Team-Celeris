@@ -346,8 +346,18 @@ export async function onRequestPost({request,env}:Ctx){
      });
     }
     if(taskType==="create_document"&&!attachments.length)return out({error:"Anexe ao menos um arquivo de origem para a SolMarIA analisar o conteúdo do documento."},400);
-    const freshAnalysis=taskType==="create_document"?await analyzeSourceMaterials(env,attachments):null;
-    const sourceAnalysis=taskType==="create_document"?(normalizeSourceAnalysis(freshAnalysis)||suppliedAnalysis):null;
+    // Reaproveita a análise já feita no upload. Só reanalisa se ela não existir
+    // ou se um POP não tiver etapas operacionais identificadas.
+    const reusableAnalysis=Boolean(suppliedAnalysis)&&(
+     documentType!=="POP"||
+     (Array.isArray(suppliedAnalysis?.procedure_steps)&&suppliedAnalysis.procedure_steps.length>0)
+    );
+    const freshAnalysis=taskType==="create_document"&&!reusableAnalysis
+      ?await analyzeSourceMaterials(env,attachments)
+      :null;
+    const sourceAnalysis=taskType==="create_document"
+      ?(reusableAnalysis?suppliedAnalysis:(normalizeSourceAnalysis(freshAnalysis)||suppliedAnalysis))
+      :null;
     const generatedProcedure=taskType==="create_document"&&documentType==="POP"
       ?await generateProcedureDraft(env,attachments,sourceAnalysis):"";
     let templateContent="";
@@ -592,5 +602,13 @@ export async function onRequestPost({request,env}:Ctx){
    return out({success:true,file,message:({update_doc:"Documento atualizado no Drive.",create_doc:"Documento criado no Drive.",create_folder:"Pasta criada no Drive.",move_file:"Item movido no Drive.",rename_file:"Item renomeado no Drive.",delete_file:"Item enviado para a lixeira do Drive."} as Record<string,string>)[p.operation]||"Ação concluída no Drive."});
   }
   return out({error:"Ação não suportada. Use uma tarefa automatizada."},400);
- }catch(e){const m=e instanceof Error?e.message:"Falha ao processar.";return out({error:m},m==="google_drive_not_connected"?409:m==="google_reauthorization_required"?401:500);}
+ }catch(e){
+  const raw=e instanceof Error?e.message:"Falha ao processar.";
+  const quotaExhausted=/4006|3036|daily free allocation|10,000 neurons|10000 neurons/i.test(raw);
+  const message=quotaExhausted
+   ?"A cota diária gratuita de IA da Cloudflare foi esgotada (10.000 neurons). Nenhuma ação foi executada no Drive. Aguarde a renovação da cota ou habilite o uso excedente no plano Workers Paid."
+   :raw;
+  const status=quotaExhausted?429:raw==="google_drive_not_connected"?409:raw==="google_reauthorization_required"?401:500;
+  return out({error:message,...(quotaExhausted?{code:"workers_ai_daily_quota_exhausted",retryable:true}:{})},status);
+ }
 }
