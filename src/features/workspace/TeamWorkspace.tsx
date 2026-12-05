@@ -1413,7 +1413,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         </a>
 
         <div className="workspace-top-actions">
-          {tab === 'home' && !workspacePopupOpen && (
+          {tab === 'home' && (
             <button
               type="button"
               className={`workspace-theme-toggle${theme === 'dark' ? ' is-on' : ''}`}
