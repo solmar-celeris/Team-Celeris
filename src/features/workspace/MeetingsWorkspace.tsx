@@ -109,34 +109,23 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
     let captureStream: MediaStream | null = null;
     try {
       if (enableShare) {
-        // Evita que o navegador ofereça a própria aba da reunião e a tela inteira.
-        // A tela inteira contém a janela da chamada e provoca o efeito de espelho
-        // para todos os participantes que recebem a transmissão.
-        const displayOptions = {
-          video: { displaySurface: 'browser' },
+        // Permite compartilhar monitor inteiro, janela ou guia, como no Teams.
+        // Exclui somente a aba atual quando o navegador oferece esse controle;
+        // não bloqueia a captura do monitor nem rejeita displaySurface === 'monitor'.
+        const displayOptions: DisplayMediaStreamOptions & {
+          selfBrowserSurface: 'exclude';
+          surfaceSwitching: 'include';
+        } = {
+          video: true,
           audio: false,
           selfBrowserSurface: 'exclude',
-          monitorTypeSurfaces: 'exclude',
           surfaceSwitching: 'include',
-          systemAudio: 'exclude',
-        } as DisplayMediaStreamOptions & {
-          selfBrowserSurface: 'exclude';
-          monitorTypeSurfaces: 'exclude';
-          surfaceSwitching: 'include';
-          systemAudio: 'exclude';
         };
 
         // getDisplayMedia precisa ser chamado diretamente a partir do clique do usuário.
         captureStream = await navigator.mediaDevices.getDisplayMedia(displayOptions);
         const screenTrack = captureStream.getVideoTracks()[0];
         if (!screenTrack) throw new Error('O navegador não retornou uma faixa de vídeo para compartilhar.');
-
-        const selectedSurface = screenTrack.getSettings().displaySurface;
-        if (selectedSurface === 'monitor') {
-          captureStream.getTracks().forEach((track) => track.stop());
-          captureStream = null;
-          throw new Error('A tela inteira foi selecionada. Escolha uma guia ou janela diferente da reunião para evitar o efeito de espelho.');
-        }
 
         screenTrack.contentHint = 'detail';
         await localParticipant.publishTrack(screenTrack, {
