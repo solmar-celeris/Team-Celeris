@@ -193,8 +193,7 @@ function decodeLatexText(value: string) {
 function parseLatexFields(source: string, fields: DocumentField[]): ParsedLatexField[] {
   const parsed: ParsedLatexField[] = [];
   const commandPattern = /\\CelerisField\b/g;
-  let match: RegExpExecArray | null;
-  while ((match = commandPattern.exec(source)) !== null) {
+  while (commandPattern.exec(source) !== null) {
     let cursor = commandPattern.lastIndex;
     while (/\s/.test(source[cursor] || "")) cursor++;
     const label = readLatexGroup(source, cursor);
@@ -331,7 +330,7 @@ export default function SolmariaDocumentStudio({
                   onScroll={syncLineNumbers}
                 />
               </div>
-              <p className="solmaria-studio-code-note">Edite o segundo argumento de cada <code>\CelerisField{rótulo}{conteúdo}</code> e clique em “Aplicar ao documento”. A prévia será atualizada sem alterar o template original.</p>
+              <p className="solmaria-studio-code-note">Edite o segundo argumento de cada <code>{"\\CelerisField{rótulo}{conteúdo}"}</code> e clique em “Aplicar ao documento”. A prévia será atualizada sem alterar o template original.</p>
               {latexMessage && <p className="solmaria-studio-latex-message" role="status">{latexMessage}</p>}
             </div>
           )}
