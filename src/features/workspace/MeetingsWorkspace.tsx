@@ -276,10 +276,27 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
     setWorking(true);
     setError('');
     try {
-      const { data, error: invokeError } = await client.functions.invoke('create-meeting-token', {
+      let result = await client.functions.invoke('create-meeting-token', {
         body: { room_id: room.id, display_name: displayName },
       });
-      if (invokeError) throw invokeError;
+
+      // Se a sessão expirada gerar 401 na Edge Function, renova o token e tenta uma vez.
+      const responseStatus = (result.error as { context?: { status?: number } } | null)?.context?.status;
+      if (responseStatus === 401) {
+        const { data: refreshed, error: refreshError } = await client.auth.refreshSession();
+        if (!refreshError && refreshed.session) {
+          result = await client.functions.invoke('create-meeting-token', {
+            body: { room_id: room.id, display_name: displayName },
+          });
+        }
+      }
+
+      const { data, error: invokeError } = result;
+      if (invokeError) {
+        const status = (invokeError as { context?: { status?: number } }).context?.status;
+        if (status === 401) throw new Error('Sua sessão expirou. Atualize a página e entre novamente para acessar a reunião.');
+        throw invokeError;
+      }
       if (!data?.token || !data?.server_url) throw new Error(data?.error || 'Não foi possível obter acesso à reunião.');
       setActiveRoom(room);
       setConnection({ token: data.token, serverUrl: data.server_url });
