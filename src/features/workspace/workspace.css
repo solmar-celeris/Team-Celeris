@@ -5947,3 +5947,25 @@ body:has(.workspace-frame.is-popup),
 
 /* SolMarIA utiliza seu próprio cabeçalho e ocupa toda a área disponível. */
 .workspace-main.is-solmaria-page { padding: 0 !important; }
+
+
+/* SolMarIA na guia sobreposta: remove o espaço reservado a outros cabeçalhos.
+   O cabeçalho próprio da SolMarIA fica sticky no topo da área rolável. */
+.workspace-screen > .workspace-frame.is-popup > .workspace-main.is-solmaria-page {
+  padding: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+}
+.workspace-screen > .workspace-frame.is-popup > .workspace-main.is-solmaria-page > .solmaria-task-page {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 100% !important;
+}
+.workspace-screen > .workspace-frame.is-popup > .workspace-main.is-solmaria-page .solmaria-task-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1501 !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+}
