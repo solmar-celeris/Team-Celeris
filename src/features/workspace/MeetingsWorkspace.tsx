@@ -35,17 +35,33 @@ export function MeetingVideoLayout() {
   const publishedTracks = tracks.filter(
     (track): track is PublishedVideoTrack => Boolean(track.publication?.track),
   );
-  // Quando alguém compartilha a tela, prioriza essa transmissão e não monta
-  // uma segunda cópia da câmera por cima/ao lado do conteúdo compartilhado.
-  const screenTracks = publishedTracks.filter((track) => track.source === Track.Source.ScreenShare);
-  const videoTracks = screenTracks.length > 0 ? screenTracks : publishedTracks;
+  // Não renderiza a própria captura de tela no dispositivo que está compartilhando.
+  // Isso evita que a janela da reunião seja capturada dentro da própria transmissão,
+  // criando o efeito de espelho infinito. Os outros participantes continuam vendo a faixa.
+  const localScreenShareActive = publishedTracks.some(
+    (track) => track.source === Track.Source.ScreenShare && track.participant.isLocal,
+  );
+  const visibleTracks = publishedTracks.filter(
+    (track) => !(track.source === Track.Source.ScreenShare && track.participant.isLocal),
+  );
+  // Quando há compartilhamento remoto, prioriza essa transmissão sobre as câmeras.
+  const screenTracks = visibleTracks.filter((track) => track.source === Track.Source.ScreenShare);
+  const videoTracks = screenTracks.length > 0
+    ? screenTracks
+    : visibleTracks.filter((track) => track.source !== Track.Source.ScreenShare);
   const uniqueTracks = Array.from(new Map(videoTracks.map((track) => [
     track.publication.trackSid || `${track.participant.identity}-${track.source}`,
     track,
   ] as const)).values());
 
   if (videoTracks.length === 0) {
-    return <div className="meetings-video-empty">Aguardando o vídeo dos participantes…</div>;
+    return (
+      <div className="meetings-video-empty">
+        {localScreenShareActive
+          ? 'Sua tela está sendo compartilhada. A prévia local foi ocultada para evitar o efeito de espelho.'
+          : 'Aguardando o vídeo dos participantes…'}
+      </div>
+    );
   }
 
   return (
