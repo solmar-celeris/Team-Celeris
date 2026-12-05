@@ -66,7 +66,7 @@ type Proposal = {
 type EncodedAttachment = { name: string; mime_type: string; base64: string };
 
 const GOOGLE_DOC = "application/vnd.google-apps.document";
-const DEFAULT_POP_TEMPLATE_ID = "1rBBxJRcyNiBY7Fy9eibpBSZ_ctgmzyfL";
+const DEFAULT_POP_TEMPLATE_ID = "1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
 const DEFAULT_POP_TEMPLATE: DriveItem = { id: DEFAULT_POP_TEMPLATE_ID, name: "Template POP SolMar Celeris (padrão)", mimeType: GOOGLE_DOC };
 const GOOGLE_SLIDES = "application/vnd.google-apps.presentation";
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

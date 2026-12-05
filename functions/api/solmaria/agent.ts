@@ -268,7 +268,7 @@ export async function onRequestPost({request,env}:Ctx){
    const desiredName=taskType==="create_document"?buildOutputFileName(documentType,sector,naming):requestedName;
    const destinationId=validId(body.destination_folder_id)?String(body.destination_folder_id):"";
    const targetId=validId(body.target_file_id)?String(body.target_file_id):"";
-   const defaultPopTemplateId="1rBBxJRcyNiBY7Fy9eibpBSZ_ctgmzyfL";
+   const defaultPopTemplateId="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
    const templateId=validId(body.template_file_id)?String(body.template_file_id):(taskType==="create_document"&&documentType==="POP"?defaultPopTemplateId:"");
    const documentMetadata=body.document_metadata&&typeof body.document_metadata==="object"?{
     author:String(body.document_metadata.author||"").trim().slice(0,160),
