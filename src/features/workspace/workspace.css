@@ -5969,3 +5969,46 @@ body:has(.workspace-frame.is-popup),
   flex: 0 0 auto !important;
   width: 100% !important;
 }
+
+/* Restaura o interruptor de tema no cabeçalho da página inicial (Feed).
+   Mantém espaço próprio para o controle ao lado do perfil e evita que
+   regras responsivas antigas o comprimam ou escondam. */
+.workspace-screen > .workspace-topbar > .workspace-top-actions {
+  display: flex !important;
+  width: max-content !important;
+  min-width: max-content !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  overflow: visible !important;
+}
+.workspace-screen > .workspace-topbar > .workspace-top-actions > .workspace-theme-toggle {
+  display: inline-flex !important;
+  position: relative !important;
+  z-index: 5 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  flex: 0 0 46px !important;
+  width: 46px !important;
+  min-width: 46px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+}
+.workspace-screen > .workspace-topbar { overflow: visible !important; }
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .workspace-screen > .workspace-topbar > .workspace-top-actions {
+    width: max-content !important;
+    min-width: max-content !important;
+    max-width: calc(100vw - 16px) !important;
+    gap: 10px !important;
+  }
+  .workspace-screen > .workspace-topbar > .workspace-top-actions > .workspace-theme-toggle {
+    display: inline-flex !important;
+    width: 46px !important;
+    min-width: 46px !important;
+    height: 26px !important;
+    min-height: 26px !important;
+  }
+}
