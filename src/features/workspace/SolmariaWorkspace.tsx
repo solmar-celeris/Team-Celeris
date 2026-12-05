@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ArrowLeft, ArrowLeftRight, ArrowRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
-  FileText, Folder, FolderOpen, LoaderCircle, Moon, Paperclip, Pencil, Plus, RefreshCw,
-  ShieldCheck, Sun, Trash2, X,
+  FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Pencil, Plus, RefreshCw,
+  ShieldCheck, Trash2, X,
 } from "lucide-react";
 import "./solmaria-workspace.css";
 import SolmariaDocumentStudio from "./SolmariaDocumentStudio";
