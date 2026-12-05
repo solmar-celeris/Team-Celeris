@@ -99,19 +99,58 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
 
     const enableShare = !localParticipant.isScreenShareEnabled;
     if (enableShare && (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function')) {
-      setScreenShareError('Este navegador ou dispositivo não oferece suporte ao compartilhamento de tela. Tente pelo Chrome ou Edge em um computador.');
+      setScreenShareError('Este navegador ou dispositivo não oferece suporte ao compartilhamento. Use Chrome ou Edge atualizado e selecione uma guia ou janela.');
       return;
     }
 
     screenShareLock.current = true;
     setScreenShareBusy(true);
     setScreenShareError('');
+    let captureStream: MediaStream | null = null;
     try {
-      // A chamada acontece diretamente no clique, preservando a autorização do navegador
-      // para abrir o seletor nativo de tela, janela ou aba.
-      await localParticipant.setScreenShareEnabled(enableShare, enableShare ? { contentHint: 'detail' } : undefined);
+      if (enableShare) {
+        // Evita que o navegador ofereça a própria aba da reunião e a tela inteira.
+        // A tela inteira contém a janela da chamada e provoca o efeito de espelho
+        // para todos os participantes que recebem a transmissão.
+        const displayOptions = {
+          video: { displaySurface: 'browser' },
+          audio: false,
+          selfBrowserSurface: 'exclude',
+          monitorTypeSurfaces: 'exclude',
+          surfaceSwitching: 'include',
+          systemAudio: 'exclude',
+        } as DisplayMediaStreamOptions & {
+          selfBrowserSurface: 'exclude';
+          monitorTypeSurfaces: 'exclude';
+          surfaceSwitching: 'include';
+          systemAudio: 'exclude';
+        };
+
+        // getDisplayMedia precisa ser chamado diretamente a partir do clique do usuário.
+        captureStream = await navigator.mediaDevices.getDisplayMedia(displayOptions);
+        const screenTrack = captureStream.getVideoTracks()[0];
+        if (!screenTrack) throw new Error('O navegador não retornou uma faixa de vídeo para compartilhar.');
+
+        const selectedSurface = screenTrack.getSettings().displaySurface;
+        if (selectedSurface === 'monitor') {
+          captureStream.getTracks().forEach((track) => track.stop());
+          captureStream = null;
+          throw new Error('A tela inteira foi selecionada. Escolha uma guia ou janela diferente da reunião para evitar o efeito de espelho.');
+        }
+
+        screenTrack.contentHint = 'detail';
+        await localParticipant.publishTrack(screenTrack, {
+          source: Track.Source.ScreenShare,
+          name: 'team-celeris-screen-share',
+        });
+      } else {
+        await localParticipant.setScreenShareEnabled(false);
+      }
       setMobileMenu(null);
     } catch (error) {
+      captureStream?.getTracks().forEach((track) => {
+        if (track.readyState !== 'ended') track.stop();
+      });
       console.error('Não foi possível alternar o compartilhamento de tela.', error);
       const errorName = error instanceof Error ? error.name : '';
       const message = errorName === 'NotAllowedError' || errorName === 'AbortError'
