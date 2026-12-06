@@ -1,0 +1,154 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { ArrowUp, Bot, FileText, FolderOpen, History, LoaderCircle, MessageSquare, PanelLeftClose, PanelLeftOpen, Paperclip, Plus, Trash2, X } from "lucide-react";
+
+type TaskType = "create_document" | "update_document" | "create_folder" | "rename_file" | "move_file" | "trash_file";
+type Message = { role: "user" | "assistant"; content: string; files?: string[]; url?: string };
+type Conversation = { id: string; title: string; messages: Message[] };
+type Suggestion = { title:string; documentType:string; prompt:string; task?:TaskType };
+type Completion = { id:string; message:string; name?:string; url?:string };
+type Props = {
+ client:SupabaseClient; userId:string; connected:boolean; locked:boolean;
+ request:(payload:Record<string,unknown>)=>Promise<any>;
+ encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64:string}>;
+ suggestions:Suggestion[]; updatePrompt:string;
+ onWorkflow:(type:TaskType,docType:string,prompt:string,files:File[])=>void;
+ completion:Completion|null;
+};
+function parseMessages(value:unknown):Message[]{
+ if(!Array.isArray(value))return [];
+ return value.filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content,files:Array.isArray(m.files)?m.files.filter((x:unknown)=>typeof x==="string"):undefined,url:typeof m.url==="string"&&/^https:\/\/(?:drive|docs)\.google\.com\//.test(m.url)?m.url:undefined}));
+}
+export default function SolmariaChat({client,userId,connected,locked,request,encodeAttachment,suggestions,updatePrompt,onWorkflow,completion}:Props){
+ const [conversations,setConversations]=useState<Conversation[]>([]);
+ const [active,setActive]=useState<string|null>(null);
+ const [draft,setDraft]=useState("");
+ const [selected,setSelected]=useState<Suggestion|null>(null);
+ const [files,setFiles]=useState<File[]>([]);
+ const [busy,setBusy]=useState(false);
+ const busyRef=useRef(false);
+ const [historyOpen,setHistoryOpen]=useState(()=>typeof window==="undefined"||!window.matchMedia("(max-width:760px)").matches);
+ const [error,setError]=useState("");
+ const [historyError,setHistoryError]=useState("");
+ const [historyLoading,setHistoryLoading]=useState(true);
+ const input=useRef<HTMLTextAreaElement>(null);
+ const attach=useRef<HTMLInputElement>(null);
+ const scroll=useRef<HTMLDivElement>(null);
+ const lastCompletion=useRef("");
+ const workflowConversation=useRef<string|null>(null);
+ const current=conversations.find(c=>c.id===active);
+ const messages=current?.messages||[];
+ const options=[...suggestions.filter(s=>s.documentType!=="Documento livre"),{title:"Atualizar documento",documentType:"Documento livre",prompt:updatePrompt,task:"update_document" as const},...suggestions.filter(s=>s.documentType==="Documento livre")];
+ useEffect(()=>{
+  let alive=true;
+  setHistoryLoading(true);
+  void (async()=>{
+   try{
+    const {data,error}=await client.from("solmaria_conversations").select("id,title,messages").eq("user_id",userId).order("updated_at",{ascending:false}).limit(80);
+    if(!alive)return;
+    if(error){setHistoryError("Não foi possível carregar o histórico. As novas conversas continuarão disponíveis nesta sessão.");return;}
+    setConversations(old=>{const known=new Set(old.map(c=>c.id));return [...old,...(data||[]).filter(c=>!known.has(c.id)).map(c=>({id:c.id,title:c.title||"Conversa",messages:parseMessages(c.messages)}))];});
+   }catch{if(alive)setHistoryError("Histórico indisponível nesta sessão.");}
+   finally{if(alive)setHistoryLoading(false);}
+  })();
+  return ()=>{alive=false;};
+ },[client,userId]);
+ useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[active,messages.length,busy]);
+ async function persist(conversation:Conversation){
+  try{
+   const {error}=await client.from("solmaria_conversations").upsert({id:conversation.id,user_id:userId,title:conversation.title,messages:conversation.messages,updated_at:new Date().toISOString()});
+   if(error)throw error;
+  }catch{setHistoryError("Não foi possível salvar o histórico. A conversa continua disponível nesta sessão.");}
+ }
+ function store(conversation:Conversation){
+  setConversations(old=>[conversation,...old.filter(c=>c.id!==conversation.id)]);
+ }
+ useEffect(()=>{
+  if(!completion||completion.id===lastCompletion.current)return;
+  lastCompletion.current=completion.id;
+  const target=conversations.find(c=>c.id===workflowConversation.current);
+  if(!target)return;
+  const next={...target,messages:[...target.messages,{role:"assistant" as const,content:completion.message+(completion.name?"\n"+completion.name:""),url:completion.url}]};
+  store(next);void persist(next);
+ },[completion]);
+ function newChat(){
+  if(busyRef.current||locked)return;
+  setActive(null);setDraft("");setSelected(null);setFiles([]);setError("");
+  input.current?.focus();
+ }
+ function selectConversation(id:string){
+  if(busyRef.current||locked)return;
+  setActive(id);setDraft("");setSelected(null);setFiles([]);setError("");
+  if(window.matchMedia("(max-width:760px)").matches)setHistoryOpen(false);
+ }
+ async function deleteConversation(id:string){
+  if(busyRef.current||locked||!window.confirm("Excluir esta conversa do histórico da SolMarIA?"))return;
+  const {error}=await client.from("solmaria_conversations").delete().eq("id",id).eq("user_id",userId);
+  if(error){setHistoryError("Não foi possível excluir a conversa do histórico.");return;}
+  setConversations(old=>old.filter(c=>c.id!==id));if(active===id)newChat();
+ }
+ function choose(s:Suggestion){setDraft(s.prompt);setSelected(s);setError("");input.current?.focus();}
+ function addFiles(list:FileList|null){
+  if(!list)return;
+  const incoming=Array.from(list);
+  if(incoming.some(f=>f.size>5*1024*1024)){setError("Cada arquivo deve ter até 5 MB.");return;}
+  if(files.length+incoming.length>4){setError("Anexe no máximo quatro arquivos.");return;}
+  setFiles(old=>[...old,...incoming]);setError("");if(attach.current)attach.current.value="";
+ }
+ async function send(event:FormEvent){
+  event.preventDefault();
+  const text=draft.trim();
+  if(!text||busyRef.current||locked||!connected)return;
+  const chosen=selected;
+  const attachments=files;
+  const next:Conversation={id:current?.id||crypto.randomUUID(),title:current?.title||text.slice(0,75),messages:[...messages,{role:"user",content:text,files:attachments.map(f=>f.name)}]};
+  setActive(next.id);setDraft("");setFiles([]);setSelected(null);setError("");store(next);
+  busyRef.current=true;setBusy(true);
+  try{
+   await persist(next);
+   if(chosen){
+    const task=chosen.task||"create_document";
+    const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:"Vou preparar a atividade de "+chosen.title.toLowerCase()+". Confira o material, o template e o destino antes de gerar e salvar o documento."}]};
+    store(reply);await persist(reply);
+    workflowConversation.current=next.id;
+    onWorkflow(task,chosen.documentType,text,attachments);
+    return;
+   }
+   const encoded=await Promise.all(attachments.map(encodeAttachment));
+   const result=await request({action:"chat",message:text,history:messages.slice(-12).map(m=>({role:m.role,content:m.content})),attachments:encoded});
+   if(typeof result.reply!=="string"||!result.reply.trim())throw Error("A Manus não retornou uma resposta.");
+   const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:result.reply}]};
+   store(reply);await persist(reply);
+  }catch(cause){setError(cause instanceof Error?cause.message:"Não foi possível enviar a mensagem.");setDraft(text);setSelected(chosen);setFiles(attachments);}
+  finally{busyRef.current=false;setBusy(false);}
+ }
+ return (
+  <main className={"solmaria-chat-shell"+(historyOpen?" has-history":"")}>
+   {historyOpen&&<aside className="solmaria-chat-history" aria-label="Histórico de conversas">
+    <div className="solmaria-chat-history-top"><button type="button" onClick={newChat} disabled={busy||locked}><Plus size={17}/> Nova conversa</button><button type="button" className="solmaria-chat-icon" title="Ocultar histórico" aria-label="Ocultar histórico" onClick={()=>setHistoryOpen(false)}><PanelLeftClose size={17}/></button></div>
+    <div className="solmaria-chat-history-label"><History size={14}/> Recentes</div>
+    <div className="solmaria-chat-history-items">{historyLoading&&<small>Carregando histórico…</small>}{!historyLoading&&!conversations.length&&<small>Nenhuma conversa ainda.</small>}{conversations.map(c=><div className={"solmaria-chat-history-row"+(active===c.id?" is-active":"")} key={c.id}><button type="button" onClick={()=>selectConversation(c.id)} title={c.title} disabled={busy||locked}><MessageSquare size={14}/><span>{c.title}</span></button><button type="button" className="solmaria-chat-icon" title="Excluir conversa" aria-label={"Excluir "+c.title} disabled={busy||locked} onClick={()=>void deleteConversation(c.id)}><Trash2 size={13}/></button></div>)}</div>
+    {historyError&&<small className="solmaria-chat-history-error" role="status">{historyError}</small>}
+    <div className="solmaria-chat-drive-tools"><small>GOOGLE DRIVE</small>{([{type:"create_folder",title:"Criar pasta"},{type:"rename_file",title:"Renomear item"},{type:"move_file",title:"Mover item"},{type:"trash_file",title:"Enviar à lixeira"}] as const).map(t=><button key={t.type} type="button" disabled={!connected||locked||busy} onClick={()=>onWorkflow(t.type,"Documento livre","",[])}><FolderOpen size={14}/>{t.title}</button>)}</div>
+   </aside>}
+   <section className="solmaria-chat-main">
+    <div className="solmaria-chat-topbar">{!historyOpen&&<button type="button" className="solmaria-chat-icon" title="Mostrar histórico" aria-label="Mostrar histórico" onClick={()=>setHistoryOpen(true)}><PanelLeftOpen size={19}/></button>}<strong>SolMarIA <small>· Manus</small></strong><button type="button" className="solmaria-chat-icon" title="Nova conversa" aria-label="Nova conversa" disabled={busy||locked} onClick={newChat}><Plus size={19}/></button></div>
+    <div ref={scroll} className="solmaria-chat-scroll">
+     {!messages.length?<div className="solmaria-chat-welcome"><span className="solmaria-chat-logo"><Bot size={32}/></span><h2>Como posso ajudar hoje?</h2><p>Organize informações, elabore documentos e trabalhe com os arquivos da equipe.</p><div className="solmaria-chat-suggestions">{options.map(s=><button type="button" key={s.title} disabled={busy||locked} onClick={()=>choose(s)}><FileText size={18}/><span>{s.title}</span></button>)}</div></div>:<div className="solmaria-chat-thread">{messages.map((m,i)=><article key={i} className={"solmaria-chat-message "+m.role}>{m.role==="assistant"&&<span className="solmaria-chat-avatar"><Bot size={19}/></span>}<div><p>{m.content}</p>{m.files?.map((f,j)=><small className="solmaria-chat-file" key={j}><FileText size={13}/>{f}</small>)}{m.url&&<a href={m.url} target="_blank" rel="noreferrer">Abrir no Google Drive</a>}</div></article>)}{busy&&<div className="solmaria-chat-thinking" role="status"><LoaderCircle className="solmaria-task-spin" size={18}/> SolMarIA está processando…</div>}</div>}
+    </div>
+    <div className="solmaria-chat-bottom">
+     {messages.length>0&&<div className="solmaria-chat-shortcuts" aria-label="Sugestões de prompts">{options.map(s=><button key={s.title} type="button" disabled={locked||busy} onClick={()=>choose(s)}>{s.title}</button>)}</div>}
+     {!connected&&<small role="status" className="solmaria-chat-history-error">Conecte o Drive institucional para enviar mensagens.</small>}
+     {error&&<p className="solmaria-task-error" role="alert">{error}</p>}
+     <form className="solmaria-chat-composer" onSubmit={event=>void send(event)}>
+      {selected&&<div className="solmaria-chat-selected"><FileText size={14}/>{selected.title}<button type="button" className="solmaria-chat-icon" aria-label="Remover tipo de atividade" onClick={()=>setSelected(null)}><X size={14}/></button></div>}
+      {files.length>0&&<div className="solmaria-chat-files">{files.map((f,i)=><span key={i}><FileText size={14}/>{f.name}<button type="button" className="solmaria-chat-icon" disabled={busy||locked} aria-label={"Remover "+f.name} onClick={()=>setFiles(old=>old.filter((_,j)=>i!==j))}><X size={14}/></button></span>)}</div>}
+      <textarea ref={input} rows={3} value={draft} maxLength={10000} placeholder="Pergunte ou peça à SolMarIA…" disabled={busy||locked} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}}/>
+      <div className="solmaria-chat-composer-actions"><input type="file" hidden multiple ref={attach} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*" onChange={e=>addFiles(e.target.files)}/><button type="button" className="solmaria-chat-icon" aria-label="Anexar arquivos" title="Anexar arquivos" disabled={busy||locked||files.length>=4} onClick={()=>attach.current?.click()}><Paperclip size={20}/></button><small>{selected?"Prompt editável · atividade documental":"Manus Lite"}</small><button type="submit" className="solmaria-chat-send" disabled={!draft.trim()||busy||locked||!connected} title="Enviar mensagem" aria-label="Enviar mensagem"><ArrowUp size={22}/></button></div>
+     </form>
+     <p className="solmaria-chat-disclaimer">Anexos são processados pela Manus. Revise as informações e confirme antes de alterar o Google Drive.</p>
+    </div>
+   </section>
+  </main>
+ );
+}

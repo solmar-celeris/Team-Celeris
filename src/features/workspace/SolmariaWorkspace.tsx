@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  ArrowLeft, ArrowLeftRight, ArrowRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
-  FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Pencil, Plus, RefreshCw,
-  ShieldCheck, Trash2, X,
+  ArrowLeft, ArrowLeftRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
+  FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Plus, RefreshCw,
+  ShieldCheck, X,
 } from "lucide-react";
 import "./solmaria-workspace.css";
 import SolmariaDocumentStudio from "./SolmariaDocumentStudio";
+import SolmariaChat from "./SolmariaChat";
 
 type TaskType =
   | "create_document"
@@ -199,22 +200,13 @@ async function encodeAttachment(file: File): Promise<EncodedAttachment> {
   };
 }
 
-function taskIcon(icon: (typeof taskCards)[number]["icon"]) {
-  if (icon === "refresh") return <RefreshCw size={19} />;
-  if (icon === "folder") return <Folder size={19} />;
-  if (icon === "rename") return <Pencil size={19} />;
-  if (icon === "move") return <ArrowRight size={19} />;
-  if (icon === "trash") return <Trash2 size={19} />;
-  return <FileText size={19} />;
-}
-
 function BadgeConfidence({ value }: { value: string }) {
   const label = value === "alta" ? "Alta confiança" : value === "baixa" ? "Baixa confiança" : "Confiança média";
   return <span className={"solmaria-source-confidence " + value}>{label}</span>;
 }
 
 export default function SolmariaWorkspace({
-  client, isAdmin, onClose,
+  client, userId, isAdmin, onClose,
 }: {
   client: SupabaseClient;
   userId: string;
@@ -277,6 +269,8 @@ export default function SolmariaWorkspace({
   const [questions, setQuestions] = useState<string[]>([]);
   const [completion, setCompletion] = useState<{ message: string; url?: string; name?: string } | null>(null);
   const attachmentInput = useRef<HTMLInputElement>(null);
+  const queuedChatAnalysis = useRef(false);
+  const [chatCompletion, setChatCompletion] = useState<{message:string;name?:string;url?:string;id:string}|null>(null);
 
   async function driveAction(action: string, extra: Record<string, unknown> = {}) {
     const { data, error: invokeError } = await client.functions.invoke("google-drive", {
@@ -396,6 +390,18 @@ export default function SolmariaWorkspace({
     setTaskOpen(true);
   }
 
+  function openChatWorkflow(type: TaskType, docType: string, prompt: string, files: File[]) {
+    resetTask(type);
+    setDocumentType(docType);
+    setTemplateFile(type === "create_document" && docType === "POP" ? DEFAULT_POP_TEMPLATE : null);
+    setInstructions(prompt);
+    setInstructionsCustomized(true);
+    if (files.length && (type === "create_document" || type === "update_document")) {
+      queuedChatAnalysis.current = true;
+      setAttachments(files);
+    }
+  }
+
   function closeTask() {
     if (preparing || executing) return;
     setTaskOpen(false);
@@ -509,7 +515,7 @@ export default function SolmariaWorkspace({
   }
 
   function applySourceDetection(detection: NonNullable<typeof sourceDetection>) {
-    if (detection.document_type && documentTypes.some(item => item.value === detection.document_type)) {
+    if (!instructionsCustomized && detection.document_type && documentTypes.some(item => item.value === detection.document_type)) {
       setDocumentType(detection.document_type);
       if (detection.document_type === "POP") { if (!templateFile || templateFile.id === DEFAULT_POP_TEMPLATE_ID) setTemplateFile(DEFAULT_POP_TEMPLATE); }
       else if (templateFile?.id === DEFAULT_POP_TEMPLATE_ID) setTemplateFile(null);
@@ -549,6 +555,13 @@ export default function SolmariaWorkspace({
       if (requestId === sourceAnalysisRequest.current) setAnalyzingSource(false);
     }
   }
+
+  useEffect(() => {
+    if (taskOpen && queuedChatAnalysis.current && attachments.length) {
+      queuedChatAnalysis.current = false;
+      void analyzeUploadedFiles(attachments);
+    }
+  }, [taskOpen, attachments]);
 
   function addAttachments(list: FileList | null) {
     if (!list) return;
@@ -654,6 +667,7 @@ export default function SolmariaWorkspace({
         name: String(file.name || proposal.title),
         url,
       });
+      setChatCompletion({id:crypto.randomUUID(),message:String(result.message || "Tarefa concluída no Google Drive."),name:String(file.name || proposal.title),url});
       setStep("done");
       setNotice("");
     } catch (cause) {
@@ -698,34 +712,21 @@ export default function SolmariaWorkspace({
         </div>
       </header>
 
-      <main className="solmaria-task-main">
-        <section className="solmaria-task-intro">
-          <span className="solmaria-task-intro-icon"><Bot size={30} /></span>
-          <p className="solmaria-task-eyebrow">AUTOMAÇÃO DE TAREFAS</p>
-          <h2>O que você precisa que seja feito?</h2>
-          <p>Escolha uma tarefa, indique exatamente o que deve ser alterado e selecione os arquivos e pastas envolvidos. A SolMarIA não executa ações fora do escopo definido.</p>
-          <button type="button" className="solmaria-task-new" onClick={() => resetTask("create_document")} disabled={!connected}>
-            <Plus size={18} /> Nova atividade automatizada
-          </button>
-          {!connected && !checking && <small className="solmaria-task-disconnected">Conecte o Google Drive institucional para iniciar uma tarefa.</small>}
-        </section>
-
-        <p className="solmaria-task-notice" role="status">Inteligência Manus · Os anexos enviados serão processados pela Manus. Revise os resultados antes de salvar no Drive.</p>
-        <section className="solmaria-task-options" aria-label="Tipos de tarefas disponíveis">
-          {taskCards.map(card => (
-            <button type="button" className="solmaria-task-card" key={card.type} onClick={() => resetTask(card.type)} disabled={!connected}>
-              <span className="solmaria-task-card-icon">{taskIcon(card.icon)}</span>
-              <span className="solmaria-task-card-copy"><b>{card.title}</b><small>{card.description}</small></span>
-              <ChevronRight className="solmaria-task-card-chevron" size={17} />
-            </button>
-          ))}
-        </section>
-
-        <div className="solmaria-task-assurance"><ShieldCheck size={16} /> Toda alteração no Drive exige sua revisão e confirmação.</div>
-        {notice && <p className="solmaria-task-notice" role="status">{notice}</p>}
-        {error && !taskOpen && <p className="solmaria-task-error" role="alert">{error}</p>}
-      </main>
-
+      <SolmariaChat
+        key={userId}
+        client={client}
+        userId={userId}
+        connected={connected}
+        locked={taskOpen}
+        request={request}
+        encodeAttachment={encodeAttachment}
+        suggestions={documentTypes.map(item => ({title:item.label,documentType:item.value,prompt:defaultInstructions("create_document",item.value)}))}
+        updatePrompt={defaultInstructions("update_document","")}
+        onWorkflow={openChatWorkflow}
+        completion={chatCompletion}
+      />
+      {error && !taskOpen && <p className="solmaria-task-error" role="alert">{error}</p>}
+      
       {taskOpen && (
         <div className="solmaria-task-overlay" role="presentation" onMouseDown={event => {
           if (event.target === event.currentTarget) closeTask();

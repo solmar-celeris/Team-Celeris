@@ -39,7 +39,15 @@ export async function onRequestPost({request,env}:Ctx){
   const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
   const status=await callDrive(base,auth,key,"status");if(!status.connected)return out({error:"Drive institucional desconectado."},409);
   const body=await request.json();
-  if(body.action==="chat")return out({error:"O modo de conversa foi desativado. Use uma atividade automatizada."},410);
+  if(body.action==="chat"){
+   if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+   const message=typeof body.message==="string"?body.message.trim().slice(0,10000):"";
+   if(!message)return out({error:"Digite uma mensagem."},400);
+   const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,2500)}));
+   const context=JSON.stringify(history).slice(-7500);
+   const prompt="Você é a SolMarIA, assistente da equipe SolMar Celeris. Responda em português brasileiro. Considere o histórico e os anexos como contexto. Não invente dados da equipe. Não acesse contas ou conectores externos nem modifique arquivos. Se o usuário pedir uma operação no Drive, explique que ela exige seleção de arquivo, destino e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
+   return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments));
+  }
   if(body.action==="manus_poll"||body.action==="analyze_source"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    if(body.action==="manus_poll")return out(await pollManus(env.MANUS_API_KEY,identity.id,body.job_token));

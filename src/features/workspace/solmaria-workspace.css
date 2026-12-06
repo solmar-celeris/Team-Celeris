@@ -633,3 +633,71 @@
   .solmaria-task-switch-account { width: 34px; padding: 0; }
   .solmaria-task-header-actions { gap: 5px; }
 }
+
+/* SolMarIA — conversation workspace */
+.solmaria-task-page:has(.solmaria-chat-shell){height:100%;min-height:0;overflow:hidden}
+.solmaria-chat-shell{display:flex;flex:1;min-height:0;min-width:0;width:100%;overflow:hidden;background:var(--card,#fff);color:var(--ink,#202b37)}
+.solmaria-chat-history{width:248px;flex:0 0 248px;min-height:0;display:flex;flex-direction:column;gap:14px;padding:14px 10px;background:var(--surface,#f2f5f8);border-right:1px solid var(--line,#dce4ee)}
+.solmaria-chat-history-top,.solmaria-chat-topbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.solmaria-chat-history button,.solmaria-chat-icon,.solmaria-chat-suggestions button,.solmaria-chat-shortcuts button{font:inherit;color:inherit;cursor:pointer}
+.solmaria-chat-history-top>button:first-child{display:flex;align-items:center;gap:9px;flex:1;padding:10px 9px;border:0;border-radius:9px;background:transparent;text-align:left;font-size:13px;font-weight:650}
+.solmaria-chat-icon{display:inline-grid;place-items:center;flex:0 0 auto;width:34px;height:34px;border:0;border-radius:8px;background:transparent}
+.solmaria-chat-icon:hover,.solmaria-chat-history button:hover{background:var(--line,#e4e9f0)}
+.solmaria-chat-history-label{display:flex;align-items:center;gap:7px;padding:4px 8px;color:var(--muted,#64748b);font-size:11px;font-weight:700}
+.solmaria-chat-history-items{display:flex;flex:1;min-height:0;flex-direction:column;gap:3px;overflow:auto}
+.solmaria-chat-history-items>small,.solmaria-chat-history-error{padding:8px;color:var(--muted,#64748b);font-size:11px;line-height:1.5}
+.solmaria-chat-history-row{display:flex;align-items:center;border-radius:8px;min-width:0}
+.solmaria-chat-history-row.is-active{background:var(--line,#e1e7ee)}
+.solmaria-chat-history-row>button:first-child{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:9px 7px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:12px}
+.solmaria-chat-history-row span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.solmaria-chat-history-row svg{flex-shrink:0}
+.solmaria-chat-drive-tools{display:grid;gap:3px;border-top:1px solid var(--line,#dce4ee);padding:12px 2px 0}
+.solmaria-chat-drive-tools>small{padding:4px 8px;font-size:9px;letter-spacing:.08em;color:var(--muted,#64748b);font-weight:750}
+.solmaria-chat-drive-tools button{display:flex;gap:8px;align-items:center;border:0;border-radius:8px;padding:8px;background:transparent;text-align:left;font-size:11px}
+.solmaria-chat-main{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
+.solmaria-chat-topbar{flex:0 0 auto;padding:11px 20px;border-bottom:1px solid var(--line,#e1e7ee);min-height:52px}
+.solmaria-chat-topbar strong{flex:1;font-size:15px}
+.solmaria-chat-topbar strong small{font-weight:400;color:var(--muted,#64748b)}
+.solmaria-chat-scroll{display:flex;flex:1;flex-direction:column;min-height:0;overflow:auto;padding:24px clamp(12px,4vw,36px)}
+.solmaria-chat-welcome{width:min(740px,100%);margin:auto;text-align:center;padding:14px 0}
+.solmaria-chat-logo{display:inline-grid;place-items:center;width:58px;height:58px;border-radius:18px;color:#075c9e;background:#075c9e13}
+.solmaria-chat-welcome h2{font-size:clamp(22px,3vw,32px);letter-spacing:-.035em;margin:15px 0 8px}
+.solmaria-chat-welcome p{font-size:13px;line-height:1.6;color:var(--muted,#64748b);margin:0 0 22px}
+.solmaria-chat-suggestions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:left}
+.solmaria-chat-suggestions button{display:flex;align-items:center;gap:10px;border:1px solid var(--line,#dce4ee);border-radius:13px;background:var(--card,#fff);padding:13px;min-height:64px;font-size:12px;text-align:left;line-height:1.35}
+.solmaria-chat-suggestions button:hover,.solmaria-chat-shortcuts button:hover{border-color:#075c9e;background:#075c9e0a}
+.solmaria-chat-suggestions svg{color:#075c9e;flex-shrink:0}
+.solmaria-chat-thread{width:min(850px,100%);margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.solmaria-chat-message{display:flex;align-items:flex-start;gap:11px;min-width:0;font-size:14px;line-height:1.65}
+.solmaria-chat-message p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.solmaria-chat-message>div{min-width:0;max-width:100%}
+.solmaria-chat-message.user{justify-content:flex-end}
+.solmaria-chat-message.user>div{max-width:84%;background:var(--surface,#eff3f7);border-radius:18px;padding:12px 17px}
+.solmaria-chat-avatar{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:#075c9e13;color:#075c9e}
+.solmaria-chat-message.assistant>div{padding:3px 0}
+.solmaria-chat-message a{color:#1477b8;font-size:12px}
+.solmaria-chat-thinking,.solmaria-chat-file{display:flex;align-items:center;gap:8px;color:var(--muted,#64748b);font-size:12px;margin-top:6px}
+.solmaria-chat-bottom{flex:0 0 auto;width:min(900px,100%);margin:0 auto;padding:8px clamp(12px,3vw,28px) 13px}
+.solmaria-chat-shortcuts{display:flex;gap:6px;overflow:auto;padding:0 0 9px}
+.solmaria-chat-shortcuts button{white-space:nowrap;padding:7px 10px;border:1px solid var(--line,#dce4ee);border-radius:20px;background:transparent;font-size:11px}
+.solmaria-chat-composer{border:1px solid var(--line,#d4dde7);background:var(--card,#fff);border-radius:22px;padding:10px 13px;box-shadow:0 4px 18px #00000008}
+.solmaria-chat-composer textarea{display:block;width:100%;min-height:52px;max-height:160px;resize:vertical;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:1.55;padding:6px}
+.solmaria-chat-composer-actions{display:flex;align-items:center;gap:8px}
+.solmaria-chat-composer-actions>small{flex:1;color:var(--muted,#64748b);font-size:11px}
+.solmaria-chat-send{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:0;border-radius:50%;background:#075c9e;color:#fff;cursor:pointer}
+.solmaria-chat-shell button:disabled{opacity:.48;cursor:not-allowed}
+.solmaria-chat-disclaimer{text-align:center;font-size:10px;color:var(--muted,#64748b);margin:8px 0 0}
+.solmaria-chat-selected,.solmaria-chat-files>span{display:inline-flex;align-items:center;gap:6px;max-width:100%;overflow-wrap:anywhere;font-size:11px;background:var(--surface,#f1f4f7);border-radius:8px;padding:3px 7px;margin:3px}
+.solmaria-chat-files{display:flex;flex-wrap:wrap}
+.solmaria-chat-selected .solmaria-chat-icon,.solmaria-chat-files .solmaria-chat-icon{width:24px;height:24px}
+@media(max-width:760px){
+ .solmaria-chat-shell{position:relative}
+ .solmaria-chat-history{position:absolute;inset:0 auto 0 0;z-index:5;box-shadow:8px 0 24px #0002;width:min(285px,88vw)}
+ .solmaria-chat-suggestions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .solmaria-chat-topbar{padding:7px 12px}
+ .solmaria-chat-scroll{padding:16px 12px}
+ .solmaria-chat-bottom{padding:6px 10px 10px}
+ .solmaria-chat-welcome h2{font-size:24px}
+ .solmaria-chat-suggestions button{padding:9px;font-size:11px;min-height:48px}
+ .solmaria-chat-message{font-size:13px}
+}
