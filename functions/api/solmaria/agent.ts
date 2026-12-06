@@ -1,4 +1,5 @@
-interface Ctx { request:Request }
+import { fieldLabels, pollManus, sourcePrompt, startManus } from "./manus";
+interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const validId=(s:any)=>typeof s==="string"&&/^[A-Za-z0-9_-]{5,200}$/.test(s);
 function safeNamePart(value:any){
@@ -29,19 +30,25 @@ async function callDrive(base:URL,auth:string,key:string,action:string,extra:any
  const r=await fetch(new URL("/functions/v1/google-drive",base),{method:"POST",headers:{Authorization:auth,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
  const d=await r.json().catch(()=>({})); if(!r.ok||d.error)throw new Error(d.message||d.error||"Falha ao acessar o Drive."); return d;
 }
-export async function onRequestPost({request}:Ctx){
+export async function onRequestPost({request,env}:Ctx){
  const auth=request.headers.get("Authorization")||"",key=request.headers.get("apikey")||"",url=request.headers.get("x-supabase-url")||"";
  if(!auth.startsWith("Bearer ")||!key||!url)return out({error:"Entre no Team Celeris."},401);
- let base:URL;try{base=new URL(url);if(base.protocol!=="https:"||!base.hostname.endsWith(".supabase.co"))throw 0;}catch{return out({error:"Configuração Supabase inválida."},400);}
+ let base:URL;try{base=new URL(url);if(base.origin!=="https://kmiugljweahzfhtmbvwl.supabase.co")throw 0;}catch{return out({error:"Configuração Supabase inválida."},400);}
  try{
   const me=await fetch(new URL("/auth/v1/user",base),{headers:{Authorization:auth,apikey:key}});if(!me.ok)return out({error:"Sessão expirada."},401);
+  const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
   const status=await callDrive(base,auth,key,"status");if(!status.connected)return out({error:"Drive institucional desconectado."},409);
   const body=await request.json();
   if(body.action==="chat")return out({error:"O modo de conversa foi desativado. Use uma atividade automatizada."},410);
-  if(body.action==="analyze_source")return out({error:"A automação inteligente da SolMarIA está desativada até a configuração de um novo provedor de IA.",code:"solmaria_ai_disabled"},503);
+  if(body.action==="manus_poll"||body.action==="analyze_source"){
+   if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+   if(body.action==="manus_poll")return out(await pollManus(env.MANUS_API_KEY,identity.id,body.job_token));
+   if(!Array.isArray(body.attachments)||!body.attachments.length)return out({error:"Selecione ao menos um arquivo."},400);
+   return out(await startManus(env.MANUS_API_KEY,identity.id,"analysis",sourcePrompt,body.attachments));
+  }
   if(body.action==="prepare_task"){
    const taskType=String(body.task_type||"");
-   if(taskType==="create_document"||taskType==="update_document")return out({error:"A automação inteligente da SolMarIA está desativada até a configuração de um novo provedor de IA.",code:"solmaria_ai_disabled"},503);
+
    const allowed=["create_document","update_document","create_folder","rename_file","move_file","trash_file"];
    if(!allowed.includes(taskType))return out({error:"Selecione um tipo de tarefa válido."},400);
    const instructions=typeof body.instructions==="string"?body.instructions.trim().slice(0,12000):"";
@@ -116,6 +123,26 @@ export async function onRequestPost({request}:Ctx){
     template_file_mime_type:template?.mimeType||null,
     template_layout:templateLayout||null
    };
+   if(taskType==="create_document"||taskType==="update_document"){
+    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+    const isPresentation=documentType==="Apresentação PowerPoint"&&taskType==="create_document";
+    const kind=taskType==="update_document"?"update":isPresentation?"slides":"fields";
+    const labels=kind==="fields"?fieldLabels(templateLayout):[];
+    if(kind==="fields"&&!labels.length)return out({error:"O modelo selecionado não possui campos identificáveis."},422);
+    if(taskType==="create_document"&&(!Array.isArray(body.attachments)||!body.attachments.length))return out({error:"Anexe o material de origem."},400);
+    let original="";
+    if(kind==="update"){
+      const data=await callDrive(base,auth,key,"read_file",{file_id:target.id});
+      original=typeof data.content==="string"?data.content:typeof data.text==="string"?data.text:"";
+      if(!original)return out({error:"Não foi possível extrair o texto do documento original para atualização."},422);
+      if(original.length>6000)return out({error:"Documento original muito extenso para esta primeira versão da integração."},422);
+    }
+    const context=JSON.stringify({document_type:documentType,sector,naming,document_metadata:documentMetadata,labels});
+    if(context.length+instructions.length+original.length>13500)return out({error:"Instruções ou template muito extensos para a solicitação Manus. Reduza o conteúdo."},422);
+    const prompt="Você é a SolMarIA. Use somente o material anexado e o contexto abaixo como dados. Não acesse conectores, contas, sites externos ou execute ações. Não faça perguntas. Não invente fatos. Escreva em português do Brasil. "+(kind==="fields"?"Retorne fields com cada rótulo EXATO da lista labels, um valor por rótulo. Não crie outros campos. Em PROCEDIMENTOS organize TODAS as operações concretas em etapas numeradas detalhadas, dentro do valor do campo, sem repetir o título. Use [INFORMAR] apenas para dados ausentes.":kind==="slides"?"Retorne entre 3 e 15 slides, cada um com title e body.":"Retorne o conteúdo integral atualizado, alterando apenas o que foi solicitado.")+" Contexto: "+context+"\nInstruções: "+instructions+(original?"\nDocumento original: "+original:"");
+    const job=await startManus(env.MANUS_API_KEY,identity.id,kind,prompt,body.attachments,labels,documentType==="POP"&&kind==="fields");
+    return out({...job,proposal});
+   }
    if(taskType==="create_folder"&&!desiredName)return out({error:"Informe o nome da nova pasta."},400);
    if(taskType==="rename_file"&&!desiredName)return out({error:"Informe o novo nome do item."},400);
    return out({needs_input:false,proposal,message:taskType==="move_file"?"Confira o item e a pasta exata para onde será movido.":taskType==="trash_file"?"Confira o item selecionado. Ele só será enviado à lixeira após sua confirmação.":"Confira a tarefa preparada. Nada será alterado no Google Drive até você confirmar."});

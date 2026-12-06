@@ -301,6 +301,7 @@ export default function SolmariaWorkspace({
   async function request(payload: Record<string, unknown>) {
     const { data: { session } } = await client.auth.getSession();
     if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente no Team Celeris.");
+    const send = async (data: Record<string, unknown>) => {
     const response = await fetch("/api/solmaria/agent", {
       method: "POST",
       headers: {
@@ -309,11 +310,25 @@ export default function SolmariaWorkspace({
         "x-supabase-url": import.meta.env.VITE_SUPABASE_URL,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(data),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || "A SolMarIA não conseguiu preparar a tarefa.");
     return result;
+    };
+    const initial = await send(payload);
+    if (!initial.pending) return initial;
+    const token = initial.job_token;
+    if (typeof token !== "string") throw new Error("Tarefa Manus inválida.");
+    for (let attempt = 0; attempt < 360; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      const result = await send({ action: "manus_poll", job_token: token });
+      if (!result.pending) {
+        if (initial.proposal) return { ...result, proposal: { ...initial.proposal, ...result.generated }, needs_input: false, message: "Revise o conteúdo elaborado pela Manus antes de salvar." };
+        return result;
+      }
+    }
+    throw new Error("A Manus ainda não concluiu a tarefa. Consulte a conta institucional antes de iniciar outra.");
   }
 
   async function refreshDriveStatus() {
@@ -689,16 +704,16 @@ export default function SolmariaWorkspace({
           <p className="solmaria-task-eyebrow">AUTOMAÇÃO DE TAREFAS</p>
           <h2>O que você precisa que seja feito?</h2>
           <p>Escolha uma tarefa, indique exatamente o que deve ser alterado e selecione os arquivos e pastas envolvidos. A SolMarIA não executa ações fora do escopo definido.</p>
-          <button type="button" className="solmaria-task-new" onClick={() => resetTask("create_folder")} disabled={!connected}>
+          <button type="button" className="solmaria-task-new" onClick={() => resetTask("create_document")} disabled={!connected}>
             <Plus size={18} /> Nova atividade automatizada
           </button>
           {!connected && !checking && <small className="solmaria-task-disconnected">Conecte o Google Drive institucional para iniciar uma tarefa.</small>}
         </section>
 
-        <p className="solmaria-task-notice" role="status">A geração e análise inteligente de documentos estão temporariamente desativadas. As operações manuais do Google Drive continuam disponíveis.</p>
+        <p className="solmaria-task-notice" role="status">Inteligência Manus · Os anexos enviados serão processados pela Manus. Revise os resultados antes de salvar no Drive.</p>
         <section className="solmaria-task-options" aria-label="Tipos de tarefas disponíveis">
           {taskCards.map(card => (
-            <button type="button" className="solmaria-task-card" key={card.type} onClick={() => resetTask(card.type)} disabled={!connected || card.type === "create_document" || card.type === "update_document"}>
+            <button type="button" className="solmaria-task-card" key={card.type} onClick={() => resetTask(card.type)} disabled={!connected}>
               <span className="solmaria-task-card-icon">{taskIcon(card.icon)}</span>
               <span className="solmaria-task-card-copy"><b>{card.title}</b><small>{card.description}</small></span>
               <ChevronRight className="solmaria-task-card-chevron" size={17} />
@@ -802,7 +817,7 @@ export default function SolmariaWorkspace({
                     setQuestions([]);
                     setError("");
                   }}>
-                    {taskCards.map(card => <option key={card.type} value={card.type} disabled={card.type === "create_document" || card.type === "update_document"}>{card.title}{card.type === "create_document" || card.type === "update_document" ? " (IA desativada)" : ""}</option>)}
+                    {taskCards.map(card => <option key={card.type} value={card.type}>{card.title}</option>)}
                   </select>
                 </label>
 
