@@ -150,7 +150,7 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
       const result = await response.json() as { analysis?: string; error?: string; files_analyzed?: number; partial?: boolean };
       if (!response.ok) throw new Error(result.error || "Falha ao analisar o conteúdo da pasta.");
       setAnalysisMarkdown(result.analysis || "");
-      setNotice("Análise concluída com Workers AI: " + String(result.files_analyzed || 0) + " arquivos incluídos no contexto." + (result.partial ? " A amostra foi parcial." : ""));
+      setNotice("Análise concluída: " + String(result.files_analyzed || 0) + " arquivos incluídos no contexto." + (result.partial ? " A amostra foi parcial." : ""));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Falha ao analisar a pasta."); }
     finally { setAnalysisBusy(false); }
   }
@@ -339,12 +339,12 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
                 </div>
                 {indexedTotal > indexedFiles.length && <small className="drive-agent-help">Exibindo os primeiros {indexedFiles.length} itens. O índice completo permanece salvo para as próximas etapas de análise.</small>}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                  <button type="button" className="drive-agent-secondary" onClick={() => void processContent(scan.id)} disabled={contentBusy || scan.status !== "completed" || contentOffset >= indexedTotal}><ScanSearch size={14}/>{contentBusy ? "Lendo arquivos…" : "Extrair conteúdo dos arquivos"}</button>
-                  <button type="button" className="drive-agent-primary" onClick={() => void analyzeFolder(scan.id)} disabled={analysisBusy || contentBusy}><Database size={14}/>{analysisBusy ? "Analisando…" : "Analisar pasta com IA"}</button>
+                  <button type="button" className="drive-agent-secondary" onClick={() => void processContent(scan.id)} disabled={true} title="Automação inteligente desativada até a configuração de um novo provedor"><ScanSearch size={14}/>{contentBusy ? "Lendo arquivos…" : "Extrair conteúdo dos arquivos"}</button>
+                  <button type="button" className="drive-agent-primary" onClick={() => void analyzeFolder(scan.id)} disabled={true} title="Automação inteligente desativada até a configuração de um novo provedor"><Database size={14}/>{analysisBusy ? "Analisando…" : "Analisar pasta com IA"}</button>
                 </div>
                 {contentSummary && <p className="drive-agent-help">{contentSummary}</p>}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-                  <button type="button" className="drive-agent-primary" onClick={() => void generateActionPlan(scan.id)} disabled={planBusy || analysisBusy || contentBusy || scan.status !== "completed"}><Database size={14}/>{planBusy ? "Preparando plano…" : "Gerar plano de organização"}</button>
+                  <button type="button" className="drive-agent-primary" onClick={() => void generateActionPlan(scan.id)} disabled={true} title="Automação inteligente desativada até a configuração de um novo provedor"><Database size={14}/>{planBusy ? "Preparando plano…" : "Gerar plano de organização"}</button>
                 </div>
                 {actions.length > 0 && <div style={{ display: "grid", gap: 9, marginTop: 13 }}>
                   <b style={{ fontSize: 12 }}>Ações sugeridas · aprovação manual obrigatória</b>

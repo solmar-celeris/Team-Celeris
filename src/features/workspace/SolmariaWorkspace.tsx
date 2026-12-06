@@ -689,15 +689,16 @@ export default function SolmariaWorkspace({
           <p className="solmaria-task-eyebrow">AUTOMAÇÃO DE TAREFAS</p>
           <h2>O que você precisa que seja feito?</h2>
           <p>Escolha uma tarefa, indique exatamente o que deve ser alterado e selecione os arquivos e pastas envolvidos. A SolMarIA não executa ações fora do escopo definido.</p>
-          <button type="button" className="solmaria-task-new" onClick={() => resetTask("create_document")} disabled={!connected}>
+          <button type="button" className="solmaria-task-new" onClick={() => resetTask("create_folder")} disabled={!connected}>
             <Plus size={18} /> Nova atividade automatizada
           </button>
           {!connected && !checking && <small className="solmaria-task-disconnected">Conecte o Google Drive institucional para iniciar uma tarefa.</small>}
         </section>
 
+        <p className="solmaria-task-notice" role="status">A geração e análise inteligente de documentos estão temporariamente desativadas. As operações manuais do Google Drive continuam disponíveis.</p>
         <section className="solmaria-task-options" aria-label="Tipos de tarefas disponíveis">
           {taskCards.map(card => (
-            <button type="button" className="solmaria-task-card" key={card.type} onClick={() => resetTask(card.type)} disabled={!connected}>
+            <button type="button" className="solmaria-task-card" key={card.type} onClick={() => resetTask(card.type)} disabled={!connected || card.type === "create_document" || card.type === "update_document"}>
               <span className="solmaria-task-card-icon">{taskIcon(card.icon)}</span>
               <span className="solmaria-task-card-copy"><b>{card.title}</b><small>{card.description}</small></span>
               <ChevronRight className="solmaria-task-card-chevron" size={17} />
@@ -801,7 +802,7 @@ export default function SolmariaWorkspace({
                     setQuestions([]);
                     setError("");
                   }}>
-                    {taskCards.map(card => <option key={card.type} value={card.type}>{card.title}</option>)}
+                    {taskCards.map(card => <option key={card.type} value={card.type} disabled={card.type === "create_document" || card.type === "update_document"}>{card.title}{card.type === "create_document" || card.type === "update_document" ? " (IA desativada)" : ""}</option>)}
                   </select>
                 </label>
 
