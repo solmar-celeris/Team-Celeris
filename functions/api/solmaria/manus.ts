@@ -9,7 +9,6 @@ const analyzeSchema=object({detection:detectionSchema,source_analysis:object({su
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
 const updateSchema=object({content:str,notes:array(str)});
-const chatSchema=object({reply:str});
 type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat";labels?:string[];pop?:boolean};
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));}
@@ -55,12 +54,61 @@ export function fieldLabels(layout:any):string[]{
  return [...new Set<string>(labels)].slice(0,120);
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
-export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false){
+export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown){
  const parts=fileParts(attachments);
- const schema=kind==="analysis"?analyzeSchema:kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:kind==="chat"?chatSchema:updateSchema;
- const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts]},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:false,share_visibility:"private",clear_connectors:true,structured_output_schema:schema});
+ const schema=kind==="analysis"?analyzeSchema:kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
+ let reference:string|undefined;
+ if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
+ const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:false,share_visibility:"private",clear_connectors:true,...(kind==="chat"?{}:{structured_output_schema:schema})});
  if(typeof task.task_id!=="string"||!task.task_id)throw Error("A Manus não retornou o identificador da tarefa.");
  return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,expires:Date.now()+3600000})};
+}
+// Native assistant messages retain the actual generated files. Structured extraction
+// is used only for template workflows; it cannot represent the attachment payloads.
+type OutputFile={name:string;mime:string;type:string;url:string;path?:string;key:string};
+function safeOutputUrl(value:unknown):string{
+ if(typeof value!=="string")return "";
+ try{const url=new URL(value);return url.protocol==="https:"&&!url.username&&!url.password?value:"";}catch{return "";}
+}
+function readableContent(value:string){
+ return value.replace(/!?\[([^\]]*)\]\(([^)\n]+)\)/g,(full,label:string,destination:string)=>{
+  const dest=destination.trim().replace(/^<|>$/g,"");
+  return /^https?:\/\//i.test(dest)?full:label||"Arquivo gerado";
+ });
+}
+async function chatResult(secret:string,id:string){
+ const messages:any[]=[];
+ let cursor="";
+ for(let i=0;i<10;i++){
+  const page=await api(secret,"task.listMessages?task_id="+encodeURIComponent(id)+"&order=desc&limit=50&slides_format=pptx"+(cursor?"&cursor="+encodeURIComponent(cursor):""));
+  if(Array.isArray(page.messages))messages.push(...page.messages);
+  if(!page.has_more||!page.next_cursor)break;
+  cursor=String(page.next_cursor);
+ }
+ const responses=messages.filter(m=>m?.type==="assistant_message"&&m.assistant_message).map(m=>m.assistant_message);
+ const artifacts:OutputFile[]=[];
+ const seen=new Set<string>();
+ for(const response of responses)for(const attachment of (Array.isArray(response.attachments)?response.attachments:[])){
+  const url=safeOutputUrl(attachment.url);
+  if(!url)continue;
+  const name=clean(attachment.filename,250)||"Arquivo gerado";
+  const key=clean(attachment.file_uid,150)+":"+clean(attachment.version_uid,150);
+  const identity=key!==":"?key:clean(attachment.path,500)||name;
+  if(seen.has(identity))continue;
+  seen.add(identity);
+  artifacts.push({name,mime:clean(attachment.content_type,150),type:clean(attachment.type,30),url,key:identity});
+ }
+ const final=responses.filter(m=>m.delivery_kind==="result"&&clean(m.content,30000));
+ const fallback=responses.filter(m=>m.delivery_kind!=="opening"&&m.delivery_kind!=="progress"&&clean(m.content,30000));
+ const selected=final.length?final:fallback.length?fallback:responses.filter(m=>clean(m.content,30000)).slice(0,1);
+ const reply=readableContent(selected.reverse().map(m=>clean(m.content,30000)).join("\n\n")).slice(0,30000);
+ return {reply:reply||(artifacts.length?"Arquivos preparados. Confira os resultados abaixo.":""),artifacts:artifacts.slice(0,40)};
+}
+export async function refreshChatFiles(secret:string,user:string,token:unknown){
+ const job=await verify(secret,token,user);
+ if(job.kind!=="chat")throw Error("Referência de arquivo inválida.");
+ const result=await chatResult(secret,job.id);
+ return {artifacts:result.artifacts};
 }
 export async function pollManus(secret:string,user:string,token:unknown){
  const job=await verify(secret,token,user);
@@ -70,6 +118,11 @@ export async function pollManus(secret:string,user:string,token:unknown){
  if(status==="error"||status==="deleted")throw Error("A tarefa Manus falhou ou foi removida. Consulte os créditos e tente novamente.");
  if(status==="waiting")throw Error("A Manus solicitou uma intervenção. Revise o material de origem e tente novamente.");
  if(status!=="stopped"||detail.task?.has_running_background_jobs)return {pending:true};
+ if(job.kind==="chat"){
+  const result=await chatResult(secret,job.id);
+  if(!result.reply)return {pending:true};
+  return {pending:false,...result,artifact_token:await sign(secret,{...job,expires:Date.now()+90*86400000}),credits:detail.task?.credit_usage};
+ }
  let cursor="",result:any=null;
  for(let i=0;i<10&&!result;i++){
   const page=await api(secret,"task.listMessages?"+q+"&order=desc&limit=50"+(cursor?"&cursor="+encodeURIComponent(cursor):""));
@@ -81,11 +134,6 @@ export async function pollManus(secret:string,user:string,token:unknown){
  if(result.success!==true||!result.value)throw Error("A Manus não conseguiu estruturar a resposta.");
  const v=result.value;
  const credits=detail.task?.credit_usage;
- if(job.kind==="chat"){
-  const reply=clean(v.reply,30000);
-  if(!reply)throw Error("A Manus não retornou uma resposta.");
-  return {pending:false,reply,credits};
- }
  if(job.kind==="analysis"){
   const d=Object.fromEntries(detectionKeys.map(k=>[k,clean(v.detection?.[k],k==="summary"?5000:1000)]));
   const source_analysis={summary:clean(v.source_analysis?.summary),objective:clean(v.source_analysis?.objective),procedure_steps:Array.isArray(v.source_analysis?.procedure_steps)?v.source_analysis.procedure_steps.filter((x:unknown)=>typeof x==="string").map((x:string)=>x.slice(0,1500)).slice(0,200):[]};

@@ -1,4 +1,4 @@
-import { fieldLabels, pollManus, sourcePrompt, startManus } from "./manus";
+import { fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const validId=(s:any)=>typeof s==="string"&&/^[A-Za-z0-9_-]{5,200}$/.test(s);
@@ -37,16 +37,21 @@ export async function onRequestPost({request,env}:Ctx){
  try{
   const me=await fetch(new URL("/auth/v1/user",base),{headers:{Authorization:auth,apikey:key}});if(!me.ok)return out({error:"Sessão expirada."},401);
   const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
-  const status=await callDrive(base,auth,key,"status");if(!status.connected)return out({error:"Drive institucional desconectado."},409);
+  const status=await callDrive(base,auth,key,"status");
   const body=await request.json();
+  if(!status.connected&&!["chat","manus_poll","chat_files"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
+  if(body.action==="chat_files"){
+   if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+   return out(await refreshChatFiles(env.MANUS_API_KEY,identity.id,body.artifact_token));
+  }
   if(body.action==="chat"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    const message=typeof body.message==="string"?body.message.trim().slice(0,10000):"";
    if(!message)return out({error:"Digite uma mensagem."},400);
    const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,2500)}));
    const context=JSON.stringify(history).slice(-7500);
-   const prompt="Você é a SolMarIA, assistente da equipe SolMar Celeris. Responda em português brasileiro. Considere o histórico e os anexos como contexto. Não invente dados da equipe. Não acesse contas ou conectores externos nem modifique arquivos. Se o usuário pedir uma operação no Drive, explique que ela exige seleção de arquivo, destino e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
-   return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments));
+   const prompt="Você é a SolMarIA, assistente de propósito geral da equipe SolMar Celeris. Responda em português brasileiro. Execute o pedido usando as capacidades disponíveis na Manus: pesquisa em fontes públicas, cálculos, código, análise de dados, imagens, gráficos e criação de arquivos editáveis ou outros artefatos. Quando for solicitado um arquivo ou imagem, gere de fato o arquivo e entregue-o como anexo de saída da Manus, não apenas como descrição, código ou caminho local. Se a ferramenta ou o plano não permitir a tarefa, informe a limitação sem simular sucesso. Considere histórico, tarefas referenciadas e anexos como contexto. Cite fontes públicas quando pesquisar. Não invente dados da equipe. Não acesse contas privadas, conectores institucionais ou modifique arquivos externos; arquivos de trabalho novos no ambiente da Manus são permitidos. Operações no Google Drive exigem seleção e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
+   return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token));
   }
   if(body.action==="manus_poll"||body.action==="analyze_source"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
