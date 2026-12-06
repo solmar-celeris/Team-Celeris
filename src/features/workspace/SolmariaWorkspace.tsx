@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ArrowLeft, ArrowLeftRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
-  FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Plus, RefreshCw,
+  FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Plus,
   ShieldCheck, X,
 } from "lucide-react";
 import "./solmaria-workspace.css";
@@ -725,6 +725,7 @@ export default function SolmariaWorkspace({
         onWorkflow={openChatWorkflow}
         completion={chatCompletion}
       />
+      {notice && !taskOpen && <p className="solmaria-task-notice" role="status">{notice}</p>}
       {error && !taskOpen && <p className="solmaria-task-error" role="alert">{error}</p>}
       
       {taskOpen && (
