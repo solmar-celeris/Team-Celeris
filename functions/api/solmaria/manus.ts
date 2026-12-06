@@ -24,7 +24,8 @@ async function verify(secret:string,token:unknown,user:string):Promise<Job>{
  return job;
 }
 async function api(secret:string,path:string,body?:unknown){
- const response=await fetch("https://api.manus.ai/v2/"+path,{method:body===undefined?"GET":"POST",headers:{"x-manus-api-key":secret,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error"});
+ const response=await fetch("https://api.manus.ai/v2/"+path,{method:body===undefined?"GET":"POST",headers:{"x-manus-api-key":secret,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"manual"});
+ if(response.status>=300&&response.status<400)throw Error("A API Manus retornou um redirecionamento inesperado. Nenhuma credencial foi encaminhada.");
  const data=await response.json().catch(()=>({}));
  if(!response.ok||data.ok!==true){
   if(response.status===401||response.status===403)throw Error("A chave ou a conta Manus não autorizou a operação. Confira MANUS_API_KEY no Cloudflare.");

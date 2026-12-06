@@ -701,3 +701,8 @@
  .solmaria-chat-suggestions button{padding:9px;font-size:11px;min-height:48px}
  .solmaria-chat-message{font-size:13px}
 }
+
+/* Inline document review, without the task configuration dialog. */
+.solmaria-chat-composer:has(.solmaria-chat-selected) textarea{max-height:clamp(110px,34dvh,270px);min-height:95px;resize:vertical}
+.solmaria-chat-proposal{display:flex;flex-direction:column;gap:12px;padding:18px;border:1px solid var(--line,#dce4ee);border-radius:14px;background:var(--card,#fff);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.solmaria-chat-proposal>strong{font-size:16px}.solmaria-chat-proposal>small{color:var(--muted,#64748b)}.solmaria-chat-proposal p{white-space:pre-wrap;margin:5px 0 0}.solmaria-chat-proposal>div:not(.solmaria-chat-proposal-actions){border-top:1px solid var(--line,#dce4ee);padding-top:10px}.solmaria-chat-proposal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}

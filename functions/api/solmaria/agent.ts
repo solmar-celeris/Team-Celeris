@@ -121,7 +121,7 @@ export async function onRequestPost({request,env}:Ctx){
    const operation=({create_document:"create_doc",update_document:"update_doc",create_folder:"create_folder",rename_file:"rename_file",move_file:"move_file",trash_file:"delete_file"} as Record<string,string>)[taskType];
    const proposal:any={
     operation,
-    title:taskType==="move_file"||taskType==="trash_file"?String(target.name||"Item selecionado"):desiredName,
+    title:taskType==="move_file"||taskType==="trash_file"||taskType==="update_document"?String(target.name||"Item selecionado"):desiredName,
     destination_folder_id:destination?.id||null,
     destination_folder_name:destination?.name||null,
     target_file_id:target?.id||null,
