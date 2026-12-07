@@ -1421,7 +1421,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
             <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
           </button>
-          <button type="button" className={moreMenuOpen || ['conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
+          <button type="button" className={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
             <span className="workspace-nav-icon"><MoreHorizontal aria-hidden="true" /></span><span className="workspace-nav-label">Mais</span>
           </button>
         </nav>
@@ -1489,18 +1489,17 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" title="Reunião" aria-label="Reunião" className={meetingsOpen ? 'is-active' : ''} aria-pressed={meetingsOpen} onClick={() => setMeetingsOpen(true)}>
           <span className="workspace-nav-icon"><Video aria-hidden="true" /></span><span className="workspace-nav-label">Reunião</span>
         </button>
-        <button type="button" title="Normas" aria-label="Normas" className={tab === 'manual' ? 'is-active' : ''} onClick={() => navigateToTab('manual')} aria-current={tab === 'manual' ? 'page' : undefined}>
-          <span className="workspace-nav-icon"><BookOpen aria-hidden="true" /></span><span className="workspace-nav-label">Normas</span>
+        <button type="button" title="SolMar.IA" aria-label="SolMar.IA" className={tab === 'solmaria' ? 'is-active' : ''} onClick={() => navigateToTab('solmaria')} aria-current={tab === 'solmaria' ? 'page' : undefined}>
+          <span className="workspace-nav-icon"><Bot aria-hidden="true" /></span><span className="workspace-nav-label">SolMar.IA</span>
         </button>
-        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
+        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
           <span className="workspace-nav-icon"><span className="workspace-more-dots">•••</span></span><span className="workspace-nav-label">Mais</span>
         </button>
       </nav>
       {moreMenuOpen && <div className="workspace-more-menu" role="menu" aria-label="Mais seções">
         <button type="button" role="menuitem" className={tab === 'agenda' && agendaSubtab === 'availability' ? 'is-active' : ''} aria-current={tab === 'agenda' && agendaSubtab === 'availability' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
         <button type="button" role="menuitem" className={tab === 'conversations' ? 'is-active' : ''} aria-current={tab === 'conversations' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
-        <button type="button" role="menuitem" className={`workspace-more-desktop-only ${tab === 'manual' ? 'is-active' : ''}`} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
-        <button type="button" role="menuitem" className={`workspace-more-mobile-only ${tab === 'solmaria' ? 'is-active' : ''}`} aria-current={tab === 'solmaria' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('solmaria'); }}><Bot/> SolMar.IA</button>
+        <button type="button" role="menuitem" className={tab === 'manual' ? 'is-active' : ''} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
       </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />
