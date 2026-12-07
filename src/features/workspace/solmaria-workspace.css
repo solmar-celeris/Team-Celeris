@@ -712,3 +712,26 @@
 
 /* Integrations: scoped selection per message */
 .solmaria-connectors-overlay{position:fixed;inset:0;z-index:1700;background:#0006;display:grid;place-items:center;padding:16px}.solmaria-connectors-dialog{width:min(640px,100%);max-height:90dvh;display:flex;flex-direction:column;min-height:0;background:var(--card,#fff);color:var(--ink,#202b37);border:1px solid var(--line,#dce4ee);border-radius:17px;box-shadow:0 20px 60px #0003;overflow:hidden}.solmaria-connectors-dialog header,.solmaria-connectors-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-bottom:1px solid var(--line,#dce4ee)}.solmaria-connectors-dialog footer{justify-content:flex-end;border-bottom:0;border-top:1px solid var(--line,#dce4ee);flex-wrap:wrap}.solmaria-connectors-dialog header strong{font-size:18px}.solmaria-connectors-dialog p{margin:5px 0;line-height:1.5;font-size:12px}.solmaria-connectors-list{overflow:auto;min-height:0;padding:4px 16px 16px}.solmaria-connectors-list article{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line,#dce4ee)}.solmaria-connectors-list article>svg{flex:0 0 22px;color:#075c9e}.solmaria-connectors-list article>div{flex:1;min-width:0}.solmaria-connectors-list article b,.solmaria-connectors-list article small{display:block}.solmaria-connectors-list article small{font-size:11px;color:var(--muted,#64748b);margin-top:4px}.solmaria-connectors-list a{font-size:12px;color:var(--accent,#1477b8)}.solmaria-connectors-info{padding:12px 0;display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px}.solmaria-connectors-info p{flex:0 0 100%}.solmaria-connectors-list button[aria-pressed=true]{border-color:#075c9e;color:#075c9e;background:#075c9e12}.solmaria-chat-composer-actions{flex-wrap:wrap}@media(max-width:600px){.solmaria-connectors-list article{flex-wrap:wrap}.solmaria-connectors-dialog{max-height:85dvh}.solmaria-chat-composer-actions>small{font-size:10px}}
+
+/* Preset form: local editing, then an editable prompt in the chat. */
+.solmaria-prompt-dialog{width:min(760px,calc(100% - 28px));max-width:100%;max-height:90dvh;margin:auto;padding:0;border:1px solid var(--line,#dce4ee);border-radius:17px;background:var(--card,#fff);color:var(--ink,#1e293b);box-shadow:0 24px 90px #0005;overflow:hidden}
+.solmaria-prompt-dialog[open]{display:flex;flex-direction:column}
+.solmaria-prompt-dialog::backdrop{background:#03172b99;backdrop-filter:blur(3px)}
+.solmaria-prompt-form{display:flex;flex-direction:column;gap:15px;padding:18px 20px;overflow:auto;min-height:0}
+.solmaria-prompt-explanation{margin:0;font-size:12px;line-height:1.6;color:var(--muted,#64748b)}
+.solmaria-prompt-attachments{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:13px;border:1px dashed var(--line,#dce4ee);border-radius:12px;font-size:12px}
+.solmaria-prompt-attachments>small{font-size:11px;color:var(--muted,#64748b)}
+.solmaria-prompt-attachments>.solmaria-task-secondary{align-self:flex-start}
+.solmaria-prompt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.solmaria-prompt-full{grid-column:1/-1}
+.solmaria-prompt-link-row{display:flex;align-items:center;gap:8px;min-width:0}
+.solmaria-prompt-link-row>input{flex:1;min-width:0;padding:9px;border:1px solid var(--line,#dce4ee);border-radius:8px;color:inherit;background:var(--bg,#f7f9fc)}
+.solmaria-prompt-link-row>button{flex-shrink:0}
+.solmaria-prompt-form .solmaria-task-field{font-size:12px}
+.solmaria-prompt-form .solmaria-task-field input,.solmaria-prompt-form .solmaria-task-field select,.solmaria-prompt-form .solmaria-task-field textarea{font-size:13px}
+.solmaria-prompt-form .solmaria-task-field textarea{min-height:70px}
+.solmaria-prompt-drive-item{display:flex;align-items:center;gap:10px;padding:12px 8px;width:100%;text-align:left;font:inherit;font-size:12px;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--line,#dce4ee);cursor:pointer}
+.solmaria-prompt-drive-item span{flex:1;min-width:0;overflow-wrap:anywhere}
+.solmaria-prompt-drive-item:hover{background:var(--surface,#edf2f7)}
+.solmaria-prompt-review-hint{font-size:11px;text-align:center;margin:8px 0;color:var(--muted,#64748b)}
+@media(max-width:600px){.solmaria-prompt-dialog{width:100%;max-height:94dvh;border-radius:12px}.solmaria-prompt-form{padding:12px}.solmaria-prompt-fields{grid-template-columns:1fr}.solmaria-prompt-link-row{flex-wrap:wrap}.solmaria-prompt-link-row>input{flex:1 1 100%}}

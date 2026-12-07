@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import SolmariaPromptForm from "./SolmariaPromptForm";
 import SolmariaChatArtifacts, { ChatText, type ChatArtifact } from "./SolmariaChatArtifacts";
 import { Plug, Video, ArrowUp, Bot, FileText, FolderOpen, History, LoaderCircle, MessageSquare, PanelLeftClose, PanelLeftOpen, Paperclip, Plus, Trash2, X } from "lucide-react";
 
@@ -7,6 +8,7 @@ type TaskType = "create_document" | "update_document" | "create_folder" | "renam
 type Message = { role: "user" | "assistant"; content: string; files?: string[]; url?: string; artifactToken?:string };
 type Conversation = { id: string; title: string; messages: Message[] };
 type Suggestion = { title:string; documentType:string; prompt:string; task?:TaskType };
+type PromptForm = {kind:"document"|"video"|"instagram";title:string;prompt:string;suggestion?:Suggestion};
 type Completion = { id:string; message:string; name?:string; url?:string };
 type DocumentProposal = {operation:string;title:string;destination_folder_name?:string;template_file_name?:string;target_file_name?:string;fields?:{label:string;value:string}[];slides?:{title:string;body:string}[];content?:string;notes?:string[];[key:string]:unknown};
 const POP_TEMPLATE="https://docs.google.com/document/d/1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl/edit";
@@ -47,6 +49,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const [conversations,setConversations]=useState<Conversation[]>([]);
  const [active,setActive]=useState<string|null>(null);
  const [draft,setDraft]=useState("");
+ const [promptForm,setPromptForm]=useState<PromptForm|null>(null);
  const [integrationsOpen,setIntegrationsOpen]=useState(false);
  const [connectors,setConnectors]=useState<Connector[]>([]);
  const [connectorIds,setConnectorIds]=useState<string[]>([]);
@@ -136,17 +139,30 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   setConnectorIds(old=>old.includes(id)?old.filter(x=>x!==id):old.length<4?[...old,id]:old);
  }
  function chooseVideo(){
-  setSelected(null);setVideoMode(true);setDraft("Gere um vídeo e entregue o arquivo MP4 para visualizar e baixar. Não publique.\n\nTema ou cena: \nDuração: 10 segundos\nFormato: vertical 9:16\nEstilo visual: \nÁudio ou narração: \nMaterial de referência: ");
-  setError("");input.current?.focus();
+  setIntegrationsOpen(false);
+  setPromptForm({kind:"video",title:"Gerar vídeo",prompt:"Gere um vídeo e entregue o arquivo MP4 para visualizar e baixar. Não publique.\n\nTema ou cena: \nDuração: 10 segundos\nFormato: vertical 9:16\nEstilo visual: \nÁudio ou narração: \nMaterial de referência: "});
  }
  function chooseInstagram(){
-  setSelected(null);setVideoMode(false);
-  const ig=connectors.find(c=>/^instagram(?:\s|$)/i.test(c.name));
-  if(isAdmin&&ig)setConnectorIds([ig.id]);else setConnectorIds([]);
-  setDraft("Prepare conteúdo para o Instagram da equipe SolMar Celeris. Entregue um rascunho para revisão; não publique.\n\nFormato (post, carrossel, story ou Reel): \nTema: \nObjetivo: \nPúblico: \nLegenda e hashtags: \nMaterial de referência: ");
-  setError("");setIntegrationsOpen(false);input.current?.focus();
+  setIntegrationsOpen(false);
+  setPromptForm({kind:"instagram",title:"Rascunho para Instagram",prompt:"Prepare conteúdo para o Instagram da equipe SolMar Celeris. Entregue um rascunho para revisão; não publique.\n\nFormato (post, carrossel, story ou Reel): \nTema: \nObjetivo: \nPúblico: \nLegenda e hashtags: \nMaterial de referência: "});
  }
- function choose(s:Suggestion){setConnectorIds([]);setVideoMode(false);setDraft(promptFor(s));setSelected(s);setError("");input.current?.focus();}
+ function choose(s:Suggestion){
+  setPromptForm({kind:"document",title:s.title,prompt:promptFor(s),suggestion:s});
+ }
+ function applyPromptForm(prompt:string,attachments:File[]){
+  if(!promptForm)return;
+  const form=promptForm;
+  setDraft(prompt);setFiles(attachments);setError("");
+  setSelected(form.suggestion||null);
+  setVideoMode(form.kind==="video");
+  if(form.kind==="document")setConnectorIds([]);
+  if(form.kind==="instagram"){
+   const ig=connectors.find(c=>/^instagram(?:\s|$)/i.test(c.name));
+   setConnectorIds(isAdmin&&ig?[ig.id]:[]);
+  }
+  setPromptForm(null);
+  requestAnimationFrame(()=>input.current?.focus());
+ }
  function addFiles(list:FileList|null){
   if(!list)return;
   const incoming=Array.from(list);
@@ -260,11 +276,13 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
       {selected&&<div className="solmaria-chat-selected"><FileText size={14}/>{selected.title}<button type="button" className="solmaria-chat-icon" aria-label="Remover tipo de atividade" onClick={()=>setSelected(null)}><X size={14}/></button></div>}
       {files.length>0&&<div className="solmaria-chat-files">{files.map((f,i)=><span key={i}><FileText size={14}/>{f.name}<button type="button" className="solmaria-chat-icon" disabled={busy||locked||Boolean(proposal)} aria-label={"Remover "+f.name} onClick={()=>setFiles(old=>old.filter((_,j)=>i!==j))}><X size={14}/></button></span>)}</div>}
       <textarea ref={input} rows={selected?8:3} value={draft} maxLength={10000} placeholder="Pergunte ou peça à SolMarIA…" disabled={busy||locked||Boolean(proposal)} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}}/>
-      <div className="solmaria-chat-composer-actions"><input type="file" hidden multiple ref={attach} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*" onChange={e=>addFiles(e.target.files)}/><button type="button" className="solmaria-chat-icon" aria-label="Anexar arquivos" title="Anexar arquivos" disabled={busy||locked||files.length>=4} onClick={()=>attach.current?.click()}><Paperclip size={20}/></button><button type="button" className="solmaria-chat-icon" title="Selecionar conectores" aria-label="Selecionar conectores" disabled={busy||locked||Boolean(proposal)} onClick={openIntegrations}><Plug size={19}/></button><button type="button" className="solmaria-chat-icon" title="Gerar vídeo" aria-label="Gerar vídeo" disabled={busy||locked||Boolean(proposal)} onClick={chooseVideo}><Video size={19}/></button><small>{videoMode?"Vídeo · sujeito a plano e créditos":selected?"Prompt editável · atividade documental":"Manus Lite"}</small><button type="submit" className="solmaria-chat-send" disabled={!draft.trim()||busy||locked||Boolean(selected&&!connected)||Boolean(proposal)} title="Enviar mensagem" aria-label="Enviar mensagem"><ArrowUp size={22}/></button></div>
+      <div className="solmaria-chat-composer-actions"><input type="file" hidden multiple ref={attach} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*" onChange={e=>addFiles(e.target.files)}/><button type="button" className="solmaria-chat-icon" aria-label="Anexar arquivos" title="Anexar arquivos" disabled={busy||locked||files.length>=4} onClick={()=>attach.current?.click()}><Paperclip size={20}/></button><button type="button" className="solmaria-chat-icon" title="Selecionar conectores" aria-label="Selecionar conectores" disabled={busy||locked||Boolean(proposal)} onClick={openIntegrations}><Plug size={19}/></button><button type="button" className="solmaria-chat-icon" title="Gerar vídeo" aria-label="Gerar vídeo" disabled={busy||locked||Boolean(proposal)} onClick={chooseVideo}><Video size={19}/></button><small>{videoMode?"Vídeo · sujeito a plano e créditos":selected?"Prompt editável · atividade documental":"Manus Lite"}</small><button type="submit" className="solmaria-chat-send" disabled={!draft.trim()||busy||locked||Boolean(selected&&!connected)||Boolean(proposal)} title={selected||videoMode?"Confirmar e enviar prompt":"Enviar mensagem"} aria-label={selected||videoMode?"Confirmar e enviar prompt":"Enviar mensagem"}><ArrowUp size={22}/></button></div>
      </form>
+     {(selected||videoMode)&&<p className="solmaria-prompt-review-hint" role="status">Confira e edite o prompt gerado. Clique em enviar para confirmar a execução.</p>}
      <p className="solmaria-chat-disclaimer">Anexos são processados pela Manus. Revise as informações e confirme antes de alterar o Google Drive.</p>
     </div>
    </section>
+   {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} onCancel={()=>setPromptForm(null)} onGenerate={applyPromptForm}/>}
    {integrationsOpen&&<div className="solmaria-connectors-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setIntegrationsOpen(false);}}>
     <section className="solmaria-connectors-dialog" role="dialog" aria-modal="true" aria-label="Conectores da SolMarIA">
      <header><div><strong>Conectores</strong><p>Selecione serviços para a próxima mensagem.</p></div><button type="button" className="solmaria-chat-icon" aria-label="Fechar conectores" onClick={()=>setIntegrationsOpen(false)}><X size={20}/></button></header>
