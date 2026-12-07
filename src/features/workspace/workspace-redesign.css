@@ -1567,7 +1567,30 @@ body:has(.workspace-screen){
     margin-inline:0!important;align-self:stretch!important;
     border:1px solid transparent!important;border-radius:9px!important;
     outline:none!important;outline-offset:0!important;box-shadow:none!important;
-    transform:none!important;overflow:hidden!important;
+    display:flex!important;flex-direction:row!important;
+    align-items:center!important;justify-content:flex-start!important;
+    padding:0 8px!important;gap:8px!important;
+    transform:none!important;overflow:visible!important;
+  }
+  .workspace-screen[aria-label="Espaço de trabalho Team Celeris"]>.workspace-topbar.workspace-app-sidebar>nav.workspace-nav.workspace-desktop-nav>button .workspace-nav-icon{
+    position:static!important;inset:auto!important;transform:none!important;
+    display:grid!important;place-items:center!important;
+    flex:0 0 23px!important;width:23px!important;height:23px!important;
+    min-width:23px!important;min-height:23px!important;
+    margin:0!important;padding:0!important;overflow:visible!important;
+    background:transparent!important;box-shadow:none!important;
+  }
+  .workspace-screen[aria-label="Espaço de trabalho Team Celeris"]>.workspace-topbar.workspace-app-sidebar>nav.workspace-nav.workspace-desktop-nav>button .workspace-nav-icon svg{
+    position:static!important;display:block!important;transform:none!important;
+    width:19px!important;height:19px!important;min-width:19px!important;min-height:19px!important;
+    flex-shrink:0!important;overflow:visible!important;margin:0!important;
+  }
+  .workspace-screen[aria-label="Espaço de trabalho Team Celeris"]>.workspace-topbar.workspace-app-sidebar>nav.workspace-nav.workspace-desktop-nav>button .workspace-nav-label{
+    position:static!important;inset:auto!important;transform:none!important;
+    display:block!important;flex:1 1 0!important;width:auto!important;min-width:0!important;
+    max-width:100%!important;height:auto!important;margin:0!important;padding:0!important;
+    border:0!important;background:transparent!important;box-shadow:none!important;
+    text-align:left!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
   }
   .workspace-screen[aria-label="Espaço de trabalho Team Celeris"]>.workspace-topbar.workspace-app-sidebar>nav.workspace-nav.workspace-desktop-nav>button:is(.is-active,[aria-current="page"]){
     color:#fff!important;background:rgba(255,255,255,.13)!important;
