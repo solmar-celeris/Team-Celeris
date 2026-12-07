@@ -38,9 +38,16 @@ function redirectUri() {
   return "https://kmiugljweahzfhtmbvwl.supabase.co/functions/v1/google-drive";
 }
 function toB64(bytes: Uint8Array) {
-  let binary = "";
-  bytes.forEach((byte) => binary += String.fromCharCode(byte));
-  return btoa(binary);
+  // Encode bounded chunks aligned to 3 bytes: no per-byte linked strings
+  // and no full-size intermediate binary string on the Edge runtime.
+  const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+  if (typeof native === "function") return native.call(bytes);
+  const parts: string[] = [];
+  const chunkSize = 24576;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + chunkSize))));
+  }
+  return parts.join("");
 }
 function fromB64(value: string) {
   return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
@@ -1393,6 +1400,27 @@ Deno.serve(async (request) => {
       const downloaded = await google(token, url);
       const declaredSize = Number(downloaded.headers.get("content-length") || meta.size || 0);
       if (declaredSize > 10 * 1024 * 1024) return response(413, { error: "drive_file_exceeds_10mb_ai_limit", file: meta }, origin);
+      // Stream the fixed institutional visual reference to the authenticated
+      // server caller. Keep JSON/base64 compatibility for existing clients.
+      if (id === "1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1" && body.visual_reference === true && body.binary_response === true) {
+        if (!isAdmin) return response(403, { error: "admin_required_for_visual_reference" }, origin);
+        if (!downloaded.body) return response(502, { error: "drive_file_empty" }, origin);
+        let received = 0;
+        const bounded = downloaded.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            received += chunk.byteLength;
+            if (received > 10 * 1024 * 1024) {
+              controller.error(new Error("drive_file_exceeds_10mb_ai_limit"));
+              return;
+            }
+            controller.enqueue(chunk);
+          },
+        }));
+        return new Response(bounded, {
+          status: 200,
+          headers: { "Content-Type": mimeType, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+        });
+      }
       const bytes = new Uint8Array(await downloaded.arrayBuffer());
       if (bytes.byteLength > 10 * 1024 * 1024) return response(413, { error: "drive_file_exceeds_10mb_ai_limit", file: meta }, origin);
       return response(200, { file: meta, mime_type: mimeType, content_base64: toB64(bytes) }, origin);
