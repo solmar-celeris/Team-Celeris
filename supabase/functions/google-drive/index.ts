@@ -232,10 +232,23 @@ Deno.serve(async (request) => {
         return result;
       };
       const plain=(xml:string)=>[...xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)].map(m=>decode(m[1])).join("");
-      const tokenPattern=/\{\{\s*[^{}\r\n]{1,120}\s*\}\}|\[\[?[A-ZÀ-Ú0-9_][A-ZÀ-Ú0-9_ .()/:-]{1,100}\]\]?/g;
+      const tokenPattern=/\{\{\s*[^{}\r\n]{1,120}\s*\}\}|\[\[?[A-ZÀ-ÖØ-Þa-zà-öø-ÿ0-9_][A-ZÀ-ÖØ-Þa-zà-öø-ÿ0-9_ .()/:-]{0,100}\]\]?/g;
+      const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+      // Recognize ordinary institutional minute labels, even without placeholder tokens.
+      const inlineLabels=/^(?:data(?: da reuni[aã]o)?|hor[aá]rio(?: da reuni[aã]o)?|local(?: da reuni[aã]o)?|participantes(?: presenciais| on[- ]line| remotos)?|presentes|ausentes|assunto(?: tratado)?|t[ií]tulo(?: da reuni[aã]o)?|nome da reuni[aã]o|autor(?:\(a\))?|respons[aá]vel|secret[aá]rio(?:\(a\))?|coordenador(?:\(a\))?|setor|n[uú]mero(?: da ata)?|dura[cç][aã]o|modalidade|data de elabora[cç][aã]o|elaborado por|revisado por|revisor(?:\(a\))?)$/i;
+      const sectionLabels=/^(?:pauta(?:s| da reuni[aã]o)?|observa[cç][oõ]es|discuss[oõ]es|delibera[cç][oõ]es|decis[oõ]es|encaminhamentos|pend[eê]ncias|a[cç][oõ]es|pr[oó]ximos passos|resolu[cç][aã]o|resolu[cç][oõ]es|conclus[aã]o|considera[cç][oõ]es finais|objetivo(?:s)?|desenvolvimento|registro da reuni[aã]o|resumo(?: da reuni[aã]o)?|assuntos(?: tratados)?|atividades|plano de a[cç][aã]o|respons[aá]veis e prazos)$/i;
+      const paragraphLabel=(text:string)=>{
+        const t=text.trim();
+        const m=t.match(/^([^:\r\n]{1,100}):\s*([\s\S]*)$/);
+        const name=(m?m[1]:t).trim().replace(/^\d+[.)]\s*/,"");
+        if(inlineLabels.test(name)&&(m||name.length===t.length))return {label:name,kind:"inline",prefix:m?t.slice(0,t.indexOf(":")+1):t+":",value:m?m[2]:""};
+        if(sectionLabels.test(name))return {label:name,kind:"section",prefix:m?t.slice(0,t.indexOf(":")+1):t,value:m?m[2]:""};
+        return null;
+      };
+      const paragraphs=(xml:string)=>tags(xml,"w:p").map(p=>({...p,text:plain(xml.slice(p.start,p.end)).trim()}));
       const markers=new Set<string>(),labels=new Set<string>();
       const xmls=new Map<string,string>();
-      const blank=(s:string)=>!s.trim()||/^[_ .-]{3,}$/.test(s.trim());
+      const blank=(s:string)=>!s.trim()||/^[_ .\-–…]{2,}$/.test(s.trim())||/^(?:preencher|a preencher|inserir|informar|digite|descrever|texto aqui|clique aqui)(?:[\s.:].*)?$/i.test(s.trim());
       const cells=(row:string)=>tags(row,"w:tc").map(c=>({...c,text:plain(row.slice(c.start,c.end)).trim()}));
       function scanRows(xml:string){
         const out:{label:string;start:number;end:number}[]=[];
@@ -256,12 +269,19 @@ Deno.serve(async (request) => {
       }
       for(const path of paths){
         const xml=await zip.file(path)!.async("string");xmls.set(path,xml);
-        for(const p of tags(xml,"w:p"))for(const m of plain(xml.slice(p.start,p.end)).matchAll(tokenPattern))markers.add(m[0]);
+        for(const p of paragraphs(xml))for(const m of p.text.matchAll(tokenPattern))markers.add(m[0]);
         for(const item of scanRows(xml))if(item.label.length<=120)labels.add(item.label);
+        for(const p of paragraphs(xml)){
+          const field=paragraphLabel(p.text);
+          if(!field)continue;
+          if([...p.text.matchAll(tokenPattern)].length)continue;
+          if([...labels].some(l=>norm(l).replace(/:$/,"")===norm(field.label)))continue;
+          labels.add(field.label);
+        }
       }
       const isPhoto=(l:string)=>/(?:IMAGEM|IMAGENS|FOTO|FOTOGRAF|REGISTRO.?FOTOGRAFICO)/i.test(l.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
       const modelLabels=[...new Set([...markers,...labels])].filter(l=>!isPhoto(l)).slice(0,100);
-      if(!modelLabels.length)return response(422,{error:"Não foram encontrados marcadores ou células de preenchimento no template da ata."},origin);
+      if(!modelLabels.length)return response(422,{error:"O modelo foi aberto, mas não contém rótulos reconhecíveis de ata. Use títulos como Data:, Participantes:, Pauta: ou Observações:, ou marcadores {{CAMPO}}.",detected_text:paragraphs(xmls.get("word/document.xml")||"").map(p=>p.text).filter(Boolean).slice(0,20)},origin);
       if(body.action==="inspect_ata_template")return response(200,{template_name:meta.name,labels:modelLabels},origin);
       if(body.parent_folder_id!==folderId)return response(400,{error:"Destino da ata deve ser a pasta institucional."},origin);
       const folder=await (await google(token,"https://www.googleapis.com/drive/v3/files/"+folderId+"?fields=id,mimeType,trashed")).json();
@@ -292,6 +312,21 @@ Deno.serve(async (request) => {
         }
         let i=0;return p.replace(/<w:t\b[^>]*>[\s\S]*?<\/w:t>/g,()=>'<w:t xml:space="preserve">'+xmlText(strings[i++])+"</w:t>");
       }
+      const paragraphRun=(value:string)=>'<w:r><w:t xml:space="preserve">'+xmlText(value)+'</w:t></w:r>';
+      const newParagraph=(value:string)=>'<w:p>'+paragraphRun(value)+'</w:p>';
+      function appendValue(p:string,value:string){return p.replace(/<\/w:p>$/,paragraphRun(value)+"</w:p>");}
+      function replaceInline(p:string,prefix:string,value:string){
+        const nodes=[...p.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)];
+        let remaining=prefix.length;
+        // Preserve the formatting of the label; remove only the previous value from text runs.
+        const trimmed=p.replace(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g,(_full,raw)=>{
+          const text=decode(raw),keep=text.slice(0,Math.max(0,remaining));
+          remaining-=keep.length;
+          return '<w:t xml:space="preserve">'+escape(keep)+'</w:t>';
+        });
+        const existing=plain(trimmed).trim();
+        return appendValue(trimmed,(existing.endsWith(":")?"":":")+" "+value);
+      }
       for(const [path,original] of xmls){
         let xml=original;
         for(const item of scanRows(xml).sort((a,b)=>b.start-a.start)){
@@ -305,6 +340,30 @@ Deno.serve(async (request) => {
         for(const p of tags(xml,"w:p").sort((a,b)=>b.start-a.start)){
           const originalP=xml.slice(p.start,p.end);
           if([...plain(originalP).matchAll(tokenPattern)].some(m=>values.has(m[0])||isPhoto(m[0])))xml=xml.slice(0,p.start)+replaceParagraph(originalP)+xml.slice(p.end);
+        }
+        // Fill plain text fields after marker/table processing. Do not duplicate
+        // fields already filled in tables or markers; preserve original headings and logos.
+        const ps=paragraphs(xml);
+        for(let i=ps.length-1;i>=0;i--){
+          const p=ps[i],f=paragraphLabel(p.text);
+          if(!f||filled.has(f.label)||!values.has(f.label))continue;
+          const value=values.get(f.label)!;
+          const source=xml.slice(p.start,p.end);
+          if(f.kind==="inline"||f.value){
+            const updated=replaceInline(source,f.prefix,value);
+            xml=xml.slice(0,p.start)+updated+xml.slice(p.end);
+          }else{
+            const next=ps[i+1];
+            // When a section has a blank paragraph immediately after it, reuse it.
+            // Otherwise insert a new paragraph after the heading, without deleting existing text.
+            if(next&&blank(next.text)&&!/<w:(?:drawing|pict|object|sectPr|fldChar)\b/.test(xml.slice(next.start,next.end))&&/^\s*$/.test(xml.slice(p.end,next.start))){
+              const target=xml.slice(next.start,next.end);
+              xml=xml.slice(0,next.start)+appendValue(target,value)+xml.slice(next.end);
+            }else{
+              xml=xml.slice(0,p.end)+newParagraph(value)+xml.slice(p.end);
+            }
+          }
+          filled.add(f.label);
         }
         zip.file(path,xml);
       }
