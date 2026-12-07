@@ -24,6 +24,15 @@ type MeetingsWorkspaceProps = {
   initialRoomId?: string | null;
 };
 
+export function MeetingSharingIndicator() {
+  const { isScreenShareEnabled } = useLocalParticipant();
+  return isScreenShareEnabled ? (
+    <div className="meetings-sharing-indicator" role="status" aria-live="polite">
+      <MonitorUp size={14} aria-hidden="true"/><span>Você está compartilhando sua tela</span>
+    </div>
+  ) : null;
+}
+
 export function MeetingVideoLayout() {
   const tracks = useTracks([
     { source: Track.Source.Camera, withPlaceholder: false },
@@ -144,10 +153,19 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
         if (!screenTrack) throw new Error('O navegador não retornou uma faixa de vídeo para compartilhar.');
 
         screenTrack.contentHint = 'detail';
-        await localParticipant.publishTrack(screenTrack, {
+        const publication = await localParticipant.publishTrack(screenTrack, {
           source: Track.Source.ScreenShare,
           name: 'team-celeris-screen-share',
         });
+        const clearEndedShare = () => {
+          const current = localParticipant.getTrackPublication(Track.Source.ScreenShare);
+          if (current !== publication || !publication.track) return;
+          void localParticipant.unpublishTrack(publication.track).catch((error) => {
+            console.error('Não foi possível limpar a captura encerrada.', error);
+          });
+        };
+        screenTrack.addEventListener('ended', clearEndedShare, { once: true });
+        if (screenTrack.readyState === 'ended') clearEndedShare();
       } else {
         await localParticipant.setScreenShareEnabled(false);
       }
@@ -187,7 +205,7 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
         {isCameraEnabled ? <Video size={22} strokeWidth={1.9} /> : <VideoOff size={22} strokeWidth={1.9} />}
         <span>{isCameraEnabled ? 'Câmera' : 'Ativar câmera'}</span>
       </button>
-      <button type="button" className={isScreenShareEnabled ? 'meetings-control is-active' : 'meetings-control'} aria-label={isScreenShareEnabled ? 'Parar compartilhamento' : 'Compartilhar tela'} aria-pressed={isScreenShareEnabled} disabled={screenShareBusy}
+      <button type="button" className={isScreenShareEnabled ? 'meetings-control meetings-control-share is-active' : 'meetings-control meetings-control-share'} aria-label={isScreenShareEnabled ? 'Parar compartilhamento' : 'Compartilhar tela'} aria-pressed={isScreenShareEnabled} disabled={screenShareBusy}
         onClick={() => void toggleScreenShare()}>
         <MonitorUp size={22} strokeWidth={1.9} /><span>{screenShareBusy ? 'Preparando…' : isScreenShareEnabled ? 'Parar tela' : 'Compartilhar'}</span>
       </button>
@@ -462,6 +480,7 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
           <MeetingControls onLeave={leaveRoom} onShareInvite={() => void copyInvite(activeRoom)} onEndMeeting={() => void endRoom()} onStartRecording={() => void startRecording()} onStopRecording={() => void stopRecording()} onDownloadRecording={() => void downloadRecording()} canEndMeeting={activeRoom.created_by === userId} inviteCopied={copiedRoomId === activeRoom.id} isRecording={Boolean(recording)} recordingBusy={recordingBusy} recordingReady={recordingReady} />
           <div className="meetings-video-area">
             <MeetingVideoLayout />
+            <MeetingSharingIndicator />
           </div>
           <RoomAudioRenderer />
         </LiveKitRoom>

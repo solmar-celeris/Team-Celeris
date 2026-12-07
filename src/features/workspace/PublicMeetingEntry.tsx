@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
 import { Video } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { MeetingControls, MeetingVideoLayout } from './MeetingsWorkspace';
+import { MeetingControls, MeetingVideoLayout, MeetingSharingIndicator } from './MeetingsWorkspace';
 import './meetings-workspace.css';
 
 export default function PublicMeetingEntry({ roomId }: { roomId: string }) {
@@ -38,7 +38,7 @@ export default function PublicMeetingEntry({ roomId }: { roomId: string }) {
           options={{ adaptiveStream: true, dynacast: true }}
           onDisconnected={() => setConnection(null)} className="meetings-livekit-room public-meetings-livekit-room meetings-teams-room">
           <MeetingControls variant="guest" onLeave={() => setConnection(null)} />
-          <div className="meetings-video-area"><MeetingVideoLayout /></div>
+          <div className="meetings-video-area"><MeetingVideoLayout /><MeetingSharingIndicator /></div>
           <RoomAudioRenderer />
         </LiveKitRoom>
       </main>
