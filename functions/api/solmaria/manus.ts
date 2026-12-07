@@ -11,7 +11,7 @@ const ataAnalysisSchema=object({detection:detectionSchema,source_analysis:object
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
 const updateSchema=object({content:str,notes:array(str)});
-type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat";labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>};
+type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat";labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string};
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));}
 async function signingKey(secret:string){return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
@@ -92,14 +92,14 @@ export function fieldLabels(layout:any,pop=false):string[]{
  return [...new Set<string>(labels)].slice(0,120);
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
-export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>){
+export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false){
  const parts=fileParts(attachments);
  const schema=kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
- const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:false,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
+ const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:instagramPublish,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
  if(typeof task.task_id!=="string"||!task.task_id)throw Error("A Manus não retornou o identificador da tarefa.");
- return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,confirmedFields,expires:Date.now()+3600000})};
+ return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,confirmedFields,instagramPublish,expires:Date.now()+3600000})};
 }
 // Native assistant messages retain the actual generated files. Structured extraction
 // is used only for template workflows; it cannot represent the attachment payloads.
@@ -148,13 +148,55 @@ export async function refreshChatFiles(secret:string,user:string,token:unknown){
  const result=await chatResult(secret,job.id);
  return {artifacts:result.artifacts};
 }
+async function instagramDraft(secret:string,job:Job){
+ const q="task_id="+encodeURIComponent(job.id);
+ const page=await api(secret,"task.listMessages?"+q+"&order=desc&limit=50&verbose=true");
+ const status=page.messages?.find((m:any)=>m.type==="status_update")?.status_update;
+ const detail=status?.status_detail;
+ if(status?.agent_status!=="waiting"||detail?.waiting_for_event_type!=="instagramCreateResult")return null;
+ const eventId=clean(detail.waiting_for_event_id,200);
+ if(!eventId||detail.confirm_input_schema?.properties?.accept?.type!=="boolean")return null;
+ let target=page.messages?.find((m:any)=>m.id===eventId);
+ if(!target?.tool_used?.result?.media){const fetched=await api(secret,"task.listMessages?"+q+"&verbose=true&start_event_id="+encodeURIComponent(eventId));target=fetched.messages?.find((m:any)=>m.id===eventId);}
+ const tool=target?.tool_used,media=tool?.result?.media;
+ if(tool?.tool!=="instagram"||media?.status!=="draft")return null;
+ const username=clean(media.author?.username,100),caption=clean(media.caption,10000),type=clean(media.type,50);
+ const raw=Array.isArray(media.mediaItems)?media.mediaItems:[];
+ const items=raw.map((m:any)=>({url:safeOutputUrl(m.mediaUrl),type:clean(m.type,30)}));
+ if(!username||!items.length||items.length>20||items.some((m:any)=>!m.url||!["image","video"].includes(m.type)))return null;
+ const preview={username,caption,type,items};
+ const digest=b64(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(JSON.stringify(preview)))));
+ return {eventId,digest,preview};
+}
+export async function confirmInstagram(secret:string,user:string,token:unknown,accept:unknown){
+ const job=await verify(secret,token,user);
+ if(job.kind!=="chat"||!job.instagramPublish||!job.eventId||!job.draftDigest||typeof accept!=="boolean")throw Error("Confirmação de publicação inválida.");
+ const detail=await api(secret,"task.detail?task_id="+encodeURIComponent(job.id));
+ if(detail.task?.status!=="waiting")throw Error("A publicação já não está aguardando confirmação. Confira a tarefa na Manus antes de repetir.");
+ const draft=await instagramDraft(secret,job);
+ if(!draft||draft.eventId!==job.eventId||draft.digest!==job.draftDigest)throw Error("A prévia foi alterada ou expirou. Confira a tarefa na Manus; nenhuma confirmação foi enviada.");
+ if(!accept){
+  // Instagram has no documented decline input: an ordinary message skips the pending action.
+  await api(secret,"task.sendMessage",{task_id:job.id,message:{content:"Não publique este rascunho. Encerre a tarefa sem qualquer publicação, envio, alteração externa ou agendamento."}});
+ }else{
+  const result=await api(secret,"task.confirmAction",{task_id:job.id,event_id:job.eventId,input:{accept:true}});
+  if(result.confirmed!==true)throw Error("A Manus não aceitou a confirmação. A publicação não foi confirmada.");
+ }
+ return {pending:true,job_token:await sign(secret,{...job,eventId:undefined,draftDigest:undefined,instagramPublish:false,expires:Date.now()+3600000})};
+}
 export async function pollManus(secret:string,user:string,token:unknown){
  const job=await verify(secret,token,user);
  const q="task_id="+encodeURIComponent(job.id);
  const detail=await api(secret,"task.detail?"+q);
  const status=detail.task?.status;
  if(status==="error"||status==="deleted")throw Error("A tarefa Manus falhou ou foi removida. Consulte os créditos e tente novamente.");
- if(status==="waiting")throw Error("A Manus solicitou uma intervenção. Revise o material de origem e tente novamente.");
+ if(status==="waiting"){
+  if(job.kind==="chat"&&job.instagramPublish){
+   const draft=await instagramDraft(secret,job);
+   if(draft)return {pending:false,instagram_approval:{...draft.preview,token:await sign(secret,{...job,eventId:draft.eventId,draftDigest:draft.digest,expires:Date.now()+3600000})}};
+  }
+  throw Error("A Manus solicitou uma intervenção que não pode ser aprovada aqui. Abra a tarefa na Manus para conferir; nenhuma confirmação automática foi enviada.");
+ }
  if(status!=="stopped"||detail.task?.has_running_background_jobs)return {pending:true};
  if(job.kind==="chat"){
   const result=await chatResult(secret,job.id);

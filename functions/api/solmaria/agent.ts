@@ -1,4 +1,4 @@
-import { inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const ATA_TEMPLATE="1xqDHpqavuCdvbpe-RQ92rmMhd9ILEzuK",ATA_DESTINATION="1Wi3C716LxJE9rbUSkaty2LJraV8SKtNq";
@@ -40,7 +40,7 @@ export async function onRequestPost({request,env}:Ctx){
   const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
   const status=await callDrive(base,auth,key,"status");
   const body=await request.json();
-  if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
+  if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
   if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE}));
   if(body.action==="inspect_pop"){
    const id="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
@@ -61,6 +61,11 @@ export async function onRequestPost({request,env}:Ctx){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    return out({connectors:await listManusConnectors(env.MANUS_API_KEY)});
   }
+  if(body.action==="instagram_confirm"){
+   if(status.can_manage!==true)return out({error:"Somente administradores podem publicar no Instagram."},403);
+   if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+   return out(await confirmInstagram(env.MANUS_API_KEY,identity.id,body.approval_token,body.accept));
+  }
   if(body.action==="chat"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    const message=typeof body.message==="string"?body.message.trim().slice(0,10000):"";
@@ -70,12 +75,15 @@ export async function onRequestPost({request,env}:Ctx){
    if(requested.length&&status.can_manage!==true)return out({error:"Somente administradores podem usar conectores externos."},403);
    if(requested.length&&body.confirm_connector_access!==true)return out({error:"Confirme o uso dos conectores nesta tarefa."},400);
    const connectors=await authorizedConnectors(env.MANUS_API_KEY,requested);
+   const available=connectors.length?await listManusConnectors(env.MANUS_API_KEY):[];
+   const instagramPublish=body.allow_instagram_publish===true&&connectors.length===1&&available.some((c:any)=>c.id===connectors[0]&&/^instagram(?:\s|$)/i.test(c.name));
+   if(body.allow_instagram_publish===true&&!instagramPublish)return out({error:"Selecione somente o conector Instagram institucional para preparar uma publicação."},400);
    const video=body.tool==="video";
    const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,2500)}));
    const context=JSON.stringify(history).slice(-7500);
-   const basePrompt="Você é a SolMarIA, assistente de propósito geral da equipe SolMar Celeris. Responda em português brasileiro. Execute o pedido usando as capacidades disponíveis na Manus: pesquisa em fontes públicas, cálculos, código, análise de dados, imagens, gráficos e criação de arquivos editáveis ou outros artefatos. Quando for solicitado um arquivo ou imagem, gere de fato o arquivo e entregue-o como anexo de saída da Manus, não apenas como descrição, código ou caminho local. Se a ferramenta ou o plano não permitir a tarefa, informe a limitação sem simular sucesso. Considere histórico, tarefas referenciadas e anexos como contexto. Cite fontes públicas quando pesquisar. Não invente dados da equipe. Não acesse contas privadas não autorizadas nem modifique arquivos externos. Arquivos de trabalho novos no ambiente da Manus são permitidos. Operações no Google Drive exigem seleção e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
-   const prompt=basePrompt+"\n"+(connectors.length?"Use somente os conectores habilitados para o pedido atual. Leia dados necessários e prepare rascunhos. Não publique, envie mensagens, altere ou exclua conteúdo externo nem agende ações. Ferramentas de geração de mídia podem criar novos arquivos de trabalho.":"Não use conectores privados.")+(video?"\nGere um vídeo real, preferencialmente MP4, com os recursos disponíveis na conta ou o conector de vídeo selecionado. Entregue como anexo nativo sem publicar. Se plano ou créditos impedirem, informe claramente; não substitua por roteiro ou simulação.":"");
-   return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token,connectors));
+   const basePrompt="Você é a SolMarIA, assistente de propósito geral da equipe SolMar Celeris. Responda em português brasileiro. Execute o pedido usando as capacidades disponíveis na Manus: pesquisa em fontes públicas, cálculos, código, análise de dados, imagens, gráficos e criação de arquivos editáveis ou outros artefatos. Quando for solicitado um arquivo ou imagem, gere de fato o arquivo e entregue-o como anexo de saída da Manus, não apenas como descrição, código ou caminho local. Se a ferramenta ou o plano não permitir a tarefa, informe a limitação sem simular sucesso. Considere histórico, tarefas referenciadas e anexos como contexto. Cite fontes públicas quando pesquisar. Não invente dados da equipe. Não acesse contas privadas não autorizadas. Alterações externas são proibidas, salvo a preparação de rascunho Instagram especificamente autorizada e sujeita à confirmação nativa. Arquivos de trabalho novos no ambiente da Manus são permitidos. Operações no Google Drive exigem seleção e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
+   const prompt=basePrompt+"\n"+(instagramPublish?"Use exclusivamente o conector Instagram selecionado. Se o pedido for publicar, prepare uma publicação real (mídia e legenda) pelo Instagram e PARE na confirmação nativa instagramCreateResult. Nunca publique por outro meio, não agende, não envie mensagens, não altere nem exclua publicações existentes. Aguarde o usuário aprovar o rascunho. Se não conseguir apresentar a confirmação nativa, deixe o conteúdo como rascunho e informe a limitação. Para pedidos de análise, apenas consulte os dados.":connectors.length?"Use somente os conectores habilitados para o pedido atual. Leia dados necessários e prepare rascunhos. Não publique, envie mensagens, altere ou exclua conteúdo externo nem agende ações. Ferramentas de geração de mídia podem criar novos arquivos de trabalho.":"Não use conectores privados.")+(video?"\nGere um vídeo real, preferencialmente MP4, com os recursos disponíveis na conta ou o conector de vídeo selecionado. Entregue como anexo nativo sem publicar. Se plano ou créditos impedirem, informe claramente; não substitua por roteiro ou simulação.":"");
+   return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token,connectors,undefined,instagramPublish));
   }
   if(body.action==="manus_poll"||body.action==="analyze_source"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
