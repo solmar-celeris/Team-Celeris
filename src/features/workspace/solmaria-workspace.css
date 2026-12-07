@@ -740,3 +740,27 @@
 .solmaria-prompt-analysis{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;border-radius:9px;background:var(--surface,#f2f5f9);font-size:12px}.solmaria-prompt-analysis>span{flex:1;min-width:160px}.solmaria-prompt-ai-label{margin-left:6px;color:#16734d!important;font-weight:700!important}.solmaria-prompt-template-status{font-size:12px;line-height:1.5;padding:10px;border:1px solid var(--line,#dce4ee);border-radius:8px;margin:0}.solmaria-prompt-group{display:block;letter-spacing:.08em;font-size:10px;color:#075c9e;margin:7px 0 4px}.solmaria-prompt-fields>.solmaria-task-field:has(.solmaria-prompt-group){grid-column:1/-1}
 
 .solmaria-connected-shortcuts{display:flex;flex-direction:column;gap:5px;min-width:0}.solmaria-connected-shortcuts>small{font-size:10px;font-weight:650;color:var(--muted,#64748b)}.solmaria-connected-shortcuts .solmaria-chat-shortcuts{padding-bottom:6px;align-items:center}.solmaria-connected-shortcuts button{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}.solmaria-connected-shortcuts button[aria-pressed=true]{border-color:#075c9e;background:#075c9e12;color:var(--accent,#075c9e)}
+
+/* Keep the composer inside the available workspace height. Only the thread
+   and bounded attachment strip scroll, with a composer overflow fallback. */
+.solmaria-chat-main{min-height:0;overflow:hidden}
+.solmaria-chat-scroll{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain}
+.solmaria-chat-bottom{flex:0 1 auto;min-height:0;max-height:78%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+.solmaria-chat-composer{min-width:0;min-height:0}
+.solmaria-chat-composer .solmaria-chat-files{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:8px;max-width:100%;max-height:clamp(84px,23dvh,150px);overflow:auto;overscroll-behavior:contain;padding:3px 2px 5px;scrollbar-width:thin}
+.solmaria-chat-composer .solmaria-chat-pending-file{position:relative;flex:0 0 152px;width:152px;min-width:0}
+.solmaria-chat-composer .solmaria-chat-pending-file>.solmaria-chat-icon{position:absolute;right:4px;top:4px;z-index:1;background:var(--card,#fff);border:1px solid var(--line,#dce4ee);border-radius:50%;width:24px;height:24px;box-shadow:0 1px 5px #0002}
+.solmaria-chat-composer .solmaria-chat-artifact{margin:0!important;padding:6px;gap:4px;max-width:100%!important}
+.solmaria-chat-composer .solmaria-chat-artifact img,.solmaria-chat-composer .solmaria-chat-artifact video{width:100%;height:clamp(50px,12dvh,78px);max-height:78px!important;object-fit:contain}
+.solmaria-chat-composer .solmaria-chat-artifact audio{width:100%;height:32px}
+.solmaria-chat-composer .solmaria-chat-artifact-link{gap:4px;padding:3px 0;font-size:10px;min-width:0}
+.solmaria-chat-composer .solmaria-chat-artifact-link span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.solmaria-chat-composer .solmaria-chat-artifact-link svg{width:12px;height:12px;flex-shrink:0}
+.solmaria-chat-composer .solmaria-chat-artifact iframe{height:120px!important}
+.solmaria-chat-composer .solmaria-chat-artifact pre{max-height:100px!important;margin:0}
+.solmaria-chat-composer .solmaria-chat-artifact button{font-size:10px;padding:5px 22px 5px 5px}
+.solmaria-chat-composer textarea,.solmaria-chat-composer:has(.solmaria-chat-selected) textarea{min-height:48px;max-height:clamp(64px,23dvh,180px);overflow-y:auto;resize:vertical}
+.solmaria-chat-composer-actions{min-height:38px}
+.solmaria-chat-bottom .solmaria-task-error{margin:4px 0;padding:6px 8px;max-height:76px;overflow:auto}
+@media(max-width:760px){.solmaria-chat-bottom{max-height:80%}.solmaria-chat-composer .solmaria-chat-pending-file{flex-basis:124px;width:124px}.solmaria-chat-composer .solmaria-chat-artifact img,.solmaria-chat-composer .solmaria-chat-artifact video{height:60px}.solmaria-chat-composer textarea,.solmaria-chat-composer:has(.solmaria-chat-selected) textarea{max-height:clamp(64px,20dvh,132px)}}
+@media(max-height:550px){.solmaria-chat-bottom{max-height:88%}.solmaria-chat-composer .solmaria-chat-files{max-height:100px}.solmaria-chat-composer textarea,.solmaria-chat-composer:has(.solmaria-chat-selected) textarea{max-height:80px}.solmaria-chat-disclaimer,.solmaria-prompt-review-hint{margin:3px 0}}
