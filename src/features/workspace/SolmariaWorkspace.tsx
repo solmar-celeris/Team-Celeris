@@ -176,12 +176,12 @@ function defaultInstructions(taskType: TaskType, documentType: string) {
 
 function taskGuidance(taskType: TaskType) {
   const guidance: Record<TaskType, string> = {
-    create_document: "A SolMarIA vai preparar o documento ou apresentação usando o template obrigatório, as instruções editáveis e os anexos selecionados.",
-    update_document: "A SolMarIA vai alterar somente o documento selecionado e os trechos descritos nas instruções. As demais partes devem ser preservadas.",
-    create_folder: "A SolMarIA vai criar somente a pasta com o nome informado, dentro da pasta de destino selecionada.",
-    rename_file: "A SolMarIA vai renomear somente o item selecionado, usando o novo nome informado.",
-    move_file: "A SolMarIA vai mover somente o item selecionado para a pasta de destino escolhida.",
-    trash_file: "A SolMarIA vai enviar somente o item selecionado para a lixeira do Drive, sem exclusão permanente.",
+    create_document: "A SolMar.IA vai preparar o documento ou apresentação usando o template obrigatório, as instruções editáveis e os anexos selecionados.",
+    update_document: "A SolMar.IA vai alterar somente o documento selecionado e os trechos descritos nas instruções. As demais partes devem ser preservadas.",
+    create_folder: "A SolMar.IA vai criar somente a pasta com o nome informado, dentro da pasta de destino selecionada.",
+    rename_file: "A SolMar.IA vai renomear somente o item selecionado, usando o novo nome informado.",
+    move_file: "A SolMar.IA vai mover somente o item selecionado para a pasta de destino escolhida.",
+    trash_file: "A SolMar.IA vai enviar somente o item selecionado para a lixeira do Drive, sem exclusão permanente.",
   };
   return guidance[taskType];
 }
@@ -307,7 +307,7 @@ export default function SolmariaWorkspace({
       body: JSON.stringify(data),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || "A SolMarIA não conseguiu preparar a tarefa.");
+    if (!response.ok) throw new Error(result.error || "A SolMar.IA não conseguiu preparar a tarefa.");
     return result;
     };
     const initial = await send(payload);
@@ -650,7 +650,7 @@ export default function SolmariaWorkspace({
         setPrepareMessage(String(result.message || "A tarefa precisa de mais informações."));
         return;
       }
-      if (!result.proposal) throw new Error("A SolMarIA não retornou uma tarefa para revisão.");
+      if (!result.proposal) throw new Error("A SolMar.IA não retornou uma tarefa para revisão.");
       setProposal(result.proposal as Proposal);
       setPrepareMessage(String(result.message || "Revise os dados antes de executar."));
       setStep("review");
@@ -700,11 +700,11 @@ export default function SolmariaWorkspace({
   const isTargetFolderAllowed = taskType !== "update_document";
 
   return (
-    <section className="solmaria-task-page" aria-label="SolMarIA Drive">
+    <section className="solmaria-task-page" aria-label="SolMar.IA Drive">
       <header className="solmaria-task-header">
         <div className="solmaria-task-brand">
           <span><Bot size={23} /></span>
-          <div><h1>SolMarIA</h1><small>AGENTE DE AUTOMAÇÃO DO DRIVE</small></div>
+          <div><h1>SolMar.IA</h1><small>AGENTE DE AUTOMAÇÃO DO DRIVE</small></div>
         </div>
         <div className="solmaria-task-header-actions">
           <span className={"solmaria-task-status " + (connected ? "is-connected" : "is-offline")}>
@@ -728,7 +728,7 @@ export default function SolmariaWorkspace({
               Conectar Drive
             </button>
           )}
-          {onClose && <button type="button" className="solmaria-task-close" onClick={onClose} title="Fechar SolMarIA" aria-label="Fechar SolMarIA"><X size={20} /></button>}
+          {onClose && <button type="button" className="solmaria-task-close" onClick={onClose} title="Fechar SolMar.IA" aria-label="Fechar SolMar.IA"><X size={20} /></button>}
         </div>
       </header>
 
@@ -771,7 +771,7 @@ export default function SolmariaWorkspace({
                       <span className="solmaria-source-step">1</span>
                       <div>
                         <b>Comece pelo arquivo de origem</b>
-                        <small>Envie o material primeiro. A SolMarIA vai identificar o assunto, título, setor e tipo de documento antes de mostrar as demais opções.</small>
+                        <small>Envie o material primeiro. A SolMar.IA vai identificar o assunto, título, setor e tipo de documento antes de mostrar as demais opções.</small>
                       </div>
                     </div>
                     <input ref={attachmentInput} type="file" hidden multiple onChange={event => addAttachments(event.target.files)} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*" />
@@ -1028,7 +1028,7 @@ export default function SolmariaWorkspace({
                       <small>Texto sugerido automaticamente. Você pode editar livremente antes de preparar.</small>
                       <button type="button" onClick={() => { setInstructions(defaultInstructions(taskType, documentType)); setInstructionsCustomized(false); }}>Restaurar padrão</button>
                     </div>
-                    <textarea required rows={6} maxLength={12000} value={instructions} onChange={event => { setInstructions(event.target.value); setInstructionsCustomized(true); }} placeholder="Personalize o que a SolMarIA deve fazer." />
+                    <textarea required rows={6} maxLength={12000} value={instructions} onChange={event => { setInstructions(event.target.value); setInstructionsCustomized(true); }} placeholder="Personalize o que a SolMar.IA deve fazer." />
                   </div>
                 )}
 

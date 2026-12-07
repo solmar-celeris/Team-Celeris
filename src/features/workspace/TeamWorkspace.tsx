@@ -129,7 +129,7 @@ const workspaceTabs: { id: WorkspaceTab; label: string; icon: WorkspaceTabIcon }
   { id: 'manual', label: 'Normas', icon: BookOpen },
   { id: 'inventory', label: 'Inventário', icon: Package },
   { id: 'ecoceleris', label: 'BSC Sustentável', icon: Leaf },
-  { id: 'solmaria', label: 'SolMarIA', icon: Bot },
+  { id: 'solmaria', label: 'SolMar.IA', icon: Bot },
 ];
 
 const defaultFilters: FilterState = {
@@ -505,7 +505,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     : tab === 'manual' ? 'Normas'
     : tab === 'inventory' ? 'Inventário'
     : tab === 'ecoceleris' ? 'BSC Sustentável'
-    : tab === 'solmaria' ? 'SolMarIA'
+    : tab === 'solmaria' ? 'SolMar.IA'
     : 'Workspace';
 
   async function sendHelpMessage(rawQuestion: string) {
@@ -1376,7 +1376,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             : tab === 'inventory'
                 ? { kicker: 'ADMINISTRAÇÃO E PATRIMÔNIO', title: 'Inventário', subtitle: 'Controle de equipamentos permanentes e materiais de consumo.' }
                 : tab === 'solmaria'
-                  ? { kicker: 'INTELIGÊNCIA OPERACIONAL', title: 'SolMarIA', subtitle: 'Agente inteligente para analisar informações, organizar evidências e executar tarefas no ambiente institucional.' }
+                  ? { kicker: 'INTELIGÊNCIA OPERACIONAL', title: 'SolMar.IA', subtitle: 'Agente inteligente para analisar informações, organizar evidências e executar tarefas no ambiente institucional.' }
                   : { kicker: 'DOCUMENTAÇÃO DA EQUIPE', title: 'Documentação', subtitle: 'Consulte as normas de conduta e os manuais de funções de todas as áreas em um único lugar.' };
 
   const contextualPageHeading = tab === 'manual'
@@ -1512,7 +1512,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" role="menuitem" className={`workspace-more-desktop-only ${tab === 'manual' ? 'is-active' : ''}`} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
         <button type="button" role="menuitem" className={tab === 'inventory' ? 'is-active' : ''} aria-current={tab === 'inventory' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Inventário</button>
         <button type="button" role="menuitem" className={tab === 'ecoceleris' ? 'is-active' : ''} aria-current={tab === 'ecoceleris' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('ecoceleris'); }}><Leaf/> BSC Sustentável</button>
-        <button type="button" role="menuitem" className={`workspace-more-mobile-only ${tab === 'solmaria' ? 'is-active' : ''}`} aria-current={tab === 'solmaria' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('solmaria'); }}><Bot/> SolMarIA</button>
+        <button type="button" role="menuitem" className={`workspace-more-mobile-only ${tab === 'solmaria' ? 'is-active' : ''}`} aria-current={tab === 'solmaria' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('solmaria'); }}><Bot/> SolMar.IA</button>
       </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />

@@ -130,7 +130,7 @@ function buildLatexSource(
   sector: string,
 ) {
   const lines = [
-    "% SolMarIA · editor de conteúdo para o template institucional",
+    "% SolMar.IA · editor de conteúdo para o template institucional",
     "% Edite o segundo argumento de cada \\CelerisField para alterar o documento.",
     "% A prévia à direita é sincronizada quando você aplica a fonte.",
     "\\documentclass[12pt,a4paper]{article}",
@@ -261,7 +261,7 @@ export default function SolmariaDocumentStudio({
   return (
     <section className="solmaria-studio" aria-label="Editor LaTeX e prévia do documento">
       <div className="solmaria-studio-topbar">
-        <span>EDITOR LATEX · SOLMARIA</span>
+        <span>EDITOR LATEX · SOLMAR.IA</span>
         <span>FONTE EDITÁVEL · PRÉVIA DO TEMPLATE AO LADO</span>
       </div>
       <div className="solmaria-studio-grid">

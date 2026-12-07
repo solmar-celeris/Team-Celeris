@@ -300,14 +300,14 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
   const scanPercent = scan ? Math.min(100, Math.round((scan.processed_folders / Math.max(1, scan.total_folders)) * 100)) : 0;
   return <section className={embedded ? "drive-agent-embedded" : "drive-agent-overlay"} role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : "true"} aria-labelledby="drive-agent-title">
     <div className="drive-agent-window">
-      <header className="drive-agent-header"><div className="drive-agent-brand"><span><FolderOpen size={20}/></span><div><p>TEAM CELERIS</p><h2 id="drive-agent-title">SolMarIA Drive</h2></div></div>{!embedded && <button className="drive-agent-close" type="button" onClick={onClose} aria-label="Fechar"><X size={20}/></button>}</header>
+      <header className="drive-agent-header"><div className="drive-agent-brand"><span><FolderOpen size={20}/></span><div><p>TEAM CELERIS</p><h2 id="drive-agent-title">SolMar.IA Drive</h2></div></div>{!embedded && <button className="drive-agent-close" type="button" onClick={onClose} aria-label="Fechar"><X size={20}/></button>}</header>
       <div className="drive-agent-body">
         {loading ? <div className="drive-agent-loading"><LoaderCircle className="is-spinning"/> Verificando conexão…</div> : connected ? <>
           <div className="drive-agent-connection"><div><span className="drive-agent-status"><i/> DRIVE INSTITUCIONAL CONECTADO</span><strong>{googleEmail || "Conta Google institucional"}</strong></div></div>
 
           <section className="drive-agent-editor" style={{ marginBottom: 18 }}>
             <div className="drive-agent-section-heading"><div><p>MOTOR DE VARREDURA</p><h3>Trabalhar sobre uma pasta inteira</h3></div><ScanSearch size={20}/></div>
-            <p style={{ margin: "0 0 12px", color: "var(--muted)", fontSize: 11, lineHeight: 1.55 }}>Selecione uma pasta institucional. A SolMarIA percorrerá todas as subpastas e criará um índice dos arquivos encontrados, sem mover, renomear ou apagar os originais.</p>
+            <p style={{ margin: "0 0 12px", color: "var(--muted)", fontSize: 11, lineHeight: 1.55 }}>Selecione uma pasta institucional. A SolMar.IA percorrerá todas as subpastas e criará um índice dos arquivos encontrados, sem mover, renomear ou apagar os originais.</p>
             <form className="drive-agent-search" onSubmit={(event) => { event.preventDefault(); void loadFolders(); }}>
               <Search size={16}/><input value={folderSearch} onChange={(event) => setFolderSearch(event.target.value)} placeholder="Pesquisar pasta pelo nome…"/>
               <button type="submit" disabled={folderBusy}>{folderBusy ? "Buscando…" : "Listar pastas"}</button>
@@ -359,7 +359,7 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
                     {action.result && <small className="drive-agent-help">Concluída no Drive: {String(action.result.name || action.result.id || "registro salvo")}</small>}
                   </div>)}
                 </div>}
-                {analysisMarkdown && <article style={{ marginTop: 13, padding: 13, border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }}><b style={{ fontSize: 12 }}>Análise da SolMarIA</b><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", font: "11px/1.6 inherit", color: "var(--ink)" }}>{analysisMarkdown}</pre></article>}
+                {analysisMarkdown && <article style={{ marginTop: 13, padding: 13, border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }}><b style={{ fontSize: 12 }}>Análise da SolMar.IA</b><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", font: "11px/1.6 inherit", color: "var(--ink)" }}>{analysisMarkdown}</pre></article>}
               </div>}
             </div>}
           </section>
@@ -373,7 +373,7 @@ export default function DriveAgentPanel({ client, isAdmin, embedded = false, onC
               <div className="drive-agent-section-heading"><div><p>{selected.mimeType === "application/vnd.google-apps.document" ? "EDIÇÃO" : "VISUALIZAÇÃO"}</p><h3>{selected.name}</h3></div>{selected.webViewLink && <a href={selected.webViewLink} target="_blank" rel="noreferrer">Abrir no Drive</a>}</div>
               <textarea value={content} onChange={(event) => setContent(event.target.value)} readOnly={selected.mimeType !== "application/vnd.google-apps.document"} aria-label="Conteúdo do documento"/>
               {selected.mimeType === "application/vnd.google-apps.document" && <button type="button" className="drive-agent-primary" onClick={() => void saveDocument()} disabled={busy}><Save size={16}/> Salvar alterações</button>}
-              <small className="drive-agent-help">{selected.mimeType === "application/vnd.google-apps.document" ? "Documento editável diretamente pela SolMarIA." : "Pré-visualização somente para leitura. Abra no Google Drive para editar ou trabalhar com recursos específicos do formato."}</small>
+              <small className="drive-agent-help">{selected.mimeType === "application/vnd.google-apps.document" ? "Documento editável diretamente pela SolMar.IA." : "Pré-visualização somente para leitura. Abra no Google Drive para editar ou trabalhar com recursos específicos do formato."}</small>
             </> : <>
               <div className="drive-agent-section-heading"><div><p>CRIAÇÃO</p><h3>Novo documento</h3></div><FilePlus2 size={19}/></div>
               <form className="drive-agent-create-form" onSubmit={(event) => void createDocument(event)}>
