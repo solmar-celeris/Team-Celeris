@@ -36,7 +36,8 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  const [error,setError]=useState("");
  const documentType=initial.current.fields.find(f=>f.label==="Tipo de documento")?.value;
  const pop=documentType==="POP";
- const documentForm=Boolean(documentType)||initial.current.fields.some(f=>f.label==="Documento a atualizar (link)");
+ const createDocument=Boolean(documentType);
+ const documentForm=createDocument||initial.current.fields.some(f=>f.label==="Documento a atualizar (link)");
  const [analysisState,setAnalysisState]=useState<"idle"|"running"|"done"|"error">("idle");
  const [analysisMessage,setAnalysisMessage]=useState("");
  const [autoLabels,setAutoLabels]=useState<string[]>([]);
@@ -96,15 +97,13 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    const result=await requestRef.current({action:"analyze_source",document_type:documentType,attachments:encoded});
    if(run!==analysisVersion.current)return;
    const d=result.detection||{},source=result.source_analysis||{},p=result.pop_fields||{};
-   const sector=sectors.find(s=>s.toLocaleLowerCase("pt-BR")===String(d.sector||"").toLocaleLowerCase("pt-BR"))||"";
    const suggestions:Record<string,unknown>={
     "TÍTULO":d.procedure_title||d.title,"Título":d.meeting_name||d.document_title||d.title,
     "NÚMERO":d.document_number,"OBJETIVO":source.objective||d.objective,
-    "Data":pop?p.date:d.meeting_date,"Data da reunião":d.meeting_date,
+    "Data":pop?undefined:d.meeting_date,"Data da reunião":d.meeting_date,
     "Destaques":p.highlights,"Motivação":p.motivation,"Autor(a)":d.author,"Revisor(a)":d.reviewer,
     "Documento":p.related_document,"Link de acesso":p.reference_link||d.reference_link,"Link de referência":d.reference_link,
-    "PROCEDIMENTOS":Array.isArray(source.procedure_steps)?source.procedure_steps.filter((x:unknown)=>typeof x==="string"&&x.trim()).map((x:string,i:number)=>/^\s*\d+[.)-]\s/.test(x)?x:(i+1)+". "+x).join("\n"):"",
-    "Setor":sector
+    "PROCEDIMENTOS":Array.isArray(source.procedure_steps)?source.procedure_steps.filter((x:unknown)=>typeof x==="string"&&x.trim()).map((x:string,i:number)=>/^\s*\d+[.)-]\s/.test(x)?x:(i+1)+". "+x).join("\n"):""
    };
    const valid=(v:unknown)=>typeof v==="string"&&!!v.trim()&&!/^(?:\[.*\]|não informado|não identificad[oa]|n\/a|a informar|indefinido)$/i.test(v.trim());
    const labels=initial.current.fields.filter(f=>!manualFields.current.has(f.label)&&valid(suggestions[f.label])).map(f=>f.label);
@@ -152,10 +151,26 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
   const value=label==="Pasta de destino (link)"?"https://drive.google.com/drive/folders/"+item.id:item.webViewLink||"https://drive.google.com/open?id="+item.id;
   update(picker,value);closePicker();
  }
+ const fieldValue=(label:string)=>fields.find(f=>f.label.toLocaleLowerCase("pt-BR")===label.toLocaleLowerCase("pt-BR"))?.value.trim()||"";
+ const selectedSector=fieldValue("Setor");
+ const documentTitle=fieldValue("Título");
+ const validTitle=!!documentTitle&&!/^(?:\[.*\]|não informado|não identificad[oa]|a informar|indefinido|n\/a)$/i.test(documentTitle);
+ const cleanName=(v:string)=>v.trim().replace(/[\\/:*?"<>|]/g," ").replace(/\s+/g," ").replace(/-+/g,"-").replace(/^[ ._-]+|[ ._-]+$/g,"").slice(0,140);
+ const versionDigits=fieldValue("Versão do arquivo").toLowerCase().replace(/^v/,"");
+ const outputName=pop&&sectors.includes(selectedSector)&&validTitle&&cleanName(documentTitle)&&/^\d{1,3}$/.test(versionDigits)?["POP",selectedSector,cleanName(documentTitle),"v"+versionDigits.padStart(2,"0")].join(" - "):"";
  function submit(e:FormEvent){
   e.preventDefault();
   if(picker!==null)return;
   if(analysisState==="running"){setError("Aguarde a análise ou interrompa o preenchimento automático antes de gerar o prompt.");return;}
+  if(createDocument&&!sectors.includes(selectedSector)){setError("Selecione o setor responsável. Ele será incluído no nome do arquivo.");return;}
+  if(createDocument&&(!validTitle||!cleanName(documentTitle))){setError("Confira ou preencha o título do documento.");return;}
+  if(pop){
+   const match=fieldValue("Data").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+   const iso=match?match[3]+"-"+match[2]+"-"+match[1]:"";
+   const date=new Date(iso+"T00:00:00Z");
+   if(!match||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso){setError("Informe uma data válida no formato DD/MM/AAAA.");return;}
+   if(!/^\d{1,3}$/.test(versionDigits)){setError("Informe uma versão válida, por exemplo v01.");return;}
+  }
   if(!instructions.trim()){setError("Informe as instruções da tarefa.");return;}
   const invalid=fields.find(f=>isDrive(f.label)&&f.value.trim()&&!validLink(f.value.trim()));
   if(invalid){setError("Confira o link do Google Drive em "+invalid.label+".");return;}
@@ -181,12 +196,15 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    </section>
    {pop&&<p className="solmaria-prompt-template-status" role="status">{templateStatus||"Template institucional de POP predefinido."}</p>}
    <div className="solmaria-prompt-fields">
-    {fields.map((f,i)=><div key={i} className={"solmaria-task-field"+(isLong(f.label)||isDrive(f.label)?" solmaria-prompt-full":"")}>\n     {pop&&({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]&&<strong className="solmaria-prompt-group">{({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]}</strong>}
-     <label htmlFor={"solmaria-prompt-field-"+i}>{f.label} {autoLabels.includes(f.label)&&<small className="solmaria-prompt-ai-label">Sugerido pela IA</small>}</label>
-     {f.label==="Setor"?<select id={"solmaria-prompt-field-"+i} value={f.value===auto?"":f.value} onChange={e=>update(i,e.target.value||auto)}><option value="">Identificar automaticamente</option>{sectors.map(s=><option key={s}>{s}</option>)}</select>:f.label==="Tipo de documento"?<input id={"solmaria-prompt-field-"+i} value={f.value} readOnly/>:isLong(f.label)?<textarea id={"solmaria-prompt-field-"+i} rows={3} value={f.value} onChange={e=>update(i,e.target.value)}/>:<div className={isDrive(f.label)?"solmaria-prompt-link-row":""}><input id={"solmaria-prompt-field-"+i} value={f.value===auto?"":f.value} placeholder={f.value===auto?"Identificar automaticamente":isDrive(f.label)?"Cole o link ou escolha no Drive":""} readOnly={pop&&f.label==="Template (link)"} onChange={e=>update(i,e.target.value)} />{isDrive(f.label)&&!(pop&&f.label==="Template (link)")&&<button type="button" className="solmaria-task-secondary" disabled={!connected} onClick={()=>openPicker(i)}><Folder size={15}/> Escolher no Drive</button>}</div>}
+    {fields.map((f,i)=><div key={i} className={"solmaria-task-field"+(isLong(f.label)||isDrive(f.label)?" solmaria-prompt-full":"") }>
+     {pop&&({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]&&<strong className="solmaria-prompt-group">{({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]}</strong>}
+     <label htmlFor={"solmaria-prompt-field-"+i}>{f.label==="Setor"&&createDocument?"Setor responsável (obrigatório; usado no nome do arquivo)":f.label} {autoLabels.includes(f.label)&&<small className="solmaria-prompt-ai-label">Sugerido pela IA</small>}</label>
+     {f.label==="Setor"?<select id={"solmaria-prompt-field-"+i} required={createDocument} value={sectors.includes(f.value)?f.value:""} onChange={e=>update(i,e.target.value)}><option value="">{createDocument?"Selecione o setor":"Selecione o setor (opcional)"}</option>{sectors.map(s=><option key={s}>{s}</option>)}</select>:f.label==="Tipo de documento"?<input id={"solmaria-prompt-field-"+i} value={f.value} readOnly/>:isLong(f.label)?<textarea id={"solmaria-prompt-field-"+i} rows={3} value={f.value} onChange={e=>update(i,e.target.value)}/>:<div className={isDrive(f.label)?"solmaria-prompt-link-row":""}><input id={"solmaria-prompt-field-"+i} value={f.value===auto?"":f.value} placeholder={f.value===auto?"Identificar automaticamente":isDrive(f.label)?"Cole o link ou escolha no Drive":""} readOnly={pop&&f.label==="Template (link)"} onChange={e=>update(i,e.target.value)} />{isDrive(f.label)&&!(pop&&f.label==="Template (link)")&&<button type="button" className="solmaria-task-secondary" disabled={!connected} onClick={()=>openPicker(i)}><Folder size={15}/> Escolher no Drive</button>}</div>}
+     {pop&&f.label==="Data"&&<small>Data do dia, no formato DD/MM/AAAA (horário de Brasília). Não é alterada pela análise dos anexos.</small>}
      {f.label==="Template (link)"&&f.value.includes("1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl")&&<small>Modelo institucional de POP predefinido.</small>}
     </div>)}
    </div>
+   {pop&&<div className="solmaria-prompt-template-status"><strong>Nome do arquivo de saída</strong><p>{outputName||"Selecione o setor e confira o título para gerar o nome padronizado."}</p></div>}
    <label className="solmaria-task-field"><span>Instruções do prompt</span><textarea rows={5} value={instructions} onChange={e=>setInstructions(e.target.value)}/></label>
    {error&&<p className="solmaria-task-error" role="alert">{error}</p>}
    <footer className="solmaria-task-form-footer"><button type="button" className="solmaria-task-secondary" onClick={onCancel}>Cancelar</button><button type="submit" className="solmaria-task-primary" disabled={analysisState==="running"}>Gerar prompt para conferência <ChevronRight size={16}/></button></footer>

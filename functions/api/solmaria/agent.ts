@@ -91,7 +91,9 @@ export async function onRequestPost({request,env}:Ctx){
    const instructions=typeof body.instructions==="string"?body.instructions.trim().slice(0,12000):"";
    const requestedName=typeof body.desired_name==="string"?body.desired_name.trim().slice(0,180):"";
    const documentType=String(body.document_type||"documento livre").slice(0,80);
-   const sector=String(body.sector||"").slice(0,80);
+   const sectorInput=String(body.sector||"").trim().slice(0,80);
+   const sector=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"].find(s=>s.toLocaleLowerCase("pt-BR")===sectorInput.toLocaleLowerCase("pt-BR"))||"";
+   if(taskType==="create_document"&&!sector)return out({error:"Selecione um dos seis setores oficiais no formulário."},400);
    const naming=body.naming&&typeof body.naming==="object"?body.naming:{};
    const desiredName=taskType==="create_document"?buildOutputFileName(documentType,sector,naming):requestedName;
    const destinationId=validId(body.destination_folder_id)?String(body.destination_folder_id):"";

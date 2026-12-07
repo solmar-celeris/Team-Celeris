@@ -15,9 +15,9 @@ const POP_TEMPLATE="https://docs.google.com/document/d/1etM_QvF7uC42J1L5LQ0enhns
 const sectors=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"];
 function promptFor(s:Suggestion){
  if(s.task==="update_document")return s.prompt+"\n\nDocumento a atualizar (link): \nSetor: \nAlterações solicitadas: ";
- if(s.documentType==="POP")return s.prompt+" Preserve a logo, tabelas, cabeçalho e ordem dos campos do template original. Utilize os valores conferidos no prompt, inclusive PROCEDIMENTOS, sem criar campos adicionais.\n\nTipo de documento: POP\nTÍTULO: [identificar pelo material ou informar]\nNÚMERO: \nOBJETIVO: \nRev.: 01\nData: \nDestaques: \nMotivação: \nAutor(a): \nRevisor(a): \nDocumento: \nLink de acesso: \nPROCEDIMENTOS: \nSetor: [identificar pelo material ou informar]\nVersão do arquivo: v01\nTemplate (link): "+POP_TEMPLATE+"\nPasta de destino (link): \nInformações adicionais: ";
+ if(s.documentType==="POP")return s.prompt+" Preserve a logo, tabelas, cabeçalho e ordem dos campos do template original. Utilize os valores conferidos no prompt, inclusive PROCEDIMENTOS, sem criar campos adicionais.\n\nTipo de documento: POP\nTÍTULO: [identificar pelo material ou informar]\nNÚMERO: \nOBJETIVO: \nRev.: 01\nData: "+todayBR()+"\nDestaques: \nMotivação: \nAutor(a): \nRevisor(a): \nDocumento: \nLink de acesso: \nPROCEDIMENTOS: \nSetor: \nVersão do arquivo: v01\nTemplate (link): "+POP_TEMPLATE+"\nPasta de destino (link): \nInformações adicionais: ";
  const meeting=s.documentType==="Ata de reunião"||s.documentType==="Apresentação PowerPoint";
- return s.prompt+"\n\nTipo de documento: "+s.documentType+"\nSetor: [identificar pelo material ou informar]\nTítulo: [identificar pelo material ou informar]"+(meeting?"\nData da reunião: ":"\nData: ")+"\nAutor(a): \nRevisor(a): \nLink de referência: \nTemplate (link): "+""+"\nPasta de destino (link): \nInformações adicionais: ";
+ return s.prompt+"\n\nTipo de documento: "+s.documentType+"\nSetor: \nTítulo: [identificar pelo material ou informar]"+(meeting?"\nData da reunião: ":"\nData: ")+"\nAutor(a): \nRevisor(a): \nLink de referência: \nTemplate (link): "+""+"\nPasta de destino (link): \nInformações adicionais: ";
 }
 const popDocumentLabels=["TÍTULO","NÚMERO","OBJETIVO","Rev.","Data","Destaques","Motivação","Autor(a)","Revisor(a)","Documento","Link de acesso","PROCEDIMENTOS"];
 const popFieldBoundaries=[...popDocumentLabels,"Tipo de documento","Setor","Versão do arquivo","Template (link)","Pasta de destino (link)","Informações adicionais"];
@@ -35,12 +35,14 @@ function readField(text:string,label:string){
  const value=line?.slice(line.indexOf(":")+1).trim()||"";
  return /^\[.*\]$/.test(value)?"":value;
 }
+function validTitle(value:string){return !!value.trim()&&!/^(?:\[.*\]|não informado|não identificad[oa]|a informar|indefinido|n\/a)$/i.test(value.trim());}
 function driveId(value:string,folder=false){
  if(/^[A-Za-z0-9_-]{5,200}$/.test(value))return value;
  try{const u=new URL(value);if(!["drive.google.com","docs.google.com"].includes(u.hostname)||u.protocol!=="https:")return "";
  const match=u.pathname.match(folder?/\/folders\/([A-Za-z0-9_-]+)/:/\/d\/([A-Za-z0-9_-]+)/);return match?.[1]||u.searchParams.get("id")||"";}catch{return "";}
 }
-function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
+function todayBR(){return new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date());}
+function today(){return dateValue(todayBR());}
 function dateValue(value:string){const match=value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return match?match[3]+"-"+match[2]+"-"+match[1]:value;}
 
 type Connector = {id:string;name:string;description?:string};
@@ -186,6 +188,17 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   const text=draft.trim();
   if(!text||busyRef.current||locked||(selected&&!connected))return;
   const chosen=selected;
+  if(chosen&&(chosen.task||"create_document")==="create_document"){
+   const chosenSector=readField(text,"Setor");
+   if(!sectors.some(s=>s.toLocaleLowerCase("pt-BR")===chosenSector.toLocaleLowerCase("pt-BR"))){setError("Selecione um setor válido no formulário ou informe o nome exato no prompt: "+sectors.join(", ")+".");return;}
+   if(!validTitle(readField(text,"Título"))){setError("Confira o título do documento no prompt antes de enviar.");return;}
+   if(chosen.documentType==="POP"){
+    const date=readField(text,"Data");
+    const iso=dateValue(date);
+    const parsed=new Date(iso+"T00:00:00Z");
+    if(!/^\d{2}\/\d{2}\/\d{4}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==iso){setError("Informe uma data válida no formato DD/MM/AAAA.");return;}
+   }
+  }
   const chosenConnectors=isAdmin&&!chosen?[...connectorIds]:[];
   const chosenVideo=!chosen&&videoMode;
   if(chosenConnectors.length&&!window.confirm("Autoriza a Manus a acessar os serviços selecionados nesta tarefa? Use apenas contas institucionais. O conector pode ter permissões de escrita; não envie pedidos de publicação ou alteração externa."))return;
@@ -211,19 +224,10 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
     if(!create&&!target)missing.push("Documento a atualizar (link)");
     if(!create&&!readField(text,"Alterações solicitadas"))missing.push("Alterações solicitadas");
     if(missing.length)throw Error("Complete no próprio prompt: "+missing.join("; ")+".");
-    let sector=readField(text,"Setor"),title=readField(text,"Título"),detected:any={};
-    if(create&&(!sector||!title)){
-     const analysis=await request({action:"analyze_source",attachments:encoded});
-     detected=analysis.detection||{};
-     sector=sector||detected.sector||"";
-     title=title||(docType==="POP"?detected.procedure_title:docType==="Ata de reunião"||docType==="Apresentação PowerPoint"?detected.meeting_name:detected.document_title)||detected.title||"";
-    }
-    if(create){
-     const matched=sectors.find(s=>s.toLocaleLowerCase("pt-BR")===sector.toLocaleLowerCase("pt-BR"));
-     if(!matched||!title)throw Error("Não foi possível identificar título ou setor com segurança. Preencha esses dados na caixa de texto. Setores: "+sectors.join(", ")+".");
-     sector=matched;
-    }
-    const result=await request({action:"prepare_task",task_type:task,document_type:docType,sector,instructions:text,destination_folder_id:destination,target_file_id:target,template_file_id:template,naming:{procedure_title:title,meeting_name:title,document_title:title,version:readField(text,"Versão do arquivo")||"v01",meeting_date:dateValue(readField(text,"Data da reunião")||readField(text,"Data")||detected.meeting_date||today())},document_metadata:{author:readField(text,"Autor(a)")||detected.author||"",reviewer:readField(text,"Revisor(a)")||detected.reviewer||"",document_number:readField(text,"NÚMERO")||readField(text,"Número do POP")||detected.document_number||"",reference_link:readField(text,"Link de acesso")||readField(text,"Link de referência")||detected.reference_link||""},confirmed_fields:docType==="POP"?readPopFields(text):undefined,attachments:encoded});
+    const rawSector=readField(text,"Setor");
+    const sector=sectors.find(s=>s.toLocaleLowerCase("pt-BR")===rawSector.toLocaleLowerCase("pt-BR"))||rawSector;
+    const title=readField(text,"Título");
+    const result=await request({action:"prepare_task",task_type:task,document_type:docType,sector,instructions:text,destination_folder_id:destination,target_file_id:target,template_file_id:template,naming:{procedure_title:title,meeting_name:title,document_title:title,version:readField(text,"Versão do arquivo")||"v01",meeting_date:dateValue(readField(text,"Data da reunião")||readField(text,"Data")||today())},document_metadata:{author:readField(text,"Autor(a)")||"",reviewer:readField(text,"Revisor(a)")||"",document_number:readField(text,"NÚMERO")||readField(text,"Número do POP")||"",reference_link:readField(text,"Link de acesso")||readField(text,"Link de referência")||""},confirmed_fields:docType==="POP"?readPopFields(text):undefined,attachments:encoded});
     if(!result.proposal)throw Error("A SolMarIA não retornou uma proposta.");
     setProposal(result.proposal as DocumentProposal);
     const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:"Preparei a prévia de "+result.proposal.title+". Revise o conteúdo abaixo. Nada será alterado no Drive até sua confirmação."}]};
