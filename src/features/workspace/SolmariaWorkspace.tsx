@@ -98,9 +98,7 @@ const taskLabels: Record<TaskType, string> = {
 const documentTypes = [
   { value: "POP", label: "Procedimento Operacional Padrão (POP)" },
   { value: "Ata de reunião", label: "Ata de reunião" },
-  { value: "Relatório técnico preliminar", label: "Relatório técnico preliminar" },
   { value: "Apresentação PowerPoint", label: "Apresentação PowerPoint" },
-  { value: "Documento livre", label: "Documento livre" },
 ];
 
 function isCompatibleTemplate(file: DriveItem, type: string) {

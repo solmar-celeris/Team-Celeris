@@ -99,7 +99,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const workflowConversation=useRef<string|null>(null);
  const current=conversations.find(c=>c.id===active);
  const messages=current?.messages||[];
- const options=[...suggestions.filter(s=>s.documentType!=="Documento livre"),{title:"Atualizar documento",documentType:"Documento livre",prompt:updatePrompt,task:"update_document" as const},...suggestions.filter(s=>s.documentType==="Documento livre")];
+ const options=[...suggestions.filter(s=>!["Documento livre","Relatório técnico preliminar"].includes(s.documentType)),{title:"Atualizar documento",documentType:"Documento livre",prompt:updatePrompt,task:"update_document" as const}];
  useEffect(()=>{
   let alive=true;
   setHistoryLoading(true);
