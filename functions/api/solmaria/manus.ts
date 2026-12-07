@@ -11,7 +11,8 @@ const ataAnalysisSchema=object({detection:detectionSchema,source_analysis:object
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
 const updateSchema=object({content:str,notes:array(str)});
-type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat"|"upload";uploadName?:string;uploadSize?:number;labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string};
+const transcriptionSchema=object({transcript:str});
+type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat"|"upload"|"transcription";uploadName?:string;uploadSize?:number;labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string};
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));}
 async function signingKey(secret:string){return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
@@ -114,10 +115,10 @@ export function fieldLabels(layout:any,pop=false):string[]{
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
 export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown){
  const parts=[...await fileParts(secret,user,attachments),...await fileParts(secret,user,brandReference?(Array.isArray(brandReference)?brandReference:[brandReference]):[],true)];
- const schema=kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
+ const schema=kind==="transcription"?transcriptionSchema:kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
- const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:instagramPublish,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
+ const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMarIA – "+(kind==="transcription"?"Transcrição de áudio":kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:instagramPublish,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
  if(typeof task.task_id!=="string"||!task.task_id)throw Error("A Manus não retornou o identificador da tarefa.");
  return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,confirmedFields,instagramPublish,expires:Date.now()+3600000})};
 }
@@ -235,6 +236,11 @@ export async function pollManus(secret:string,user:string,token:unknown){
  if(result.success!==true||!result.value)throw Error("A Manus não conseguiu estruturar a resposta.");
  const v=result.value;
  const credits=detail.task?.credit_usage;
+ if(job.kind==="transcription"){
+  const transcript=clean(v.transcript,30000);
+  if(!transcript)throw Error("Não foi possível identificar fala no áudio. Tente gravar novamente.");
+  return {pending:false,transcript,credits};
+ }
  if(job.kind==="analysis"){
   const d=Object.fromEntries(detectionKeys.map(k=>[k,clean(v.detection?.[k],k==="summary"?5000:1000)]));
   const source_analysis={summary:clean(v.source_analysis?.summary),objective:clean(v.source_analysis?.objective),procedure_steps:Array.isArray(v.source_analysis?.procedure_steps)?v.source_analysis.procedure_steps.filter((x:unknown)=>typeof x==="string").map((x:string)=>x.slice(0,1500)).slice(0,200):[]};
