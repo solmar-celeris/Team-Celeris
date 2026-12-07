@@ -259,7 +259,8 @@ Deno.serve(async (request) => {
         for(const p of tags(xml,"w:p"))for(const m of plain(xml.slice(p.start,p.end)).matchAll(tokenPattern))markers.add(m[0]);
         for(const item of scanRows(xml))if(item.label.length<=120)labels.add(item.label);
       }
-      const modelLabels=[...markers,...labels].filter(l=>!/(?:IMAGENS|FOTOS|REGISTRO.?FOTOGRAFICO)/i.test(l.normalize("NFD").replace(/[\u0300-\u036f]/g,""))).slice(0,100);
+      const isPhoto=(l:string)=>/(?:IMAGEM|IMAGENS|FOTO|FOTOGRAF|REGISTRO.?FOTOGRAFICO)/i.test(l.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+      const modelLabels=[...new Set([...markers,...labels])].filter(l=>!isPhoto(l)).slice(0,100);
       if(!modelLabels.length)return response(422,{error:"Não foram encontrados marcadores ou células de preenchimento no template da ata."},origin);
       if(body.action==="inspect_ata_template")return response(200,{template_name:meta.name,labels:modelLabels},origin);
       if(body.parent_folder_id!==folderId)return response(400,{error:"Destino da ata deve ser a pasta institucional."},origin);
@@ -278,15 +279,16 @@ Deno.serve(async (request) => {
         const strings=nodes.map(m=>decode(m[1])),starts:number[]=[];let offset=0;
         for(const s of strings){starts.push(offset);offset+=s.length;}
         const all=strings.join("");
-        const edits=[...all.matchAll(tokenPattern)].filter(m=>values.has(m[0])).reverse();
+        const edits=[...all.matchAll(tokenPattern)].filter(m=>values.has(m[0])||isPhoto(m[0])).reverse();
         for(const m of edits){
           const a=m.index||0,b=a+m[0].length;const first=starts.findIndex((s,i)=>a>=s&&a<s+strings[i].length);
           let last=first;while(last+1<starts.length&&starts[last]+strings[last].length<b)last++;
           if(first<0)continue;
           const left=a-starts[first],right=b-starts[last];
-          if(first===last)strings[first]=strings[first].slice(0,left)+values.get(m[0])!+strings[first].slice(right);
-          else{strings[first]=strings[first].slice(0,left)+values.get(m[0])!;for(let i=first+1;i<last;i++)strings[i]="";strings[last]=strings[last].slice(right);}
-          filled.add(m[0]);
+          const replacement=values.get(m[0])||"";
+          if(first===last)strings[first]=strings[first].slice(0,left)+replacement+strings[first].slice(right);
+          else{strings[first]=strings[first].slice(0,left)+replacement;for(let i=first+1;i<last;i++)strings[i]="";strings[last]=strings[last].slice(right);}
+          if(values.has(m[0]))filled.add(m[0]);
         }
         let i=0;return p.replace(/<w:t\b[^>]*>[\s\S]*?<\/w:t>/g,()=>'<w:t xml:space="preserve">'+xmlText(strings[i++])+"</w:t>");
       }
@@ -302,7 +304,7 @@ Deno.serve(async (request) => {
         }
         for(const p of tags(xml,"w:p").sort((a,b)=>b.start-a.start)){
           const originalP=xml.slice(p.start,p.end);
-          if([...plain(originalP).matchAll(tokenPattern)].some(m=>values.has(m[0])))xml=xml.slice(0,p.start)+replaceParagraph(originalP)+xml.slice(p.end);
+          if([...plain(originalP).matchAll(tokenPattern)].some(m=>values.has(m[0])||isPhoto(m[0])))xml=xml.slice(0,p.start)+replaceParagraph(originalP)+xml.slice(p.end);
         }
         zip.file(path,xml);
       }
@@ -331,7 +333,9 @@ Deno.serve(async (request) => {
           const n=100000+i;
           appendix+='<w:p><w:r><w:drawing><wp:inline'+ns+' distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+n+'" name="Foto '+(i+1)+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+n+'" name="Foto '+(i+1)+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+id+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:p><w:r><w:t>'+escape("Foto "+(i+1)+" — "+String(image.name||"").slice(0,150))+'</w:t></w:r></w:p>';
         }
-        const section=doc.lastIndexOf("<w:sectPr");const end=doc.lastIndexOf("</w:body>");
+        const end=doc.lastIndexOf("</w:body>");
+        const sectionMatch=doc.slice(0,end).match(/<w:sectPr(?:\s[^>]*)?>[\s\S]*?<\/w:sectPr>\s*$/);
+        const section=sectionMatch?.index??-1;
         if(end<0)return response(415,{error:"Documento Word inválido."},origin);
         const pos=section>=0&&section<end?section:end;
         doc=doc.slice(0,pos)+appendix+doc.slice(pos);

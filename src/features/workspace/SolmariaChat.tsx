@@ -35,7 +35,7 @@ function readPopFields(text:string){
 function readAtaFields(text:string){
  const fields:{label:string;value:string}[]=[];let current:{label:string;value:string}|undefined;
  for(const line of text.split(/\r?\n/)){
-  const match=line.match(/^Campo do modelo — (.+?):\s*(.*)$/);
+  const match=line.match(/^Campo do modelo — (.+?) \| valor:\s*(.*)$/);
   if(match){current={label:match[1],value:match[2]};fields.push(current);}
   else if(/^(?:Tipo de documento|Setor|Título|Data da reunião|Template \(link\)|Pasta de destino \(link\)|Informações adicionais):/i.test(line))current=undefined;
   else if(current)current.value+="\n"+line;
