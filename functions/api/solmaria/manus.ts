@@ -50,12 +50,12 @@ export async function authorizedConnectors(secret:string,requested:unknown):Prom
  if(ids.some(id=>!available.some((c:any)=>c.id===id)))throw Error("Conector não autorizado. Atualize a lista.");
  return ids;
 }
-function fileParts(items:unknown){
+function fileParts(items:unknown,reference=false){
  if(!Array.isArray(items))return [];
- if(items.length>4)throw Error("Limite de quatro anexos.");
+ if(items.length>(reference?1:4))throw Error("Limite de quatro anexos do usuário.");
  return items.map((a:any)=>{
   const name=clean(a?.name,180),mime=clean(a?.mime_type,150)||"application/octet-stream",data=a?.base64;
-  if(!name||typeof data!=="string"||!data||data.length>6990510||!/^[A-Za-z0-9+/]+={0,2}$/.test(data)||!/^[\w.+-]+\/[\w.+-]+$/.test(mime))throw Error("Anexo inválido ou superior a 5 MB.");
+  if(!name||typeof data!=="string"||!data||data.length>(reference?13981016:6990510)||!/^[A-Za-z0-9+/]+={0,2}$/.test(data)||!/^[\w.+-]+\/[\w.+-]+$/.test(mime))throw Error("Anexo inválido ou superior a 5 MB.");
   return {type:"file",filename:name,file_data:"data:"+mime+";base64,"+data};
  });
 }
@@ -92,8 +92,8 @@ export function fieldLabels(layout:any,pop=false):string[]{
  return [...new Set<string>(labels)].slice(0,120);
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
-export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false){
- const parts=fileParts(attachments);
+export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown){
+ const parts=[...fileParts(attachments),...fileParts(brandReference?[brandReference]:[],true)];
  const schema=kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}

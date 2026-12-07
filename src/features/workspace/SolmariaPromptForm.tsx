@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft, ChevronRight, FileText, Folder, LoaderCircle, Paperclip, X } from "lucide-react";
+import { LocalAttachmentPreview } from "./SolmariaChatArtifacts";
 
 type Props={title:string;prompt:string;files:File[];client:SupabaseClient;connected:boolean;request:(payload:Record<string,unknown>)=>Promise<any>;encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64:string}>;onCancel:()=>void;onGenerate:(prompt:string,files:File[])=>void};
 type Field={label:string;value:string};
@@ -218,7 +219,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
     <input ref={fileInput} type="file" hidden multiple accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*" onChange={e=>addFiles(e.target.files)}/>
     <button type="button" className="solmaria-task-secondary" disabled={attachments.length>=4} onClick={()=>fileInput.current?.click()}><Paperclip size={16}/> Adicionar arquivos</button>
     {ata&&<><input ref={photoInput} type="file" hidden multiple accept="image/jpeg,image/png" onChange={e=>{const chosen=e.target.files;if(chosen&&Array.from(chosen).some(f=>!["image/jpeg","image/png"].includes(f.type))){setError("Selecione apenas imagens JPEG ou PNG.");return;}addFiles(chosen);e.target.value="";}}/><button type="button" className="solmaria-task-secondary" disabled={attachments.length>=4} onClick={()=>photoInput.current?.click()}><Paperclip size={16}/> Adicionar imagens à ata (opcional)</button><small>Imagens JPEG/PNG anexadas serão incluídas no Word como registro fotográfico; o limite de quatro anexos é compartilhado.</small></>}
-    {attachments.map((f,i)=><div className="solmaria-task-attachment" key={f.name+i}><FileText size={15}/><span>{f.name}</span><small>{(f.size/1024/1024).toFixed(2)} MB</small><button type="button" aria-label={"Remover "+f.name} onClick={()=>changeAttachments(activeFiles.current.filter((_,j)=>i!==j))}><X size={15}/></button></div>)}
+    {attachments.map((f,i)=><div className="solmaria-task-attachment" key={f.name+i}><LocalAttachmentPreview file={f}/><small>{(f.size/1024/1024).toFixed(2)} MB</small><button type="button" aria-label={"Remover "+f.name} onClick={()=>changeAttachments(activeFiles.current.filter((_,j)=>i!==j))}><X size={15}/></button></div>)}
     {documentForm&&analysisMessage&&<div className="solmaria-prompt-analysis" role="status">{analysisState==="running"&&<LoaderCircle size={16} className="solmaria-task-spin"/>}<span>{analysisMessage}</span>{analysisState==="running"?<button type="button" className="solmaria-task-secondary" onClick={()=>{analysisVersion.current++;setAnalysisState("idle");setAnalysisMessage("Preenchimento automático interrompido. Você pode preencher manualmente.");}}>Ignorar análise</button>:analysisState==="error"&&attachments.length>0?<button type="button" className="solmaria-task-secondary" onClick={()=>void analyze(activeFiles.current)}>Tentar novamente</button>:null}</div>}
    </section>
    {(pop||ata)&&<p className="solmaria-prompt-template-status" role="status">{templateStatus||(ata?"Template e pasta de atas predefinidos.":"Template institucional de POP predefinido.")}</p>}
