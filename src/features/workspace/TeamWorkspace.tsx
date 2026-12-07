@@ -43,6 +43,7 @@ import { flushPendingWorkspacePushEvents, notifyActivityChange, notifyWorkspaceP
 import SolmariaWorkspace from "./SolmariaWorkspace";
 import './workspace.css';
 import './workspace-redesign.css';
+import './workspace-home.css';
 
 type TeamWorkspaceProps = {
   client: SupabaseClient;
@@ -1417,7 +1418,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   return (
     <section className="workspace-screen" aria-label="Espaço de trabalho Team Celeris">
       <header className="workspace-topbar workspace-app-sidebar">
-        <a className="workspace-brand" href="#workspace" aria-label="SolMar Celeris">
+        <a className="workspace-brand" href="#workspace" aria-label="SolMar Celeris — Início" onClick={(event) => { event.preventDefault(); navigateToTab('home'); }}>
           <img src="/assets/solmar-celeris-logo.png" alt="SolMar Celeris" />
         </a>
 
@@ -1548,11 +1549,44 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
 
       <div className={`workspace-frame${workspacePopupOpen ? ' is-popup' : ''}`} role={workspacePopupOpen ? 'dialog' : undefined} aria-modal={workspacePopupOpen || undefined} aria-label={workspacePopupOpen ? contextualPageHeading.title : undefined}>
         <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}${tab === 'solmaria' ? ' is-solmaria-page' : ''}`} id="workspace">
-          {tab !== 'solmaria' && (
+          {tab === 'home' && (
+            <section className="home-workspace-intro" aria-label="Visão geral do workspace">
+              <div className="home-workspace-hero">
+                <div className="home-workspace-welcome">
+                  <span className="home-workspace-eyebrow"><span aria-hidden="true"/> TEAM CELERIS · ESPAÇO DE TRABALHO</span>
+                  <h1>Olá, {displayName.trim().split(/\s+/)[0] || 'integrante'}!</h1>
+                  <p>Organize suas atividades, acompanhe a evolução da equipe e acesse suas ferramentas em um só lugar.</p>
+                  <div className="home-workspace-period"><CalendarDays size={15} aria-hidden="true"/><span>{formatFullDate(cycleStart)} – {formatFullDate(cycleEnd)} · {cycleWeeksCount} semanas</span></div>
+                </div>
+                <div className="home-workspace-controls">
+                  <label className="home-workspace-week">
+                    <span>Semana de acompanhamento</span>
+                    <select value={selectedWeekStart} onChange={(event) => setSelectedWeekStart(event.target.value)} disabled={!weeks.length}>
+                      {weeks.length ? weeks.map(week => <option key={week.start} value={week.start}>Semana {String(week.number).padStart(2, '0')} · {formatWeekRange(week)}</option>) : <option value="">Nenhuma semana cadastrada</option>}
+                    </select>
+                  </label>
+                  <div className="home-workspace-actions">
+                    {profile.role === 'admin' && <button type="button" onClick={() => { setPeriodError(''); setPeriodDialogOpen(true); }}>Editar período</button>}
+                    <button type="button" onClick={() => void loadData(true)} disabled={loading || refreshing}>{refreshing ? 'Atualizando…' : '↻ Atualizar dados'}</button>
+                  </div>
+                </div>
+              </div>
+              <div className="home-workspace-tools" aria-label="Acesso rápido">
+                <div className="home-workspace-section-title"><h2>Acesso rápido</h2><span>Ferramentas de trabalho</span></div>
+                <div className="home-workspace-tool-grid">
+                  <button type="button" onClick={() => navigateToTab('activities')}><span className="home-tool-icon"><ClipboardList size={21}/></span><span className="home-tool-copy"><strong>Atividades</strong><small>Tarefas e entregas</small></span><span className="home-tool-arrow" aria-hidden="true">›</span></button>
+                  <button type="button" onClick={() => navigateToAgendaSubtab('calendar')}><span className="home-tool-icon"><CalendarDays size={21}/></span><span className="home-tool-copy"><strong>Calendário</strong><small>Eventos e prazos</small></span><span className="home-tool-arrow" aria-hidden="true">›</span></button>
+                  <button type="button" onClick={() => navigateToTab('files')}><span className="home-tool-icon"><Folder size={21}/></span><span className="home-tool-copy"><strong>Arquivos</strong><small>Documentos da equipe</small></span><span className="home-tool-arrow" aria-hidden="true">›</span></button>
+                  <button type="button" className="home-tool-ai" onClick={() => navigateToTab('solmaria')}><span className="home-tool-icon"><Bot size={21}/></span><span className="home-tool-copy"><strong>SolMar.IA</strong><small>Assistente e automações</small></span><span className="home-tool-arrow" aria-hidden="true">›</span></button>
+                </div>
+              </div>
+            </section>
+          )}
+          {tab !== 'solmaria' && tab !== 'home' && (
           <div className={`workspace-page-heading${tab === 'agenda' ? ' is-calendar-heading' : ''}${tab === 'activities' ? ' is-activities-heading' : ''}`}>
             <div className="workspace-heading-identity">
               <span className="workspace-heading-icon" aria-hidden="true">
-                {tab === 'home' ? <Newspaper /> : tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : <BookOpen />}
+                {tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : <BookOpen />}
               </span>
               <div className="workspace-heading-copy">
                 <p className="workspace-kicker">{contextualPageHeading.kicker}</p>
@@ -1563,9 +1597,9 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             <div className="workspace-heading-actions">
               {workspacePopupOpen && <button className="workspace-popup-close" type="button" aria-label="Fechar guia" title="Fechar" onClick={() => { setWorkspacePopupOpen(false); navigateToTab('home'); }}><X aria-hidden="true" /></button>}
               {tab === 'membersChat' && <button className="workspace-refresh" type="button" onClick={() => navigateToTab(chatReturnTab)}><ArrowLeftRight size={14} /> Voltar ao workspace</button>}
-              {(tab === 'activities' || tab === 'home') && <span className="workspace-cycle-chip">PERÍODO · {formatFullDate(cycleStart)} – {formatFullDate(cycleEnd)} · {cycleWeeksCount} SEMANAS</span>}
-              {(tab === 'activities' || tab === 'home') && profile.role === 'admin' && <button className="workspace-refresh workspace-period-button" type="button" onClick={() => { setPeriodError(''); setPeriodDialogOpen(true); }}>Editar período</button>}
-              {(tab === 'activities' || tab === 'home') && <button className="workspace-refresh" type="button" onClick={() => void loadData(true)} disabled={loading || refreshing}>
+              {tab === 'activities' && <span className="workspace-cycle-chip">PERÍODO · {formatFullDate(cycleStart)} – {formatFullDate(cycleEnd)} · {cycleWeeksCount} SEMANAS</span>}
+              {tab === 'activities' && profile.role === 'admin' && <button className="workspace-refresh workspace-period-button" type="button" onClick={() => { setPeriodError(''); setPeriodDialogOpen(true); }}>Editar período</button>}
+              {tab === 'activities' && <button className="workspace-refresh" type="button" onClick={() => void loadData(true)} disabled={loading || refreshing}>
                 {refreshing ? 'Atualizando…' : '↻ Atualizar'}
               </button>}
               {tab === 'activities' && profile.role === 'admin' && (
@@ -1638,12 +1672,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                   <h2 id="selected-week-title">{selectedWeek ? formatWeekRange(selectedWeek) : 'Ciclo sem semanas'}</h2>
                   <p>{selectedWeek ? `Semana ${selectedWeek.number} de ${cycleWeeksCount} · ${expectedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : 'Configure o ciclo do time no Supabase.'}</p>
                 </div>
-                <label className="workspace-week-picker">
-                  <span>Selecionar semana</span>
-                  <select value={selectedWeekStart} onChange={(event) => setSelectedWeekStart(event.target.value)}>
-                    {weeks.map((week) => <option key={week.start} value={week.start}>Semana {String(week.number).padStart(2, '0')} · {formatWeekRange(week)}</option>)}
-                  </select>
-                </label>
+                <span className="home-week-count">{weekEventsLoading ? 'Carregando agenda…' : `${weekCalendarEvents.length} evento(s) na semana`}</span>
               </div>
 
               {!weeklyDetailsMigrationAvailable && <div className="workspace-alert" role="status">
