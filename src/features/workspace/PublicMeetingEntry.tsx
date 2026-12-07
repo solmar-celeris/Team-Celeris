@@ -36,7 +36,7 @@ export default function PublicMeetingEntry({ roomId }: { roomId: string }) {
         <header className="public-meeting-header"><strong><Video size={18}/> {connection.title}</strong><span>Team Celeris · Acesso por convite</span></header>
         <LiveKitRoom token={connection.token} serverUrl={connection.serverUrl} connect audio video
           options={{ adaptiveStream: true, dynacast: true }}
-          onDisconnected={() => setConnection(null)} className="meetings-livekit-room public-meetings-livekit-room">
+          onDisconnected={() => setConnection(null)} className="meetings-livekit-room public-meetings-livekit-room meetings-teams-room">
           <MeetingControls variant="guest" onLeave={() => setConnection(null)} />
           <div className="meetings-video-area"><MeetingVideoLayout /></div>
           <RoomAudioRenderer />

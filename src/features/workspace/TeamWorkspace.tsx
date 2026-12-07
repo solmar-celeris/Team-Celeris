@@ -482,6 +482,11 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [agendaSubtab, setAgendaSubtab] = useState<AgendaSubtab>(() => workspaceRouteFromUrl().agendaSubtab);
   const [activityFiltersOpen, setActivityFiltersOpen] = useState(false);
   const [meetingRoomActive, setMeetingRoomActive] = useState(false);
+  const [meetingRoomTitle, setMeetingRoomTitle] = useState('');
+  const handleRoomActiveChange = useCallback((active: boolean, roomTitle?: string) => {
+    setMeetingRoomActive(active);
+    setMeetingRoomTitle(active ? roomTitle || 'Reunião em andamento' : '');
+  }, []);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [activityAttachments, setActivityAttachments] = useState<ActivityAttachment[]>([]);
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({});
@@ -1874,10 +1879,10 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       </div>
 
       {meetingsOpen && (
-        <section className={`workspace-meetings-overlay${meetingsFullscreen ? " is-fullscreen" : ""}`} role="dialog" aria-modal="true" aria-label="Reuniões Team Celeris">
+        <section className={`workspace-meetings-overlay${meetingsFullscreen ? " is-fullscreen" : ""}${meetingRoomActive ? " is-in-call" : ""}`} role="dialog" aria-modal="true" aria-label="Reuniões Team Celeris">
           <div className="workspace-meetings-dialog">
             <header className="workspace-chat-overlay-header workspace-meetings-dialog-header">
-              <div className="workspace-chat-overlay-title"><Video aria-hidden="true" /><strong>Reuniões</strong><span className="workspace-meetings-header-caption">Team Celeris · Videoconferência</span></div>
+              <div className="workspace-chat-overlay-title"><Video aria-hidden="true" /><strong>{meetingRoomActive ? meetingRoomTitle || "Reunião em andamento" : "Reuniões"}</strong>{!meetingRoomActive && <span className="workspace-meetings-header-caption">Team Celeris · Videoconferência</span>}</div>
               <div className="workspace-chat-overlay-actions">
                 <button type="button" className="workspace-meetings-window-action" aria-label={meetingsFullscreen ? "Sair da tela cheia" : "Expandir para tela cheia"} title={meetingsFullscreen ? "Sair da tela cheia" : "Expandir"} onClick={() => setMeetingsFullscreen(value => !value)}>
                   {meetingsFullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
@@ -1886,7 +1891,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               </div>
             </header>
             <div className="workspace-meetings-overlay-body">
-              <MeetingsWorkspace client={client} userId={userId} displayName={displayName} onRoomActiveChange={(active) => { setMeetingRoomActive(active); }} initialRoomId={meetingInviteId} />
+              <MeetingsWorkspace client={client} userId={userId} displayName={displayName} onRoomActiveChange={handleRoomActiveChange} initialRoomId={meetingInviteId} />
             </div>
           </div>
         </section>

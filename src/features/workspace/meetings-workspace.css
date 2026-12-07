@@ -1248,3 +1248,151 @@
 @media (max-width: 760px) {
   .meetings-call-controls .meetings-screen-share-feedback { display: none !important; }
 }
+
+/* Sala de chamada: faixa de comandos acima do palco, proporção original da mídia.
+   Os estilos do lobby e os handlers LiveKit continuam independentes. */
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header,
+.public-meeting-page .public-meeting-header {
+  box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:space-between!important;
+  flex:0 0 34px!important;min-height:34px!important;height:34px!important;max-height:34px!important;
+  padding:0 12px!important;gap:10px!important;color:#242424!important;background:#eaeaea!important;
+  border:0!important;border-bottom:1px solid #d4d4d4!important;border-radius:0!important;box-shadow:none!important;
+}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-chat-overlay-title{
+  display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important;color:#242424!important;
+}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-chat-overlay-title strong,
+.public-meeting-page .public-meeting-header strong{
+  min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font:500 12px/1.3 "Segoe UI",system-ui,sans-serif!important;color:#242424!important;
+}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-chat-overlay-title>svg{
+  width:16px!important;height:16px!important;flex:0 0 16px!important;color:#5865aa!important;
+}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-chat-overlay-actions{
+  display:flex!important;gap:0!important;align-items:center!important;flex-shrink:0!important;
+}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-meetings-window-action,
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-chat-close{
+  display:grid!important;place-items:center!important;box-sizing:border-box!important;
+  width:38px!important;height:32px!important;min-width:38px!important;min-height:32px!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+  background:transparent!important;color:#333!important;box-shadow:none!important;
+}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-chat-close:hover{background:#c42b1c!important;color:white!important}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-meetings-window-action:hover{background:#d7d7d7!important}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-chat-overlay-actions button svg{width:16px!important;height:16px!important}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-dialog-header .workspace-meetings-header-caption{color:#555!important}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-overlay-body{
+  display:flex!important;flex:1 1 0!important;min-height:0!important;padding:0!important;overflow:hidden!important;background:#f3f3f3!important;
+}
+.workspace-meetings-overlay.is-in-call .workspace-meetings-overlay-body>.meetings-live{
+  display:flex!important;flex:1 1 0!important;flex-direction:column!important;
+  width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;background:#f3f3f3!important;
+}
+.workspace-meetings-overlay.is-in-call .meetings-live-header{display:none!important}
+.workspace-meetings-overlay.is-in-call .meetings-live>.meetings-error{flex:0 0 auto;margin:4px 10px}
+.meetings-livekit-room.meetings-teams-room,
+.workspace-meetings-overlay.is-fullscreen .meetings-livekit-room.meetings-teams-room,
+.public-meeting-page .meetings-livekit-room.meetings-teams-room{
+  position:relative!important;display:flex!important;flex:1 1 0!important;flex-direction:column!important;
+  width:100%!important;height:100%!important;min-height:0!important;min-width:0!important;max-height:none!important;
+  gap:0!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;
+  overflow:hidden!important;background:#f3f3f3!important;
+}
+.meetings-teams-room.meetings-livekit-room>.meetings-video-area{
+  position:relative!important;inset:auto!important;display:flex!important;flex:1 1 0!important;
+  width:100%!important;height:auto!important;min-height:0!important;min-width:0!important;
+  box-sizing:border-box!important;padding:6px 10px!important;overflow:hidden!important;background:#f3f3f3!important;
+}
+.meetings-teams-room .meetings-custom-video-grid{
+  container-type:size;display:grid!important;flex:1 1 0!important;
+  grid-template-columns:repeat(var(--meeting-columns,1),minmax(0,1fr))!important;
+  grid-template-rows:repeat(var(--meeting-rows,1),minmax(0,1fr))!important;
+  grid-auto-rows:minmax(0,1fr)!important;gap:8px!important;
+  width:100%!important;height:100%!important;min-height:0!important;min-width:0!important;
+  align-items:center!important;justify-items:center!important;overflow:hidden!important;
+}
+.meetings-teams-room .meetings-custom-video-tile{
+  position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;
+  min-width:0!important;min-height:0!important;width:100%!important;height:100%!important;
+  border-radius:5px!important;background:#e7e7e7!important;overflow:hidden!important;
+}
+.meetings-teams-room .meetings-custom-video-grid.is-single>.meetings-custom-video-tile{
+  --meeting-ratio:1.7777778;
+  width:min(100cqw,calc(100cqh * var(--meeting-ratio)))!important;
+  height:min(100cqh,calc(100cqw / var(--meeting-ratio)))!important;
+}
+.meetings-teams-room.meetings-livekit-room .meetings-custom-video-tile video.meetings-custom-video{
+  position:static!important;inset:auto!important;width:100%!important;height:100%!important;
+  max-width:100%!important;max-height:100%!important;object-fit:contain!important;object-position:center!important;
+  transform:none!important;filter:none!important;
+}
+.meetings-teams-room .meetings-participant-name{
+  position:absolute;z-index:2;left:8px;bottom:8px;max-width:calc(100% - 16px);padding:5px 8px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:white;background:#242424b8;
+  border-radius:4px;font:500 11px/1.3 "Segoe UI",system-ui,sans-serif;pointer-events:none;
+}
+.meetings-teams-room .meetings-video-empty{
+  border-radius:5px!important;background:#e7e7e7!important;color:#454545!important;padding:20px;text-align:center;
+}
+.meetings-call-time{display:none}
+@media(min-width:761px){
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls{
+    position:relative!important;inset:auto!important;transform:none!important;z-index:10!important;
+    display:flex!important;flex:0 0 60px!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:flex-end!important;
+    gap:3px!important;width:100%!important;max-width:none!important;height:60px!important;min-height:60px!important;
+    box-sizing:border-box!important;margin:0!important;padding:4px 12px!important;
+    overflow-x:auto!important;overflow-y:hidden!important;border:0!important;border-bottom:1px solid #d8d8d8!important;
+    border-radius:0!important;color:#242424!important;background:#fff!important;box-shadow:none!important;backdrop-filter:none!important;
+    scrollbar-width:thin!important;
+  }
+  .meetings-teams-room.meetings-livekit-room .meetings-call-time{
+    display:flex!important;align-items:center;gap:8px;flex:1 0 68px;min-width:68px;
+    color:#444;font:400 12px/1 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  }
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control{
+    appearance:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+    flex:0 0 auto!important;flex-direction:column!important;gap:4px!important;
+    width:auto!important;min-width:58px!important;max-width:122px!important;height:50px!important;min-height:50px!important;
+    box-sizing:border-box!important;margin:0!important;padding:4px 8px!important;border:0!important;border-radius:4px!important;
+    color:#242424!important;background:transparent!important;box-shadow:none!important;transform:none!important;
+    font:400 11px/1.15 "Segoe UI",system-ui,sans-serif!important;cursor:pointer!important;
+  }
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control>svg{
+    width:21px!important;height:21px!important;flex:0 0 21px!important;stroke-width:1.8!important;margin:0!important;
+  }
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control>span{
+    display:block!important;max-width:100%!important;white-space:nowrap!important;
+    font:inherit!important;line-height:1.15!important;margin:0!important;padding:0!important;color:inherit!important;
+  }
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control:hover:not(:disabled){background:#eeeeee!important;transform:none!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control.is-off{color:#a4262c!important;background:transparent!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control.is-active{color:#414c99!important;background:#eef0fb!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control.is-copied{color:#26734d!important;background:#edf7ef!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control-invite{order:1}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control-record,
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control-download{order:2}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control[aria-label="Desligar câmera"],
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control[aria-label="Ligar câmera"]{order:3;border-left:1px solid #dedede!important;border-radius:0!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control[aria-label="Desligar microfone"],
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control[aria-label="Ligar microfone"]{order:4}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control[aria-label="Compartilhar tela"],
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control[aria-label="Parar compartilhamento"]{order:5}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control-end{order:6;color:#a4262c!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control-leave{order:7;color:#c50f1f!important;border-left:1px solid #dedede!important;border-radius:0!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>button.meetings-control-leave:hover:not(:disabled){background:#fde7e9!important}
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls>.meetings-screen-share-feedback{
+    position:static!important;order:8;transform:none!important;width:auto!important;max-width:260px!important;
+    flex:0 0 auto;font-size:10px!important;padding:4px 7px!important;margin:0!important;max-height:50px;overflow:auto;
+  }
+}
+@media(max-width:760px){
+  .meetings-teams-room.meetings-livekit-room>nav.meetings-call-controls{
+    position:relative!important;inset:auto!important;transform:none!important;order:2!important;
+    flex:0 0 auto!important;min-height:0!important;width:100%!important;
+  }
+  .meetings-teams-room.meetings-livekit-room>.meetings-video-area{order:1!important;padding:4px!important}
+  .meetings-teams-room .meetings-custom-video-grid{gap:4px!important}
+  .meetings-teams-room .meetings-participant-name{font-size:10px;left:5px;bottom:5px}
+}

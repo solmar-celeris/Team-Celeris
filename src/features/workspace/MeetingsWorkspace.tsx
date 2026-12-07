@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type CSSProperties } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LiveKitRoom, VideoTrack, RoomAudioRenderer, useTracks, useLocalParticipant } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import '@livekit/components-styles';
-import { CalendarClock, Check, Copy, LoaderCircle, Mic, MicOff, MonitorUp, Plus, Radio, Share2, Video, VideoOff, X, PhoneOff, MoreHorizontal, ChevronUp, Phone } from 'lucide-react';
+import { CalendarClock, Check, Copy, LoaderCircle, Mic, MicOff, MonitorUp, Plus, Radio, Share2, Video, VideoOff, PhoneOff, MoreHorizontal, ChevronUp, Phone } from 'lucide-react';
 import './meetings-workspace.css';
 
 type MeetingRoom = {
@@ -20,7 +20,7 @@ type MeetingsWorkspaceProps = {
   client: SupabaseClient;
   userId: string;
   displayName: string;
-  onRoomActiveChange: (active: boolean) => void;
+  onRoomActiveChange: (active: boolean, roomTitle?: string) => void;
   initialRoomId?: string | null;
 };
 
@@ -65,7 +65,7 @@ export function MeetingVideoLayout() {
   }
 
   return (
-    <div className="meetings-custom-video-grid">
+    <div className={`meetings-custom-video-grid${uniqueTracks.length === 1 ? " is-single" : ""}`} style={{ "--meeting-columns": Math.ceil(Math.sqrt(uniqueTracks.length)), "--meeting-rows": Math.ceil(uniqueTracks.length / Math.ceil(Math.sqrt(uniqueTracks.length))) } as CSSProperties}>
       {uniqueTracks.map((track) => (
         <div
           className={`meetings-custom-video-tile${track.source === Track.Source.ScreenShare ? " is-screen-share" : ""}`}
@@ -74,6 +74,14 @@ export function MeetingVideoLayout() {
           <VideoTrack
             trackRef={track}
             className="meetings-custom-video"
+            onLoadedMetadata={(event) => {
+              const video = event.currentTarget;
+              if (video.videoWidth && video.videoHeight) video.parentElement?.style.setProperty("--meeting-ratio", String(video.videoWidth / video.videoHeight));
+            }}
+            onResize={(event) => {
+              const video = event.currentTarget;
+              if (video.videoWidth && video.videoHeight) video.parentElement?.style.setProperty("--meeting-ratio", String(video.videoWidth / video.videoHeight));
+            }}
             style={{
               display: 'block',
               width: '100%',
@@ -82,6 +90,7 @@ export function MeetingVideoLayout() {
               objectPosition: 'center',
             }}
           />
+          <span className="meetings-participant-name">{track.participant.name || (track.participant.isLocal ? 'Você' : 'Participante')}{track.participant.isLocal ? ' (você)' : ''}{track.source === Track.Source.ScreenShare ? ' · Compartilhando tela' : ''}</span>
         </div>
       ))}
     </div>
@@ -94,6 +103,13 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
   const [screenShareError, setScreenShareError] = useState('');
   const [mobileMenu, setMobileMenu] = useState<'more' | 'leave' | null>(null);
   const screenShareLock = useRef(false);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const clock = [Math.floor(elapsed / 60), elapsed % 60].map(value => String(value).padStart(2, '0')).join(':');
   const toggleScreenShare = async () => {
     if (screenShareLock.current) return;
 
@@ -160,6 +176,7 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
 
   return (
     <nav className={variant === "host" ? "meetings-call-controls meetings-call-controls-host" : "meetings-call-controls"} aria-label="Controles da reunião">
+      <div className="meetings-call-time" title="Tempo nesta chamada"><Radio size={15} aria-hidden="true"/><span>{clock}</span></div>
       <button type="button" className={isMicrophoneEnabled ? 'meetings-control' : 'meetings-control is-off'} aria-label={isMicrophoneEnabled ? 'Desligar microfone' : 'Ligar microfone'} aria-pressed={isMicrophoneEnabled}
         onClick={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}>
         {isMicrophoneEnabled ? <Mic size={22} strokeWidth={1.9} /> : <MicOff size={22} strokeWidth={1.9} />}
@@ -178,7 +195,7 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
         {inviteCopied ? <Check className="meetings-copy-success-icon" size={22} strokeWidth={2.5} /> : <Share2 size={22} strokeWidth={1.9} />}<span>{inviteCopied ? "Link copiado" : "Compartilhar convite"}</span>
       </button>}
       <button type="button" className="meetings-control meetings-control-leave" aria-label="Sair da reunião" onClick={onLeave}>
-        <X size={22} strokeWidth={1.9} /><span>Sair</span>
+        <PhoneOff size={22} strokeWidth={1.9} /><span>Sair</span>
       </button>
       {canEndMeeting && onStartRecording && !isRecording && !recordingReady && <button type="button" className="meetings-control meetings-control-record" disabled={recordingBusy} onClick={onStartRecording}><Radio size={22} /><span>{recordingBusy ? 'Preparando…' : 'Gravar reunião'}</span></button>}
       {canEndMeeting && onStopRecording && isRecording && <button type="button" className="meetings-control meetings-control-record is-recording" disabled={recordingBusy} onClick={onStopRecording}><Radio size={22} /><span>{recordingBusy ? 'Salvando…' : 'Parar gravação'}</span></button>}
@@ -268,9 +285,9 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
 
   useEffect(() => { void loadRooms(); }, [loadRooms]);
   useEffect(() => {
-    onRoomActiveChange(Boolean(connection));
+    onRoomActiveChange(Boolean(connection), connection ? activeRoom?.title : undefined);
     return () => onRoomActiveChange(false);
-  }, [connection, onRoomActiveChange]);
+  }, [connection, activeRoom?.title, onRoomActiveChange]);
 
   const joinRoom = async (room: MeetingRoom) => {
     setWorking(true);
@@ -441,7 +458,7 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
         {error && <p className="meetings-error" role="alert">{error}</p>}
         <LiveKitRoom token={connection.token} serverUrl={connection.serverUrl} connect audio video
           options={{ adaptiveStream: true, dynacast: true }}
-          onDisconnected={leaveRoom} className="meetings-livekit-room">
+          onDisconnected={leaveRoom} className="meetings-livekit-room meetings-teams-room">
           <MeetingControls onLeave={leaveRoom} onShareInvite={() => void copyInvite(activeRoom)} onEndMeeting={() => void endRoom()} onStartRecording={() => void startRecording()} onStopRecording={() => void stopRecording()} onDownloadRecording={() => void downloadRecording()} canEndMeeting={activeRoom.created_by === userId} inviteCopied={copiedRoomId === activeRoom.id} isRecording={Boolean(recording)} recordingBusy={recordingBusy} recordingReady={recordingReady} />
           <div className="meetings-video-area">
             <MeetingVideoLayout />
