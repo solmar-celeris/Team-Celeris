@@ -1386,7 +1386,7 @@ Deno.serve(async (request) => {
       const meta = await (await google(token, "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?fields=id,name,mimeType,webViewLink,size")).json();
       let url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "?alt=media";
       let mimeType = meta.mimeType || "application/octet-stream";
-      if (mimeType === "application/vnd.google-apps.document") { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=text%2Fplain"; mimeType = "text/plain"; }
+      if (mimeType === "application/vnd.google-apps.document") { const visual = id === "1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1" && body.visual_reference === true; mimeType = visual ? "application/pdf" : "text/plain"; url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=" + encodeURIComponent(mimeType); }
       else if (mimeType === "application/vnd.google-apps.spreadsheet") { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=text%2Fcsv"; mimeType = "text/csv"; }
       else if (["application/vnd.google-apps.presentation", "application/vnd.google-apps.drawing"].includes(mimeType)) { url = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) + "/export?mimeType=application%2Fpdf"; mimeType = "application/pdf"; }
       else if (mimeType.startsWith("application/vnd.google-apps.")) return response(415, { error: "google_workspace_format_not_supported_for_ai", file: meta }, origin);
