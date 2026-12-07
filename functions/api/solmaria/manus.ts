@@ -7,6 +7,7 @@ const detectionKeys=["document_type","sector","title","procedure_title","meeting
 const detectionSchema=object(Object.fromEntries(detectionKeys.map(k=>[k,str])));
 const analyzeSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)})});
 const popAnalysisSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)}),pop_fields:object({date:str,highlights:str,motivation:str,related_document:str,reference_link:str,revision:str})});
+const ataAnalysisSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)}),meeting_fields:array(object({label:str,value:str}))});
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
 const updateSchema=object({content:str,notes:array(str)});
@@ -93,7 +94,7 @@ export function fieldLabels(layout:any,pop=false):string[]{
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
 export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>){
  const parts=fileParts(attachments);
- const schema=kind==="analysis"?(pop?popAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
+ const schema=kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
  const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:false,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
@@ -176,11 +177,12 @@ export async function pollManus(secret:string,user:string,token:unknown){
   const source_analysis={summary:clean(v.source_analysis?.summary),objective:clean(v.source_analysis?.objective),procedure_steps:Array.isArray(v.source_analysis?.procedure_steps)?v.source_analysis.procedure_steps.filter((x:unknown)=>typeof x==="string").map((x:string)=>x.slice(0,1500)).slice(0,200):[]};
   if(!d.title&&!source_analysis.summary)throw Error("A Manus não identificou conteúdo no arquivo.");
   const pop_fields=job.pop?Object.fromEntries(["date","highlights","motivation","related_document","reference_link","revision"].map(k=>[k,clean(v.pop_fields?.[k],3000)])):undefined;
-  return {pending:false,detection:d,source_analysis,pop_fields,credits};
+  const meeting_fields=job.labels?.length?(Array.isArray(v.meeting_fields)?v.meeting_fields:[]).filter((f:any)=>job.labels?.includes(f?.label)).map((f:any)=>({label:f.label,value:clean(f.value,6000)})):undefined;
+  return {pending:false,detection:d,source_analysis,pop_fields,meeting_fields,credits};
  }
  const notes=Array.isArray(v.notes)?v.notes.map((n:unknown)=>clean(n,500)).filter(Boolean).slice(0,8):[];
  if(job.kind==="fields"){
-  const fields=(job.labels||[]).map(label=>({label,value:clean(job.confirmedFields?.[popLabel(label)]|| (Array.isArray(v.fields)?v.fields.find((f:any)=>f.label===label)?.value:""))||"[INFORMAR]"}));
+  const fields=(job.labels||[]).map(label=>({label,value:clean(job.confirmedFields?.[label]||job.confirmedFields?.[popLabel(label)]|| (Array.isArray(v.fields)?v.fields.find((f:any)=>f.label===label)?.value:""))||"[INFORMAR]"}));
   if(!fields.length)throw Error("O template não tem campos identificáveis.");
   if(job.pop&&!fields.some(f=>procedure(f.label)&&f.value!=="[INFORMAR]"&&f.value.length>10))throw Error("A Manus não preencheu o campo PROCEDIMENTOS com informações suficientes. Nenhum documento foi criado.");
   return {pending:false,generated:{fields,notes,output_format:"document"},credits};

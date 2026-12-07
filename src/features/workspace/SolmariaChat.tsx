@@ -12,11 +12,13 @@ type PromptForm = {kind:"document"|"video"|"instagram";title:string;prompt:strin
 type Completion = { id:string; message:string; name?:string; url?:string };
 type DocumentProposal = {operation:string;title:string;destination_folder_name?:string;template_file_name?:string;target_file_name?:string;fields?:{label:string;value:string}[];slides?:{title:string;body:string}[];content?:string;notes?:string[];[key:string]:unknown};
 const POP_TEMPLATE="https://docs.google.com/document/d/1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl/edit";
+const ATA_TEMPLATE="1xqDHpqavuCdvbpe-RQ92rmMhd9ILEzuK",ATA_DESTINATION="1Wi3C716LxJE9rbUSkaty2LJraV8SKtNq";
 const sectors=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"];
 function promptFor(s:Suggestion){
  if(s.task==="update_document")return s.prompt+"\n\nDocumento a atualizar (link): \nSetor: \nAlterações solicitadas: ";
  if(s.documentType==="POP")return s.prompt+" Preserve a logo, tabelas, cabeçalho e ordem dos campos do template original. Utilize os valores conferidos no prompt, inclusive PROCEDIMENTOS, sem criar campos adicionais.\n\nTipo de documento: POP\nTÍTULO: [identificar pelo material ou informar]\nNÚMERO: \nOBJETIVO: \nRev.: 01\nData: "+todayBR()+"\nDestaques: \nMotivação: \nAutor(a): \nRevisor(a): \nDocumento: \nLink de acesso: \nPROCEDIMENTOS: \nSetor: \nVersão do arquivo: v01\nTemplate (link): "+POP_TEMPLATE+"\nPasta de destino (link): \nInformações adicionais: ";
- const meeting=s.documentType==="Ata de reunião"||s.documentType==="Apresentação PowerPoint";
+ if(s.documentType==="Ata de reunião")return s.prompt+" Preserve o template original, utilize exclusivamente os fatos registrados, não invente presenças ou decisões. Inclua as imagens opcionais como registro fotográfico.\n\nTipo de documento: Ata de reunião\nSetor: \nTítulo: [identificar pelo material ou informar]\nData da reunião: "+todayBR()+"\nTemplate (link): https://docs.google.com/document/d/"+ATA_TEMPLATE+"/edit\nPasta de destino (link): https://drive.google.com/drive/folders/"+ATA_DESTINATION+"\nInformações adicionais: ";
+ const meeting=s.documentType==="Apresentação PowerPoint";
  return s.prompt+"\n\nTipo de documento: "+s.documentType+"\nSetor: \nTítulo: [identificar pelo material ou informar]"+(meeting?"\nData da reunião: ":"\nData: ")+"\nAutor(a): \nRevisor(a): \nLink de referência: \nTemplate (link): "+""+"\nPasta de destino (link): \nInformações adicionais: ";
 }
 const popDocumentLabels=["TÍTULO","NÚMERO","OBJETIVO","Rev.","Data","Destaques","Motivação","Autor(a)","Revisor(a)","Documento","Link de acesso","PROCEDIMENTOS"];
@@ -29,6 +31,16 @@ function readPopFields(text:string){
   else if(current)values[current]+="\n"+line;
  }
  return popDocumentLabels.map(label=>({label,value:(values[label]||"").trim()})).filter(f=>f.value&&!/^\[[^\]\n]*\]$/.test(f.value));
+}
+function readAtaFields(text:string){
+ const fields:{label:string;value:string}[]=[];let current:{label:string;value:string}|undefined;
+ for(const line of text.split(/\r?\n/)){
+  const match=line.match(/^Campo do modelo — (.+?):\s*(.*)$/);
+  if(match){current={label:match[1],value:match[2]};fields.push(current);}
+  else if(/^(?:Tipo de documento|Setor|Título|Data da reunião|Template \(link\)|Pasta de destino \(link\)|Informações adicionais):/i.test(line))current=undefined;
+  else if(current)current.value+="\n"+line;
+ }
+ return fields.map(f=>({...f,value:f.value.trim()})).filter(f=>f.value);
 }
 function readField(text:string,label:string){
  const line=text.split(/\r?\n/).find(l=>l.trim().toLocaleLowerCase("pt-BR").startsWith(label.toLocaleLowerCase("pt-BR")+":"));
@@ -74,6 +86,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const [busy,setBusy]=useState(false);
  const [artifactCache,setArtifactCache]=useState<Record<string,ChatArtifact[]>>({});
  const [proposal,setProposal]=useState<DocumentProposal|null>(null);
+ const [proposalImages,setProposalImages]=useState<File[]>([]);
  const busyRef=useRef(false);
  const [historyOpen,setHistoryOpen]=useState(()=>typeof window==="undefined"||!window.matchMedia("(max-width:760px)").matches);
  const [error,setError]=useState("");
@@ -192,8 +205,8 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    const chosenSector=readField(text,"Setor");
    if(!sectors.some(s=>s.toLocaleLowerCase("pt-BR")===chosenSector.toLocaleLowerCase("pt-BR"))){setError("Selecione um setor válido no formulário ou informe o nome exato no prompt: "+sectors.join(", ")+".");return;}
    if(!validTitle(readField(text,"Título"))){setError("Confira o título do documento no prompt antes de enviar.");return;}
-   if(chosen.documentType==="POP"){
-    const date=readField(text,"Data");
+   if(chosen.documentType==="POP"||chosen.documentType==="Ata de reunião"){
+    const date=readField(text,chosen.documentType==="POP"?"Data":"Data da reunião");
     const iso=dateValue(date);
     const parsed=new Date(iso+"T00:00:00Z");
     if(!/^\d{2}\/\d{2}\/\d{4}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==iso){setError("Informe uma data válida no formato DD/MM/AAAA.");return;}
@@ -215,20 +228,21 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
     const docType=chosen.documentType;
     const create=task==="create_document";
     const missing:string[]=[];
-    const template=driveId(readField(text,"Template (link)"))||(docType==="POP"?"1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl":"");
-    const destination=driveId(readField(text,"Pasta de destino (link)"),true);
+    const template=docType==="Ata de reunião"?ATA_TEMPLATE:driveId(readField(text,"Template (link)"))||(docType==="POP"?"1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl":"");
+    const destination=docType==="Ata de reunião"?ATA_DESTINATION:driveId(readField(text,"Pasta de destino (link)"),true);
     const target=driveId(readField(text,"Documento a atualizar (link)"));
     if(create&&!template)missing.push("Template (link)");
     if(create&&!destination)missing.push("Pasta de destino (link)");
-    if(create&&!attachments.length)missing.push("Anexe o material de origem");
+    if(create&&!attachments.length&&docType!=="Ata de reunião")missing.push("Anexe o material de origem");
     if(!create&&!target)missing.push("Documento a atualizar (link)");
     if(!create&&!readField(text,"Alterações solicitadas"))missing.push("Alterações solicitadas");
     if(missing.length)throw Error("Complete no próprio prompt: "+missing.join("; ")+".");
     const rawSector=readField(text,"Setor");
     const sector=sectors.find(s=>s.toLocaleLowerCase("pt-BR")===rawSector.toLocaleLowerCase("pt-BR"))||rawSector;
     const title=readField(text,"Título");
-    const result=await request({action:"prepare_task",task_type:task,document_type:docType,sector,instructions:text,destination_folder_id:destination,target_file_id:target,template_file_id:template,naming:{procedure_title:title,meeting_name:title,document_title:title,version:readField(text,"Versão do arquivo")||"v01",meeting_date:dateValue(readField(text,"Data da reunião")||readField(text,"Data")||today())},document_metadata:{author:readField(text,"Autor(a)")||"",reviewer:readField(text,"Revisor(a)")||"",document_number:readField(text,"NÚMERO")||readField(text,"Número do POP")||"",reference_link:readField(text,"Link de acesso")||readField(text,"Link de referência")||""},confirmed_fields:docType==="POP"?readPopFields(text):undefined,attachments:encoded});
+    const result=await request({action:"prepare_task",task_type:task,document_type:docType,sector,instructions:text,destination_folder_id:destination,target_file_id:target,template_file_id:template,naming:{procedure_title:title,meeting_name:title,document_title:title,version:readField(text,"Versão do arquivo")||"v01",meeting_date:dateValue(readField(text,"Data da reunião")||readField(text,"Data")||today())},document_metadata:{author:readField(text,"Autor(a)")||"",reviewer:readField(text,"Revisor(a)")||"",document_number:readField(text,"NÚMERO")||readField(text,"Número do POP")||"",reference_link:readField(text,"Link de acesso")||readField(text,"Link de referência")||""},confirmed_fields:docType==="POP"?readPopFields(text):docType==="Ata de reunião"?readAtaFields(text):undefined,attachments:encoded});
     if(!result.proposal)throw Error("A SolMarIA não retornou uma proposta.");
+    setProposalImages(docType==="Ata de reunião"?attachments.filter(f=>["image/png","image/jpeg"].includes(f.type)):[]);
     setProposal(result.proposal as DocumentProposal);
     const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:"Preparei a prévia de "+result.proposal.title+". Revise o conteúdo abaixo. Nada será alterado no Drive até sua confirmação."}]};
     store(reply);await persist(reply);
@@ -249,7 +263,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(!proposal||!current||busyRef.current||locked)return;
   busyRef.current=true;setBusy(true);setError("");
   try{
-   const result=await request({action:"execute",proposal});
+   const result=await request({action:"execute",proposal,images:await Promise.all(proposalImages.map(encodeAttachment))});
    const file=result.file||{};
    const url=file.webViewLink||(file.id?"https://drive.google.com/open?id="+encodeURIComponent(file.id):undefined);
    const next:Conversation={...current,messages:[...messages,{role:"assistant",content:String(result.message||"Documento salvo no Drive.")+"\n"+String(file.name||proposal.title),url}]};
@@ -272,13 +286,13 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      {!messages.length?<div className="solmaria-chat-welcome"><span className="solmaria-chat-logo"><Bot size={32}/></span><h2>Como posso ajudar hoje?</h2><p>Pergunte, pesquise, crie imagens, analise dados e produza arquivos. Use os prompts institucionais para automatizar documentos no Drive.</p><div className="solmaria-chat-suggestions"><button type="button" disabled={busy||locked||Boolean(proposal)} onClick={chooseVideo}><Video size={18}/><span>Gerar vídeo</span></button><button type="button" disabled={busy||locked||Boolean(proposal)} onClick={openIntegrations}><Plug size={18}/><span>Conectores</span></button>{options.map(s=><button type="button" key={s.title} disabled={busy||locked||Boolean(proposal)} onClick={()=>choose(s)}><FileText size={18}/><span>{s.title}</span></button>)}</div></div>:<div className="solmaria-chat-thread">{messages.map((m,i)=><article key={i} className={"solmaria-chat-message "+m.role}>{m.role==="assistant"&&<span className="solmaria-chat-avatar"><Bot size={19}/></span>}<div>{m.role==="assistant"?<ChatText content={m.content}/>:<p>{m.content}</p>}{m.artifactToken&&<SolmariaChatArtifacts key={m.artifactToken} token={m.artifactToken} initial={artifactCache[m.artifactToken]} request={request}/>}{m.files?.map((f,j)=><small className="solmaria-chat-file" key={j}><FileText size={13}/>{f}</small>)}{m.url&&<a href={m.url} target="_blank" rel="noreferrer">Abrir no Google Drive</a>}</div></article>)}{proposal&&<section className="solmaria-chat-proposal" aria-label="Prévia do documento">
       <strong>{proposal.title}</strong>
       {proposal.template_file_name&&<small>Template: {proposal.template_file_name}</small>}
-      {proposal.destination_folder_name&&<small>Destino: {proposal.destination_folder_name}</small>}
+      {proposal.destination_folder_name&&<small>Destino: {proposal.destination_folder_name}</small>}{proposalImages.length>0&&<small>Imagens no documento: {proposalImages.map(f=>f.name).join(", ")}</small>}
       {proposal.target_file_name&&<small>Documento: {proposal.target_file_name}</small>}
       {proposal.fields?.map((field,i)=><div key={i}><b>{field.label}</b><p>{field.value}</p></div>)}
       {proposal.slides?.map((slide,i)=><div key={i}><b>{i+1}. {slide.title}</b><p>{slide.body}</p></div>)}
       {proposal.content&&<p>{proposal.content}</p>}
       {proposal.notes?.map((note,i)=><small key={i}>{note}</small>)}
-      <div className="solmaria-chat-proposal-actions"><button type="button" className="solmaria-task-secondary" disabled={busy} onClick={()=>setProposal(null)}>Descartar prévia</button><button type="button" className="solmaria-task-primary" disabled={busy} onClick={()=>void saveProposal()}>Confirmar e salvar no Drive</button></div>
+      <div className="solmaria-chat-proposal-actions"><button type="button" className="solmaria-task-secondary" disabled={busy} onClick={()=>{setProposal(null);setProposalImages([]);}}>Descartar prévia</button><button type="button" className="solmaria-task-primary" disabled={busy} onClick={()=>void saveProposal()}>Confirmar e salvar no Drive</button></div>
      </section>}{busy&&<div className="solmaria-chat-thinking" role="status"><LoaderCircle className="solmaria-task-spin" size={18}/> SolMarIA está processando…</div>}</div>}
     </div>
     <div className="solmaria-chat-bottom">

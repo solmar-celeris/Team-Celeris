@@ -1,6 +1,7 @@
 import { inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
+const ATA_TEMPLATE="1xqDHpqavuCdvbpe-RQ92rmMhd9ILEzuK",ATA_DESTINATION="1Wi3C716LxJE9rbUSkaty2LJraV8SKtNq";
 const validId=(s:any)=>typeof s==="string"&&/^[A-Za-z0-9_-]{5,200}$/.test(s);
 function safeNamePart(value:any){
  return typeof value==="string"?value.trim().replace(/[\\/:*?"<>|]/g," ").replace(/\s+/g," ").replace(/-+/g,"-").replace(/^[ ._-]+|[ ._-]+$/g,"").slice(0,140):"";
@@ -40,6 +41,7 @@ export async function onRequestPost({request,env}:Ctx){
   const status=await callDrive(base,auth,key,"status");
   const body=await request.json();
   if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
+  if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE}));
   if(body.action==="inspect_pop"){
    const id="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
    const meta=await callDrive(base,auth,key,"get_item",{file_id:id});
@@ -80,8 +82,11 @@ export async function onRequestPost({request,env}:Ctx){
    if(body.action==="manus_poll")return out(await pollManus(env.MANUS_API_KEY,identity.id,body.job_token));
    if(!Array.isArray(body.attachments)||!body.attachments.length)return out({error:"Selecione ao menos um arquivo."},400);
    const pop=body.document_type==="POP";
+   const ata=body.document_type==="Ata de reunião";
+   const ataLabels=ata?(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE})).labels as string[]:undefined;
+   if(ata&&!ataLabels?.length)return out({error:"O template da ata não possui campos identificáveis."},422);
    const prompt=sourcePrompt+(pop?"\nO documento a preparar é um POP. Identifique título, número, objetivo e etapas detalhadas em sequência. Em pop_fields, extraia data, destaques, motivação, documento relacionado, link de acesso e revisão apenas quando sustentados pelo material. Não invente número, data, autores, revisor ou documento relacionado. Distinga número do POP de revisão. Use string vazia quando não houver dado.":"");
-   return out(await startManus(env.MANUS_API_KEY,identity.id,"analysis",prompt,body.attachments,undefined,pop));
+   return out(await startManus(env.MANUS_API_KEY,identity.id,"analysis",prompt+(ata?"\nPrepare uma ata de reunião. Identifique nome e data reais, e preencha meeting_fields com os rótulos EXATOS do modelo: "+JSON.stringify(ataLabels)+". Extraia somente fatos documentados; não invente participantes, deliberações ou prazos. Use string vazia quando ausente.":""),body.attachments,ataLabels,pop));
   }
   if(body.action==="prepare_task"){
    const taskType=String(body.task_type||"");
@@ -96,10 +101,11 @@ export async function onRequestPost({request,env}:Ctx){
    if(taskType==="create_document"&&!sector)return out({error:"Selecione um dos seis setores oficiais no formulário."},400);
    const naming=body.naming&&typeof body.naming==="object"?body.naming:{};
    const desiredName=taskType==="create_document"?buildOutputFileName(documentType,sector,naming):requestedName;
-   const destinationId=validId(body.destination_folder_id)?String(body.destination_folder_id):"";
+   const ata=taskType==="create_document"&&documentType==="Ata de reunião";
+   const destinationId=ata?ATA_DESTINATION:validId(body.destination_folder_id)?String(body.destination_folder_id):"";
    const targetId=validId(body.target_file_id)?String(body.target_file_id):"";
    const defaultPopTemplateId="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
-   const templateId=validId(body.template_file_id)?String(body.template_file_id):(taskType==="create_document"&&documentType==="POP"?defaultPopTemplateId:"");
+   const templateId=ata?ATA_TEMPLATE:validId(body.template_file_id)?String(body.template_file_id):(taskType==="create_document"&&documentType==="POP"?defaultPopTemplateId:"");
    const documentMetadata=body.document_metadata&&typeof body.document_metadata==="object"?{
     author:String(body.document_metadata.author||"").trim().slice(0,160),
     reviewer:String(body.document_metadata.reviewer||"").trim().slice(0,160),
@@ -133,7 +139,8 @@ export async function onRequestPost({request,env}:Ctx){
     if(!instructions)return out({error:"Descreva exatamente o conteúdo que deve ser criado."},400);
     if(!templateId)return out({error:"Selecione um template obrigatório antes de preparar o documento."},400);
     template=await getDriveItem(templateId);
-    if(template.mimeType==="application/vnd.google-apps.document"){
+    if(ata){const inspected=await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE});templateLayout={ata_labels:inspected.labels};}
+    else if(template.mimeType==="application/vnd.google-apps.document"){
      const inspected=await callDrive(base,auth,key,"inspect_document_template",{file_id:template.id});
      templateLayout=inspected.layout||null;
     }else if(template.mimeType==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
@@ -152,6 +159,7 @@ export async function onRequestPost({request,env}:Ctx){
    const operation=({create_document:"create_doc",update_document:"update_doc",create_folder:"create_folder",rename_file:"rename_file",move_file:"move_file",trash_file:"delete_file"} as Record<string,string>)[taskType];
    const proposal:any={
     operation,
+    document_type:documentType,
     title:taskType==="move_file"||taskType==="trash_file"||taskType==="update_document"?String(target.name||"Item selecionado"):desiredName,
     destination_folder_id:destination?.id||null,
     destination_folder_name:destination?.name||null,
@@ -166,9 +174,9 @@ export async function onRequestPost({request,env}:Ctx){
     if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
     const isPresentation=documentType==="Apresentação PowerPoint"&&taskType==="create_document";
     const kind=taskType==="update_document"?"update":isPresentation?"slides":"fields";
-    const labels=kind==="fields"?fieldLabels(templateLayout,documentType==="POP"):[];
+    const labels=kind==="fields"?(ata?templateLayout?.ata_labels||[]:fieldLabels(templateLayout,documentType==="POP")):[];
     if(kind==="fields"&&!labels.length)return out({error:"O modelo selecionado não possui campos identificáveis."},422);
-    if(taskType==="create_document"&&(!Array.isArray(body.attachments)||!body.attachments.length))return out({error:"Anexe o material de origem."},400);
+    if(taskType==="create_document"&&!ata&&(!Array.isArray(body.attachments)||!body.attachments.length))return out({error:"Anexe o material de origem."},400);
     let original="";
     if(kind==="update"){
       const data=await callDrive(base,auth,key,"read_file",{file_id:target.id});
@@ -177,8 +185,8 @@ export async function onRequestPost({request,env}:Ctx){
       if(original.length>6000)return out({error:"Documento original muito extenso para esta primeira versão da integração."},422);
     }
     const confirmedFields:Record<string,string>={};
-    if(documentType==="POP"&&kind==="fields"&&Array.isArray(body.confirmed_fields))for(const field of body.confirmed_fields.slice(0,30)){
-      const label=typeof field?.label==="string"?popLabel(field.label):"";
+    if((documentType==="POP"||ata)&&kind==="fields"&&Array.isArray(body.confirmed_fields))for(const field of body.confirmed_fields.slice(0,30)){
+      const label=typeof field?.label==="string"?(ata?(labels.includes(field.label)?field.label:""):popLabel(field.label)):"";
       const value=typeof field?.value==="string"?field.value.trim().slice(0,12000):"";
       if(label&&value)confirmedFields[label]=value;
     }
@@ -195,6 +203,10 @@ export async function onRequestPost({request,env}:Ctx){
   if(body.action==="execute"){
    const p=body.proposal||{};if(!["create_doc","update_doc","create_folder","move_file","rename_file","delete_file"].includes(p.operation)||!p.title)return out({error:"Proposta incompleta."},400);if(p.operation==="create_doc"){if(!validId(p.template_file_id))return out({error:"O template é obrigatório para criar documentos."},400);if(p.output_format==="presentation"){if(!Array.isArray(p.slides)||p.slides.length<3||p.slides.length>15)return out({error:"A apresentação preparada é inválida."},400);}else if(!Array.isArray(p.fields)||!p.fields.length||p.fields.length>120||p.fields.some((field:any)=>typeof field.label!=="string"||!field.label.trim()||typeof field.value!=="string"||!field.value.trim()))return out({error:"Os campos de preenchimento do template estão vazios ou inválidos."},400);}if(p.operation==="update_doc"&&(typeof p.content!=="string"||!p.content.trim()||p.content.length>90000))return out({error:"O conteúdo da proposta está vazio ou excede o limite."},400);
    let file:any;
+   if(p.operation==="create_doc"&&(p.document_type==="Ata de reunião"||p.template_file_id===ATA_TEMPLATE)){
+    const created=await callDrive(base,auth,key,"fill_ata_template",{file_id:ATA_TEMPLATE,parent_folder_id:ATA_DESTINATION,name:p.title,fields:p.fields,images:body.images||[]});
+    return out({success:true,file:created.file||created,message:"Ata salva na pasta institucional de atas."});
+   }
    if(p.operation==="create_folder"){
     if(!validId(p.destination_folder_id))return out({error:"Selecione a pasta-pai."},400);
     const parent=await callDrive(base,auth,key,"get_item",{file_id:p.destination_folder_id});if(parent.item?.mimeType!=="application/vnd.google-apps.folder")return out({error:"A pasta-pai não existe ou não está disponível."},409);

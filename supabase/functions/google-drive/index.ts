@@ -207,6 +207,145 @@ Deno.serve(async (request) => {
       if (item.trashed) return response(404, { error: "drive_item_is_trashed" }, origin);
       return response(200, { item }, origin);
     }
+
+    if (body.action === "inspect_ata_template" || body.action === "fill_ata_template") {
+      const templateId = "1xqDHpqavuCdvbpe-RQ92rmMhd9ILEzuK";
+      const folderId = "1Wi3C716LxJE9rbUSkaty2LJraV8SKtNq";
+      if (body.file_id !== templateId) return response(400,{error:"invalid_ata_template"},origin);
+      const meta=await (await google(token,"https://www.googleapis.com/drive/v3/files/"+templateId+"?fields=id,name,mimeType,size,trashed")).json();
+      const officeMime="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      if(meta.trashed||![officeMime,"application/vnd.google-apps.document"].includes(meta.mimeType))return response(415,{error:"O template da ata precisa ser Word ou Google Docs."},origin);
+      if(Number(meta.size||0)>15*1024*1024)return response(413,{error:"Template muito grande."},origin);
+      const url=meta.mimeType===officeMime?"https://www.googleapis.com/drive/v3/files/"+templateId+"?alt=media":"https://www.googleapis.com/drive/v3/files/"+templateId+"/export?mimeType="+encodeURIComponent(officeMime);
+      const bytes=new Uint8Array(await (await google(token,url)).arrayBuffer());
+      if(!bytes.length||bytes.length>15*1024*1024)return response(413,{error:"Template inválido ou muito grande."},origin);
+      const zip=await JSZip.loadAsync(bytes);
+      const paths=Object.keys(zip.files).filter(p=>p==="word/document.xml"||/^word\/(?:header|footer)\d*\.xml$/.test(p));
+      const decode=(s:string)=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+      const escape=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+      const tags=(xml:string,tag:string)=>{
+        const result:{start:number;end:number}[]=[];let depth=0,start=0;
+        for(const m of xml.matchAll(new RegExp("<"+tag+"(?:\\s[^>]*)?>|</"+tag+">","g"))){
+          if(m[0].startsWith("</")){if(--depth===0)result.push({start,end:(m.index||0)+m[0].length});}
+          else if(!m[0].endsWith("/>")&&depth++===0)start=m.index||0;
+        }
+        return result;
+      };
+      const plain=(xml:string)=>[...xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)].map(m=>decode(m[1])).join("");
+      const tokenPattern=/\{\{\s*[^{}\r\n]{1,120}\s*\}\}|\[\[?[A-ZÀ-Ú0-9_][A-ZÀ-Ú0-9_ .()/:-]{1,100}\]\]?/g;
+      const markers=new Set<string>(),labels=new Set<string>();
+      const xmls=new Map<string,string>();
+      const blank=(s:string)=>!s.trim()||/^[_ .-]{3,}$/.test(s.trim());
+      const cells=(row:string)=>tags(row,"w:tc").map(c=>({...c,text:plain(row.slice(c.start,c.end)).trim()}));
+      function scanRows(xml:string){
+        const out:{label:string;start:number;end:number}[]=[];
+        for(const table of tags(xml,"w:tbl")){
+          const t=xml.slice(table.start,table.end),rows=tags(t,"w:tr");
+          for(let r=0;r<rows.length;r++){
+            const row=rows[r],c=cells(t.slice(row.start,row.end));
+            for(let i=0;i<c.length-1;i++)if(c[i].text&&blank(c[i+1].text)&&!blank(c[i].text)&&!c[i].text.includes("[")&&!c[i].text.includes("{{")){
+              out.push({label:c[i].text,start:table.start+row.start+c[i+1].start,end:table.start+row.start+c[i+1].end});i++;
+            }
+            if(r>0&&c.length===1&&blank(c[0].text)){
+              const prev=rows[r-1],p=cells(t.slice(prev.start,prev.end));
+              if(p.length===1&&p[0].text&&!blank(p[0].text)&&p[0].text.length<=120&&!p[0].text.includes("[")&&!p[0].text.includes("{{"))out.push({label:p[0].text,start:table.start+row.start+c[0].start,end:table.start+row.start+c[0].end});
+            }
+          }
+        }
+        return out;
+      }
+      for(const path of paths){
+        const xml=await zip.file(path)!.async("string");xmls.set(path,xml);
+        for(const p of tags(xml,"w:p"))for(const m of plain(xml.slice(p.start,p.end)).matchAll(tokenPattern))markers.add(m[0]);
+        for(const item of scanRows(xml))if(item.label.length<=120)labels.add(item.label);
+      }
+      const modelLabels=[...markers,...labels].filter(l=>!/(?:IMAGENS|FOTOS|REGISTRO.?FOTOGRAFICO)/i.test(l.normalize("NFD").replace(/[\u0300-\u036f]/g,""))).slice(0,100);
+      if(!modelLabels.length)return response(422,{error:"Não foram encontrados marcadores ou células de preenchimento no template da ata."},origin);
+      if(body.action==="inspect_ata_template")return response(200,{template_name:meta.name,labels:modelLabels},origin);
+      if(body.parent_folder_id!==folderId)return response(400,{error:"Destino da ata deve ser a pasta institucional."},origin);
+      const folder=await (await google(token,"https://www.googleapis.com/drive/v3/files/"+folderId+"?fields=id,mimeType,trashed")).json();
+      if(folder.trashed||folder.mimeType!=="application/vnd.google-apps.folder")return response(409,{error:"Pasta institucional de atas indisponível."},origin);
+      const name=typeof body.name==="string"?body.name.trim().slice(0,175):"";
+      const rawFields=Array.isArray(body.fields)?body.fields:[];
+      const values=new Map<string,string>();
+      for(const f of rawFields)if(modelLabels.includes(f?.label)&&typeof f.value==="string"&&f.value.trim())values.set(f.label,f.value.trim().slice(0,12000));
+      if(!name||!values.size)return response(400,{error:"Campos ou nome da ata inválidos."},origin);
+      const xmlText=(s:string)=>s.split(/\r?\n/).map(escape).join('</w:t><w:br/><w:t xml:space="preserve">');
+      const filled=new Set<string>();
+      // Replace markers even if Word has split them across several runs. Only touch w:t nodes.
+      function replaceParagraph(p:string){
+        const nodes=[...p.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)];
+        const strings=nodes.map(m=>decode(m[1])),starts:number[]=[];let offset=0;
+        for(const s of strings){starts.push(offset);offset+=s.length;}
+        const all=strings.join("");
+        const edits=[...all.matchAll(tokenPattern)].filter(m=>values.has(m[0])).reverse();
+        for(const m of edits){
+          const a=m.index||0,b=a+m[0].length;const first=starts.findIndex((s,i)=>a>=s&&a<s+strings[i].length);
+          let last=first;while(last+1<starts.length&&starts[last]+strings[last].length<b)last++;
+          if(first<0)continue;
+          const left=a-starts[first],right=b-starts[last];
+          if(first===last)strings[first]=strings[first].slice(0,left)+values.get(m[0])!+strings[first].slice(right);
+          else{strings[first]=strings[first].slice(0,left)+values.get(m[0])!;for(let i=first+1;i<last;i++)strings[i]="";strings[last]=strings[last].slice(right);}
+          filled.add(m[0]);
+        }
+        let i=0;return p.replace(/<w:t\b[^>]*>[\s\S]*?<\/w:t>/g,()=>'<w:t xml:space="preserve">'+xmlText(strings[i++])+"</w:t>");
+      }
+      for(const [path,original] of xmls){
+        let xml=original;
+        for(const item of scanRows(xml).sort((a,b)=>b.start-a.start)){
+          const value=values.get(item.label);if(!value)continue;
+          const cell=xml.slice(item.start,item.end),paragraph=tags(cell,"w:p")[0];if(!paragraph)continue;
+          const p=cell.slice(paragraph.start,paragraph.end);
+          const run='<w:r><w:t xml:space="preserve">'+xmlText(value)+'</w:t></w:r>';
+          const updated=p.replace(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g,"").replace(/<\/w:p>$/,run+"</w:p>");
+          xml=xml.slice(0,item.start)+cell.slice(0,paragraph.start)+updated+cell.slice(paragraph.end)+xml.slice(item.end);filled.add(item.label);
+        }
+        for(const p of tags(xml,"w:p").sort((a,b)=>b.start-a.start)){
+          const originalP=xml.slice(p.start,p.end);
+          if([...plain(originalP).matchAll(tokenPattern)].some(m=>values.has(m[0])))xml=xml.slice(0,p.start)+replaceParagraph(originalP)+xml.slice(p.end);
+        }
+        zip.file(path,xml);
+      }
+      if(!filled.size||[...values.keys()].some(l=>!filled.has(l)))return response(409,{error:"Alguns campos do template não puderam ser preenchidos. Nenhuma ata foi salva.",missing:[...values.keys()].filter(l=>!filled.has(l))},origin);
+      const images=Array.isArray(body.images)?body.images:[];
+      if(images.length>4)return response(400,{error:"Limite de quatro imagens."},origin);
+      if(images.length){
+        let doc=await zip.file("word/document.xml")!.async("string");
+        let rels=await zip.file("word/_rels/document.xml.rels")?.async("string")||'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+        let contentTypes=await zip.file("[Content_Types].xml")!.async("string");
+        const ns=' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+        let appendix='<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>REGISTRO FOTOGRÁFICO</w:t></w:r></w:p>';
+        for(let i=0;i<images.length;i++){
+          const image=images[i],mime=image?.mime_type,b64=image?.base64;
+          if(!["image/png","image/jpeg"].includes(mime)||typeof b64!=="string"||b64.length>6990510||!/^[A-Za-z0-9+/]+={0,2}$/.test(b64))return response(400,{error:"Imagem inválida. Use JPEG ou PNG até 5 MB."},origin);
+          const data=fromB64(b64),png=mime==="image/png";
+          let width=0,height=0;
+          if(png&&data.length>=24&&data[0]===137&&data[1]===80&&data[2]===78&&data[3]===71){const view=new DataView(data.buffer,data.byteOffset,data.byteLength);width=view.getUint32(16);height=view.getUint32(20);}
+          else if(!png&&data[0]===255&&data[1]===216){let p=2;while(p+9<data.length){if(data[p++]!==255)break;while(data[p]===255)p++;const tag=data[p++];if(tag===217||tag===218)break;const len=(data[p]<<8)|data[p+1];if(len<2||p+len>data.length)break;if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(tag)){height=(data[p+3]<<8)|data[p+4];width=(data[p+5]<<8)|data[p+6];break;}p+=len;}}
+          if(!width||!height||width>30000||height>30000)return response(400,{error:"Não foi possível ler as dimensões de uma imagem."},origin);
+          const scale=Math.min(5.8*914400/width,7.0*914400/height,9525),cx=Math.round(width*scale),cy=Math.round(height*scale);
+          const ext=png?"png":"jpg",id="rIdAta"+crypto.randomUUID().replaceAll("-",""),filename="ata_"+id+"."+ext;
+          zip.file("word/media/"+filename,data);
+          rels=rels.replace(/<\/Relationships>\s*$/,'<Relationship Id="'+id+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/'+filename+'"/></Relationships>');
+          if(!new RegExp('Extension="'+ext+'"','i').test(contentTypes))contentTypes=contentTypes.replace(/<\/Types>\s*$/,'<Default Extension="'+ext+'" ContentType="'+mime+'"/></Types>');
+          const n=100000+i;
+          appendix+='<w:p><w:r><w:drawing><wp:inline'+ns+' distT="0" distB="0" distL="0" distR="0"><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+n+'" name="Foto '+(i+1)+'"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="'+n+'" name="Foto '+(i+1)+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+id+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:p><w:r><w:t>'+escape("Foto "+(i+1)+" — "+String(image.name||"").slice(0,150))+'</w:t></w:r></w:p>';
+        }
+        const section=doc.lastIndexOf("<w:sectPr");const end=doc.lastIndexOf("</w:body>");
+        if(end<0)return response(415,{error:"Documento Word inválido."},origin);
+        const pos=section>=0&&section<end?section:end;
+        doc=doc.slice(0,pos)+appendix+doc.slice(pos);
+        zip.file("word/document.xml",doc);zip.file("word/_rels/document.xml.rels",rels);zip.file("[Content_Types].xml",contentTypes);
+      }
+      const output=await zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
+      const boundary="TeamCeleris_"+crypto.randomUUID().replaceAll("-",""),enc=new TextEncoder();
+      const head=enc.encode("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name:name.toLowerCase().endsWith(".docx")?name:name+".docx",mimeType:officeMime,parents:[folderId]})+"\r\n--"+boundary+"\r\nContent-Type: "+officeMime+"\r\n\r\n");
+      const tail=enc.encode("\r\n--"+boundary+"--");
+      const upload=new Uint8Array(head.length+output.length+tail.length);upload.set(head);upload.set(output,head.length);upload.set(tail,head.length+output.length);
+      const file=await (await google(token,"https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink,parents",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body:upload})).json();
+      return response(200,{file,filled_count:filled.size,images_count:images.length},origin);
+    }
+
     if (body.action === "inspect_document_template") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
       if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_document_id" }, origin);
