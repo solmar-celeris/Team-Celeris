@@ -939,14 +939,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     });
   }, [expectedActivities, filters, generalStatusById, scopedActivities, tab, updatesForWeek]);
 
-  const weeklyIndicators = useMemo(() => ({
-    planned: visibleActivities.length,
-    completed: visibleActivities.filter((activity) => updatesForWeek.get(activity.id)?.status === 'completed').length,
-    inProgress: visibleActivities.filter((activity) => updatesForWeek.get(activity.id)?.status === 'in_progress').length,
-    overdue: visibleActivities.filter((activity) => generalStatusById.get(activity.id) === 'overdue').length,
-    blocked: visibleActivities.filter((activity) => activity.flow_status === 'blocked').length,
-  }), [generalStatusById, updatesForWeek, visibleActivities]);
-
   useEffect(() => {
     if (tab !== 'activities' || loading || pushTarget?.type !== 'activity') return;
     const card = document.getElementById(`activity-card-${pushTarget.itemId}`);
@@ -1750,26 +1742,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                 </>
               )}
             </section>
-            <aside className="workspace-feed-sidebar" aria-label="Resumo da semana e atalhos">
-              <section className="workspace-feed-card">
-                <p className="workspace-kicker">RESUMO DA SEMANA</p>
-                <h2>{selectedWeek ? formatWeekRange(selectedWeek) : 'Ciclo sem semanas'}</h2>
-                <p className="workspace-feed-total"><strong>{weeklyIndicators.planned}</strong> atividade(s) previstas</p>
-                <div className="workspace-week-indicators" aria-label="Indicadores da semana">
-                  <article><span>Concluídas</span><strong>{weeklyIndicators.completed}</strong></article>
-                  <article><span>Em andamento</span><strong>{weeklyIndicators.inProgress}</strong></article>
-                  <article><span>Atrasadas</span><strong>{weeklyIndicators.overdue}</strong></article>
-                  <article><span>Bloqueadas</span><strong>{weeklyIndicators.blocked}</strong></article>
-                </div>
-                <p className="workspace-week-indicator-note">Atrasadas usa a situação geral; bloqueadas, o fluxo Kanban. Os filtros ajustam os totais.</p>
-              </section>
-              <section className="workspace-feed-card workspace-feed-shortcuts">
-                <p className="workspace-kicker">ATALHOS DO CALENDÁRIO</p>
-                <button type="button" onClick={() => navigateToAgendaSubtab('calendar')}><CalendarDays aria-hidden="true" /> Calendário</button>
-                <button type="button" onClick={() => navigateToAgendaSubtab('availability')}><ClockWithArrowsIcon size={16} /> Disponibilidades</button>
-                {weekCalendarEvents.length > 0 && <p className="workspace-feed-events-count">{weekCalendarEvents.length} evento(s) na semana selecionada</p>}
-              </section>
-            </aside>
             </div>
           )}
 

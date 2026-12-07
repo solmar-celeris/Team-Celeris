@@ -1,6 +1,9 @@
 /* Página inicial do Team Celeris. Estilos isolados do restante do workspace. */
 .workspace-screen>.workspace-frame>.workspace-main.is-home-page{
-  width:100%!important;max-width:1500px!important;margin:0 auto!important;
+  width:100%!important;max-width:none!important;margin:0 auto!important;
+  overflow-y:scroll!important;overflow-x:hidden!important;scrollbar-gutter:stable!important;
+  scrollbar-width:auto!important;scrollbar-color:#91a6bf #e3eaf3!important;
+  -ms-overflow-style:scrollbar!important;
   padding:24px clamp(16px,2.7vw,38px) 34px!important;
 }
 .is-home-page .home-workspace-intro{display:grid;gap:19px;min-width:0;margin:0 0 18px}
@@ -63,9 +66,9 @@
 .is-home-page .performance-area span,.is-home-page .performance-highlight>div>span{font-size:11px!important}
 .is-home-page .performance-progress-legend,.is-home-page .performance-execution>p,.is-home-page .performance-empty{font-size:11px!important;line-height:1.5}
 .is-home-page .performance-progress-track{height:10px}
-.is-home-page .workspace-feed-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,265px);gap:16px}
+.is-home-page .workspace-feed-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;width:100%}
 .is-home-page .workspace-week-heading{align-items:center;gap:10px;flex-wrap:wrap}
-.is-home-page .workspace-week-heading .workspace-kicker,.is-home-page .workspace-feed-card .workspace-kicker{display:block!important;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.11em}
+.is-home-page .workspace-week-heading .workspace-kicker{display:block!important;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.11em}
 .is-home-page .home-week-count{color:var(--muted);font-size:11px;line-height:1.4}
 :root[data-theme="dark"] .is-home-page .home-tool-icon{background:#203d57;color:#aedaff}
 :root[data-theme="dark"] .is-home-page .home-tool-ai .home-tool-icon{background:#4b351c;color:#ffd08c}
@@ -75,7 +78,6 @@
   .is-home-page .home-workspace-hero{grid-template-columns:1fr;gap:16px;padding:20px;border-radius:14px}
   .is-home-page .home-workspace-controls{padding:12px}
   .is-home-page .workspace-feed-layout{grid-template-columns:minmax(0,1fr)}
-  .is-home-page .workspace-feed-sidebar{position:static}
 }
 @media(max-width:760px){
   .is-home-page .performance-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -90,3 +92,16 @@
   .is-home-page .home-workspace-section-title>span{font-size:10px}
 }
 @media(max-width:360px){.is-home-page .home-workspace-tool-grid button{gap:6px;padding:8px}.is-home-page .home-tool-copy small{font-size:9px}}
+
+/* Uma única área de rolagem, com barra contrastante na borda direita do início. */
+.workspace-screen>.workspace-frame>.workspace-main.is-home-page::-webkit-scrollbar{
+  display:block!important;width:12px!important;height:0!important;
+}
+.workspace-screen>.workspace-frame>.workspace-main.is-home-page::-webkit-scrollbar-track{background:#e3eaf3!important}
+.workspace-screen>.workspace-frame>.workspace-main.is-home-page::-webkit-scrollbar-thumb{background:#91a6bf!important;border:3px solid #e3eaf3!important;border-radius:12px!important}
+.workspace-screen>.workspace-frame>.workspace-main.is-home-page::-webkit-scrollbar-thumb:hover{background:#647d9b!important}
+:root[data-theme="dark"] .workspace-screen>.workspace-frame>.workspace-main.is-home-page{scrollbar-color:#7087a1 #192b40!important}
+:root[data-theme="dark"] .workspace-screen>.workspace-frame>.workspace-main.is-home-page::-webkit-scrollbar-track{background:#192b40!important}
+:root[data-theme="dark"] .workspace-screen>.workspace-frame>.workspace-main.is-home-page::-webkit-scrollbar-thumb{background:#7087a1!important;border-color:#192b40!important}
+.is-home-page .workspace-feed-main,.is-home-page .workspace-week-list,.is-home-page .workspace-week-events{width:100%;min-width:0}
+@media(max-width:900px){.workspace-screen>.workspace-frame>.workspace-main.is-home-page::-webkit-scrollbar{width:8px!important}}
