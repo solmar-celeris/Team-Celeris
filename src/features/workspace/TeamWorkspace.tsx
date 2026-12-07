@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeftRight, Bot, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, Package, GripVertical, Newspaper, Megaphone, MessageCircle, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Bot, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, GripVertical, Newspaper, Megaphone, MessageCircle, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
   activityTypeLabels,
   activityFlowLabels,
@@ -40,7 +40,6 @@ import MeetingsWorkspace from './MeetingsWorkspace';
 import WeeklyActivityCard, { type WeeklyReportDraft } from './WeeklyActivityCard';
 import PerformancePanel from '../dashboard/PerformancePanel';
 import { flushPendingWorkspacePushEvents, notifyActivityChange, notifyWorkspacePush } from '../../lib/notifications';
-import ResourcesWorkspace from './ResourcesWorkspace';
 import SolmariaWorkspace from "./SolmariaWorkspace";
 import './workspace.css';
 import './workspace-redesign.css';
@@ -102,7 +101,7 @@ type ActivityFormState = {
 };
 type AttachmentSubmission = { files: File[]; driveName: string; driveUrl: string };
 type WeeklyDraft = WeeklyReportDraft;
-type WorkspaceTab = 'home' | 'activities' | 'agenda' | 'conversations' | 'membersChat' | 'files' | 'manual' | 'inventory' | 'ecoceleris' | 'solmaria';
+type WorkspaceTab = 'home' | 'activities' | 'agenda' | 'conversations' | 'membersChat' | 'files' | 'manual' | 'solmaria';
 type HelpChatMessage = { role: 'user' | 'assistant'; content: string };
 type AgendaSubtab = 'calendar' | 'availability' | 'meetings';
 type WorkspaceTabIcon = LucideIcon;
@@ -126,7 +125,6 @@ const workspaceTabs: { id: WorkspaceTab; label: string; icon: WorkspaceTabIcon }
   { id: 'conversations', label: 'Comunicados', icon: Megaphone },
   { id: 'files', label: 'Arquivos', icon: Folder },
   { id: 'manual', label: 'Normas', icon: BookOpen },
-  { id: 'inventory', label: 'Recursos e Sustentabilidade', icon: Package },
   { id: 'solmaria', label: 'SolMar.IA', icon: Bot },
 ];
 
@@ -180,8 +178,7 @@ function workspaceRouteFromUrl(): { tab: WorkspaceTab; agendaSubtab: AgendaSubta
   else if (route === 'announcements') tab = 'conversations';
   else if (route === 'files') tab = 'files';
   else if (route === 'norms') tab = 'manual';
-  else if (route === 'inventory') tab = 'inventory';
-  else if (route === 'ecoceleris') tab = 'ecoceleris';
+  else if (route === 'inventory' || route === 'ecoceleris') tab = 'solmaria';
   else if (route === 'solmaria' || ['connected', 'error'].includes(params.get('drive') || '')) tab = 'solmaria';
   else if (route === 'chat') tab = 'membersChat';
   else tab = 'home';
@@ -197,8 +194,6 @@ function workspaceRouteKey(tab: WorkspaceTab, agendaSubtab: AgendaSubtab): strin
   if (tab === 'activities') return 'activities';
   if (tab === 'conversations') return 'announcements';
   if (tab === 'files') return 'files';
-  if (tab === 'inventory') return 'inventory';
-  if (tab === 'ecoceleris') return 'ecoceleris';
   if (tab === 'solmaria') return 'solmaria';
   return 'norms';
 }
@@ -427,7 +422,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
   });
   const [tab, setTab] = useState<WorkspaceTab>(() => workspaceRouteFromUrl().tab);
-  const [resourceAnalysisRequested, setResourceAnalysisRequested] = useState(false);
+  const [resourceAnalysisRequested] = useState(() => ['inventory','ecoceleris'].includes(new URLSearchParams(window.location.search).get('tab') || ''));
   const [workspacePopupOpen, setWorkspacePopupOpen] = useState(() => workspaceRouteFromUrl().tab !== 'home');
   const [meetingsOpen, setMeetingsOpen] = useState(() => Boolean(meetingInviteId) || new URLSearchParams(window.location.search).get('tab') === 'meetings');
   const [meetingsFullscreen, setMeetingsFullscreen] = useState(false);
@@ -502,7 +497,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     : tab === 'membersChat' ? 'Chat'
     : tab === 'files' ? 'Arquivos'
     : tab === 'manual' ? 'Normas'
-    : tab === 'inventory' || tab === 'ecoceleris' ? 'Recursos e Sustentabilidade'
     : tab === 'solmaria' ? 'SolMar.IA'
     : 'Workspace';
 
@@ -1335,12 +1329,11 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     setFilters((current) => ({ ...current, [key]: value }));
   }
 
-  function navigateToTab(nextTab: WorkspaceTab, analyzeResources = false) {
+  function navigateToTab(nextTab: WorkspaceTab) {
     const leavingLiveMeeting = meetingsOpen;
     if (meetingRoomActive && (nextTab !== tab || leavingLiveMeeting) && !window.confirm('Você está em uma reunião. Sair desta tela desconectará sua chamada. Deseja continuar?')) return;
     if (meetingRoomActive && (nextTab !== tab || leavingLiveMeeting)) { setMeetingRoomActive(false); setMeetingsOpen(false); }
     if (nextTab === 'manual') setManualSection('funcoes');
-    setResourceAnalysisRequested(nextTab === 'solmaria' && analyzeResources);
     setTab(nextTab);
     setWorkspacePopupOpen(nextTab !== 'home');
     writeWorkspaceRoute(nextTab, agendaSubtab);
@@ -1372,8 +1365,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           ? { kicker: 'MURAL DA EQUIPE', title: 'Comunicados', subtitle: 'Avisos compartilhados com todos os integrantes da equipe.' }
           : tab === 'membersChat'
             ? { kicker: 'MENSAGENS PRIVADAS', title: 'Chat', subtitle: 'Conversas abertas pelo diretório de membros.' }
-            : tab === 'inventory' || tab === 'ecoceleris'
-                ? { kicker: 'FINANCEIRO · GESTÃO TRANSVERSAL', title: 'Recursos e Sustentabilidade', subtitle: 'Estoque, patrimônio, movimentações e indicadores socioambientais em um único módulo.' }
                 : tab === 'solmaria'
                   ? { kicker: 'INTELIGÊNCIA OPERACIONAL', title: 'SolMar.IA', subtitle: 'Agente inteligente para analisar informações, organizar evidências e executar tarefas no ambiente institucional.' }
                   : { kicker: 'DOCUMENTAÇÃO DA EQUIPE', title: 'Documentação', subtitle: 'Consulte as normas de conduta e os manuais de funções de todas as áreas em um único lugar.' };
@@ -1430,7 +1421,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
             <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
           </button>
-          <button type="button" className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
+          <button type="button" className={moreMenuOpen || ['conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'manual', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
             <span className="workspace-nav-icon"><MoreHorizontal aria-hidden="true" /></span><span className="workspace-nav-label">Mais</span>
           </button>
         </nav>
@@ -1501,7 +1492,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" title="Normas" aria-label="Normas" className={tab === 'manual' ? 'is-active' : ''} onClick={() => navigateToTab('manual')} aria-current={tab === 'manual' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><BookOpen aria-hidden="true" /></span><span className="workspace-nav-label">Normas</span>
         </button>
-        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['inventory', 'ecoceleris', 'conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
+        <button type="button" title="Mais" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['conversations', 'solmaria'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
           <span className="workspace-nav-icon"><span className="workspace-more-dots">•••</span></span><span className="workspace-nav-label">Mais</span>
         </button>
       </nav>
@@ -1509,7 +1500,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" role="menuitem" className={tab === 'agenda' && agendaSubtab === 'availability' ? 'is-active' : ''} aria-current={tab === 'agenda' && agendaSubtab === 'availability' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
         <button type="button" role="menuitem" className={tab === 'conversations' ? 'is-active' : ''} aria-current={tab === 'conversations' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
         <button type="button" role="menuitem" className={`workspace-more-desktop-only ${tab === 'manual' ? 'is-active' : ''}`} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
-        <button type="button" role="menuitem" className={(tab === 'inventory' || tab === 'ecoceleris') ? 'is-active' : ''} aria-current={(tab === 'inventory' || tab === 'ecoceleris') ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('inventory'); }}><Package/> Recursos e Sustentabilidade</button>
         <button type="button" role="menuitem" className={`workspace-more-mobile-only ${tab === 'solmaria' ? 'is-active' : ''}`} aria-current={tab === 'solmaria' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('solmaria'); }}><Bot/> SolMar.IA</button>
       </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
@@ -1522,7 +1512,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <div className={`workspace-page-heading${tab === 'agenda' ? ' is-calendar-heading' : ''}${tab === 'activities' ? ' is-activities-heading' : ''}`}>
             <div className="workspace-heading-identity">
               <span className="workspace-heading-icon" aria-hidden="true">
-                {tab === 'home' ? <Newspaper /> : tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : (tab === 'inventory' || tab === 'ecoceleris') ? <Package /> : <BookOpen />}
+                {tab === 'home' ? <Newspaper /> : tab === 'activities' ? <ClipboardList /> : tab === 'agenda' ? <CalendarDays /> : tab === 'conversations' ? <Megaphone /> : tab === 'membersChat' ? <MessageCircle /> : tab === 'files' ? <Folder /> : <BookOpen />}
               </span>
               <div className="workspace-heading-copy">
                 <p className="workspace-kicker">{contextualPageHeading.kicker}</p>
@@ -1809,9 +1799,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             </section>
           )}
 
-          {(tab === 'inventory' || tab === 'ecoceleris') && (
-            <ResourcesWorkspace key={tab} client={client} userId={userId} isAdmin={profile.role === 'admin'} initialSection={tab === 'ecoceleris' ? 'sustainability' : 'inventory'} onAnalyze={() => navigateToTab('solmaria', true)} />
-          )}
           {tab === 'files' && (
             <section className="workspace-files-module" aria-label="Central de arquivos">
               <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
