@@ -25,13 +25,14 @@ async function verify(secret:string,token:unknown,user:string):Promise<Job>{
  if(job.user!==user||job.expires<Date.now())throw Error("Tarefa expirada ou não autorizada.");
  return job;
 }
+export class ManusRateLimitError extends Error {}
 async function api(secret:string,path:string,body?:unknown){
  const response=await fetch("https://api.manus.ai/v2/"+path,{method:body===undefined?"GET":"POST",headers:{"x-manus-api-key":secret,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"manual"});
  if(response.status>=300&&response.status<400)throw Error("A API Manus retornou um redirecionamento inesperado. Nenhuma credencial foi encaminhada.");
  const data=await response.json().catch(()=>({}));
  if(!response.ok||data.ok!==true){
   if(response.status===401||response.status===403)throw Error("A chave ou a conta Manus não autorizou a operação. Confira MANUS_API_KEY no Cloudflare.");
-  if(response.status===429)throw Error("Limite de requisições da Manus atingido. Consulte o saldo e os limites da conta.");
+  if(response.status===429)throw new ManusRateLimitError("Limite de requisições da Manus atingido. Tente novamente em instantes.");
   throw Error("Manus: "+String(data.error?.message||"falha HTTP "+response.status).slice(0,400));
  }
  return data;
@@ -43,10 +44,10 @@ export async function listManusConnectors(secret:string){
  if(!Array.isArray(result.data))throw Error("A Manus não retornou a lista de conectores.");
  return result.data.filter((c:any)=>typeof c?.id==="string"&&/^[a-zA-Z0-9_-]{1,128}$/.test(c.id)&&typeof c.name==="string"&&allowedConnectors.test(c.name.trim())).map((c:any)=>({id:c.id,name:clean(c.name,100),description:clean(c.description,300)}));
 }
-export async function authorizedConnectors(secret:string,requested:unknown):Promise<string[]>{
+export async function authorizedConnectors(secret:string,requested:unknown,availableList?:Awaited<ReturnType<typeof listManusConnectors>>):Promise<string[]>{
  if(!Array.isArray(requested)||requested.length>4||requested.some(x=>typeof x!=="string"))throw Error("Seleção de conectores inválida.");
  if(!requested.length)return [];
- const available=await listManusConnectors(secret);
+ const available=availableList??await listManusConnectors(secret);
  const ids=[...new Set<string>(requested)];
  if(ids.some(id=>!available.some((c:any)=>c.id===id)))throw Error("Conector não autorizado. Atualize a lista.");
  return ids;
@@ -114,7 +115,8 @@ export function fieldLabels(layout:any,pop=false):string[]{
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
 export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown){
- const parts=[...await fileParts(secret,user,attachments),...await fileParts(secret,user,brandReference?(Array.isArray(brandReference)?brandReference:[brandReference]):[],true)];
+ const [userParts,referenceParts]=await Promise.all([fileParts(secret,user,attachments),fileParts(secret,user,brandReference?(Array.isArray(brandReference)?brandReference:[brandReference]):[],true)]);
+ const parts=[...userParts,...referenceParts];
  const schema=kind==="transcription"?transcriptionSchema:kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}

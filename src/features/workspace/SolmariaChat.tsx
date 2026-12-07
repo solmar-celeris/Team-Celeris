@@ -342,8 +342,8 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(attachments.length)setLocalAttachments(old=>({...old,[next.id+":"+messages.length]:attachments}));
   setActive(next.id);setDraft("");setFiles([]);setSelected(null);setConnectorIds([]);setVideoMode(false);setInstagramPromptReady(false);setError("");store(next);
   busyRef.current=true;setBusy(true);
+  const savingUserTurn=persist(next);
   try{
-   await persist(next);
    if(chosen){
     const task=chosen.task||"create_document";
     const encoded=await Promise.all(attachments.map(encodeManusAttachment));
@@ -367,7 +367,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
     setProposalImages(docType==="Ata de reunião"?attachments.filter(f=>["image/png","image/jpeg"].includes(f.type)):[]);
     setProposal(result.proposal as DocumentProposal);
     const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:"Preparei a prévia de "+result.proposal.title+". Revise o conteúdo abaixo. Nada será alterado no Drive até sua confirmação."}]};
-    store(reply);await persist(reply);
+    store(reply);await savingUserTurn;await persist(reply);
     return;
    }
    const encoded=await Promise.all(attachments.map(encodeManusAttachment));
@@ -378,9 +378,9 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    const artifactToken=typeof result.artifact_token==="string"?result.artifact_token:undefined;
    if(artifactToken&&Array.isArray(result.artifacts))setArtifactCache(old=>({...old,[artifactToken]:result.artifacts}));
    const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:result.reply,artifactToken}]};
-   store(reply);await persist(reply);
+   store(reply);await savingUserTurn;await persist(reply);
   }catch(cause){setError(cause instanceof Error?cause.message:"Não foi possível enviar a mensagem.");setDraft(text);setSelected(chosen);setFiles(attachments);setConnectorIds(chosenConnectors);setVideoMode(chosenVideo);setInstagramPromptReady(instagramPublish);}
-  finally{busyRef.current=false;setBusy(false);}
+  finally{await savingUserTurn;busyRef.current=false;setBusy(false);}
  }
  async function decideInstagram(accept:boolean){
   if(!instagramApproval||!current||!isAdmin||busyRef.current||locked)return;

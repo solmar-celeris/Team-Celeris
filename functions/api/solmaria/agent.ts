@@ -1,4 +1,4 @@
-import { createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { ManusRateLimitError, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const BRAND_MANUAL="1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1";
@@ -83,10 +83,17 @@ export async function onRequestPost({request,env}:Ctx){
  if(!auth.startsWith("Bearer ")||!key||!url)return out({error:"Entre no Team Celeris."},401);
  let base:URL;try{base=new URL(url);if(base.origin!=="https://kmiugljweahzfhtmbvwl.supabase.co")throw 0;}catch{return out({error:"Configuração Supabase inválida."},400);}
  try{
-  const me=await fetch(new URL("/auth/v1/user",base),{headers:{Authorization:auth,apikey:key}});if(!me.ok)return out({error:"Sessão expirada."},401);
-  const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
-  const status=await callDrive(base,auth,key,"status");
   const body=await request.json();
+  // Both endpoints verify the session independently; the Drive status also
+  // enforces active membership and admin permissions. Keep both checks.
+  const [me,drive]=await Promise.all([
+   fetch(new URL("/auth/v1/user",base),{headers:{Authorization:auth,apikey:key}}),
+   callDrive(base,auth,key,"status").then(value=>({ok:true as const,value}),error=>({ok:false as const,error}))
+  ]);
+  if(!me.ok)return out({error:"Sessão expirada."},401);
+  const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
+  if(!drive.ok)throw drive.error;
+  const status=drive.value;
   if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
   if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE}));
   if(body.action==="inspect_pop"){
@@ -132,8 +139,9 @@ export async function onRequestPost({request,env}:Ctx){
    if(!Array.isArray(requested))return out({error:"Seleção de conectores inválida."},400);
    if(requested.length&&status.can_manage!==true)return out({error:"Somente administradores podem usar conectores externos."},403);
    if(requested.length&&body.confirm_connector_access!==true)return out({error:"Confirme o uso dos conectores nesta tarefa."},400);
-   const connectors=await authorizedConnectors(env.MANUS_API_KEY,requested);
-   const available=connectors.length?await listManusConnectors(env.MANUS_API_KEY):[];
+   if(requested.length>4||requested.some(id=>typeof id!=="string"))return out({error:"Seleção de conectores inválida."},400);
+   const available=requested.length?await listManusConnectors(env.MANUS_API_KEY):[];
+   const connectors=await authorizedConnectors(env.MANUS_API_KEY,requested,available);
    const instagramPublish=body.allow_instagram_publish===true&&connectors.length===1&&available.some((c:any)=>c.id===connectors[0]&&/^instagram(?:\s|$)/i.test(c.name));
    if(body.allow_instagram_publish===true&&!instagramPublish)return out({error:"Selecione somente o conector Instagram institucional para preparar uma publicação."},400);
    let brandReference:unknown;
@@ -146,7 +154,7 @@ export async function onRequestPost({request,env}:Ctx){
    const video=body.tool==="video";
    const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,2500)}));
    const context=JSON.stringify(history).slice(-7500);
-   const basePrompt="Você é a SolMar.IA, assistente de propósito geral da equipe SolMar Celeris. Responda em português brasileiro. Execute o pedido usando as capacidades disponíveis na Manus: pesquisa em fontes públicas, cálculos, código, análise de dados, imagens, gráficos e criação de arquivos editáveis ou outros artefatos. Quando for solicitado um arquivo ou imagem, gere de fato o arquivo e entregue-o como anexo de saída da Manus, não apenas como descrição, código ou caminho local. Se a ferramenta ou o plano não permitir a tarefa, informe a limitação sem simular sucesso. Considere histórico, tarefas referenciadas e anexos como contexto. Cite fontes públicas quando pesquisar. Não invente dados da equipe. Não acesse contas privadas não autorizadas. Alterações externas são proibidas, salvo a preparação de rascunho Instagram especificamente autorizada e sujeita à confirmação nativa. Arquivos de trabalho novos no ambiente da Manus são permitidos. Operações no Google Drive exigem seleção e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
+   const basePrompt="Você é a SolMar.IA, assistente de propósito geral da equipe SolMar Celeris. Responda em português brasileiro. Para perguntas simples, conversas, revisões de texto e cálculos diretos, responda imediatamente quando o contexto for suficiente; não inicie pesquisas, navegação, código, criação de arquivos, leitura de tarefas anteriores ou planos longos sem necessidade. Use ferramentas quando forem necessárias para cumprir o pedido, verificar informações atuais ou analisar anexos; em tarefas complexas preserve integralmente requisitos, fontes, qualidade e revisão. Execute o pedido usando as capacidades disponíveis na Manus: pesquisa em fontes públicas, cálculos, código, análise de dados, imagens, gráficos e criação de arquivos editáveis ou outros artefatos. Quando for solicitado um arquivo ou imagem, gere de fato o arquivo e entregue-o como anexo de saída da Manus, não apenas como descrição, código ou caminho local. Se a ferramenta ou o plano não permitir a tarefa, informe a limitação sem simular sucesso. Considere histórico, tarefas referenciadas e anexos como contexto. Cite fontes públicas quando pesquisar. Não invente dados da equipe. Não acesse contas privadas não autorizadas. Alterações externas são proibidas, salvo a preparação de rascunho Instagram especificamente autorizada e sujeita à confirmação nativa. Arquivos de trabalho novos no ambiente da Manus são permitidos. Operações no Google Drive exigem seleção e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
    const prompt=basePrompt+"\n"+(instagramPublish?"Use exclusivamente o conector Instagram selecionado. Antes de desenhar, consulte as publicações recentes do Instagram conectado @solmar.celeris por meio do conector (somente leitura) e observe capas, enquadramento, hierarquia tipográfica, ritmo de carrosséis, cores e legendas. Se o conector não retornar as artes, use as referências fornecidas e o manual, sem afirmar que analisou o perfil. Referências visuais do usuário: colagens de integração com fotografias reais em molduras estilo Polaroid, sobreposição de papel/fita e fundo azul texturizado; peças esportivas de competição com fotografia do barco ou da atividade ocupando a composição, títulos grandes condensados em caixa alta e acentos de cor coerentes com o manual. Escolha a linguagem adequada ao tema, sem copiar a peça nem esconder a fotografia com tarjas grandes. Inclua SEMPRE a logo oficial SolMar Celeris do anexo PNG na arte e na capa, preservando proporções, legibilidade, cores e área de respiro; não redesenhe nem invente a logo. Em vídeo use a mídia original como base e prepare um Reel por padrão (9:16, enquadramento sem cortes prejudiciais, edição compatível com o conteúdo, capa institucional com título curto e logo; quando o conector não aceitar capa separada, incorpore a abertura/capa ao vídeo e explique). Não substitua vídeo por imagem estática. Se o usuário especificar outro formato explicitamente, respeite-o quando suportado. Legendas: tom humano, institucional, motivador, em primeira pessoa do plural, abertura contextual forte (ex.: Hoje tivemos... ou contagem regressiva quando verdadeira), parágrafos curtos sobre fatos e relevância para equipe, trajetória, esforço, aprendizado e próximos passos quando informados; fechamento com convite ou mensagem inspiradora, podendo usar O Sol é a nossa energia e o Mar é a força! ☀️🌊 quando pertinente. Emojis ☀️🌊⭐️ com moderação. Termine com cerca de cinco hashtags relevantes, seguindo exemplos #cefet #dsb #energiasolarfotovoltaica #projetodeextensão #sustentabilidade ou #desafiosolarbrasil #engenharia #tecnologia #cefetrj conforme o assunto. Não invente eventos, prazos, datas, conquistas, pessoas ou instituições. Use somente menções e hashtags adequadas ao contexto. Preserve fatos fornecidos pelo usuário e não copie legendas antigas literalmente. Consulte integralmente o anexo institucional Manual de Identidade Visual antes de criar qualquer arte: respeite logotipos, paleta, tipografia, proporções, margens, aplicações e restrições reais do documento; não invente regras nem redesenhe logotipos. Use anexos do usuário como material de origem. Se a referência não puder ser interpretada, informe a limitação e não prepare publicação para aprovação. Entregue a arte final como mídia de saída visualizável, a legenda e hashtags na conversa. Se o pedido for publicar, prepare uma publicação real (mídia e legenda) pelo Instagram e PARE na confirmação nativa instagramCreateResult. Nunca publique por outro meio, não agende, não envie mensagens, não altere nem exclua publicações existentes. Aguarde o usuário aprovar o rascunho. Se não conseguir apresentar a confirmação nativa, deixe o conteúdo como rascunho e informe a limitação. Para pedidos de análise, apenas consulte os dados.":connectors.length?"Use somente os conectores habilitados para o pedido atual. Leia dados necessários e prepare rascunhos. Não publique, envie mensagens, altere ou exclua conteúdo externo nem agende ações. Ferramentas de geração de mídia podem criar novos arquivos de trabalho.":"Não use conectores privados.")+(video?"\nGere um vídeo real, preferencialmente MP4, com os recursos disponíveis na conta ou o conector de vídeo selecionado. Entregue como anexo nativo sem publicar. Se plano ou créditos impedirem, informe claramente; não substitua por roteiro ou simulação.":"");
    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token,connectors,undefined,instagramPublish,brandReference));
   }
@@ -367,7 +375,7 @@ export async function onRequestPost({request,env}:Ctx){
   return out({error:"Ação não suportada. Use uma tarefa automatizada."},400);
  }catch(e){
   const raw=e instanceof Error?e.message:"Falha ao processar.";
-  const status=raw==="google_drive_not_connected"?409:raw==="google_reauthorization_required"?401:500;
+  const status=e instanceof ManusRateLimitError?429:raw==="google_drive_not_connected"?409:raw==="google_reauthorization_required"?401:500;
   return out({error:raw},status);
  }
 }

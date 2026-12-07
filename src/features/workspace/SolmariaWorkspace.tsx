@@ -307,16 +307,30 @@ export default function SolmariaWorkspace({
       body: JSON.stringify(data),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || "A SolMar.IA não conseguiu preparar a tarefa.");
+    if (!response.ok) throw Object.assign(new Error(result.error || "A SolMar.IA não conseguiu preparar a tarefa."), { status: response.status });
     return result;
     };
     const initial = await send(payload);
     if (!initial.pending) return initial;
     const token = initial.job_token;
     if (typeof token !== "string") throw new Error("Tarefa Manus inválida.");
-    for (let attempt = 0; attempt < 360; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, 5000));
-      const result = await send({ action: "manus_poll", job_token: token });
+    // Detect short completions sooner; reduce polling load for long-running jobs.
+    const started = Date.now();
+    let backoff = 0;
+    while (Date.now() - started < 30 * 60 * 1000) {
+      const elapsed = Date.now() - started;
+      const interval = elapsed < 30000 ? 3000 : elapsed < 120000 ? 5000 : 8000;
+      await new Promise(resolve => setTimeout(resolve, Math.max(interval, backoff) + Math.floor(Math.random() * 400)));
+      let result;
+      try {
+        result = await send({ action: "manus_poll", job_token: token });
+        backoff = 0;
+      } catch (cause) {
+        if ((cause as {status?:number})?.status !== 429) throw cause;
+        // Retry only the read-only status request, never task creation or publishing.
+        backoff = Math.min(60000, Math.max(5000, backoff * 2));
+        continue;
+      }
       if (!result.pending) {
         if (initial.proposal) return { ...result, proposal: { ...initial.proposal, ...result.generated }, needs_input: false, message: "Revise o conteúdo elaborado pela Manus antes de salvar." };
         return result;
@@ -704,7 +718,7 @@ export default function SolmariaWorkspace({
       <header className="solmaria-task-header">
         <div className="solmaria-task-brand">
           <span><Bot size={23} /></span>
-          <div><h1>SolMar.IA</h1><small>AGENTE DE AUTOMAÇÃO DO DRIVE</small></div>
+          <div><h1>SolMar.IA</h1></div>
         </div>
         <div className="solmaria-task-header-actions">
           <span className={"solmaria-task-status " + (connected ? "is-connected" : "is-offline")}>
