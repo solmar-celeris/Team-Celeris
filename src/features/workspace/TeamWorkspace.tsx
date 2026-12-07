@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ArrowLeftRight, Bot, BookOpen, CalendarDays, Check, ClipboardList, Filter, Folder, GripVertical, Newspaper, Megaphone, MessageCircle, Trash2, X, Paperclip, ExternalLink, Video, Maximize2, Minimize2, FileUp, MoreHorizontal, HelpCircle, Send, type LucideProps, type LucideIcon } from 'lucide-react';
 import {
@@ -434,6 +434,45 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [helpDraft, setHelpDraft] = useState('');
   const [helpSending, setHelpSending] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const desktopMoreTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!moreMenuOpen) return;
+    const trigger = desktopMoreTriggerRef.current;
+    const menu = moreMenuRef.current;
+    if (!trigger || !menu) return;
+    const media = window.matchMedia('(min-width:901px)');
+    const sidebar = trigger.closest<HTMLElement>('.workspace-app-sidebar');
+    const placeMenu = () => {
+      if (!media.matches) return;
+      const button = trigger.getBoundingClientRect();
+      const edge = sidebar?.getBoundingClientRect().right ?? button.right;
+      const width = menu.getBoundingClientRect().width;
+      const height = menu.getBoundingClientRect().height;
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = window.innerHeight;
+      const left = Math.max(8, Math.min(Math.max(edge, button.right) + 8, viewportWidth - width - 8));
+      // Align the bottom edge to the More button, opening upward when needed.
+      const top = Math.max(8, Math.min(button.bottom - height, viewportHeight - height - 8));
+      menu.style.setProperty('--desktop-more-left', left + 'px');
+      menu.style.setProperty('--desktop-more-top', top + 'px');
+    };
+    placeMenu();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(placeMenu) : null;
+    observer?.observe(trigger);
+    observer?.observe(menu);
+    if (sidebar) observer?.observe(sidebar);
+    if (trigger.parentElement) observer?.observe(trigger.parentElement);
+    window.addEventListener('resize', placeMenu);
+    window.addEventListener('scroll', placeMenu, true);
+    media.addEventListener('change', placeMenu);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', placeMenu);
+      window.removeEventListener('scroll', placeMenu, true);
+      media.removeEventListener('change', placeMenu);
+    };
+  }, [moreMenuOpen]);
   const [activeChannel, setActiveChannel] = useState<WorkspaceChannel | null>(null);
   const [manualSection, setManualSection] = useState<'normas' | 'funcoes'>('funcoes');
   const [chatTargetUserId, setChatTargetUserId] = useState<string | null>(null);
@@ -1421,7 +1460,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
             <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
           </button>
-          <button type="button" className={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
+          <button ref={desktopMoreTriggerRef} type="button" className={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} onClick={() => setMoreMenuOpen((open) => !open)}>
             <span className="workspace-nav-icon"><MoreHorizontal aria-hidden="true" /></span><span className="workspace-nav-label">Mais</span>
           </button>
         </nav>
@@ -1496,7 +1535,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <span className="workspace-nav-icon"><span className="workspace-more-dots">•••</span></span><span className="workspace-nav-label">Mais</span>
         </button>
       </nav>
-      {moreMenuOpen && <div className="workspace-more-menu" role="menu" aria-label="Mais seções">
+      {moreMenuOpen && <div ref={moreMenuRef} className="workspace-more-menu" role="menu" aria-label="Mais seções">
         <button type="button" role="menuitem" className={tab === 'agenda' && agendaSubtab === 'availability' ? 'is-active' : ''} aria-current={tab === 'agenda' && agendaSubtab === 'availability' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
         <button type="button" role="menuitem" className={tab === 'conversations' ? 'is-active' : ''} aria-current={tab === 'conversations' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
         <button type="button" role="menuitem" className={tab === 'manual' ? 'is-active' : ''} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>

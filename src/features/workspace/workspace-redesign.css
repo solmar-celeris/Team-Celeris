@@ -1540,3 +1540,17 @@ body:has(.workspace-screen){
 :root[data-theme="dark"] .workspace-theme-action-portal:hover{border-color:#6387b1!important;background:#203954!important}
 @media(max-width:900px){.workspace-theme-action-portal{top:82px!important;right:14px!important;z-index:2147483000!important}}
 @media(max-width:390px){.workspace-theme-action-portal{top:72px!important;right:12px!important}}
+
+/* Desktop: o menu acompanha a posição real do botão Mais na barra lateral. */
+@media(min-width:901px){
+  .workspace-screen>.workspace-more-menu{
+    position:fixed!important;
+    left:var(--desktop-more-left,158px)!important;
+    right:auto!important;
+    top:var(--desktop-more-top,auto)!important;
+    bottom:auto!important;
+    max-height:calc(100dvh - 16px)!important;
+    overflow-y:auto!important;
+    box-sizing:border-box!important;
+  }
+}
