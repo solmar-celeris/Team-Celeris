@@ -15,9 +15,20 @@ const POP_TEMPLATE="https://docs.google.com/document/d/1etM_QvF7uC42J1L5LQ0enhns
 const sectors=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"];
 function promptFor(s:Suggestion){
  if(s.task==="update_document")return s.prompt+"\n\nDocumento a atualizar (link): \nSetor: \nAlterações solicitadas: ";
- const pop=s.documentType==="POP";
+ if(s.documentType==="POP")return s.prompt+" Preserve a logo, tabelas, cabeçalho e ordem dos campos do template original. Utilize os valores conferidos no prompt, inclusive PROCEDIMENTOS, sem criar campos adicionais.\n\nTipo de documento: POP\nTÍTULO: [identificar pelo material ou informar]\nNÚMERO: \nOBJETIVO: \nRev.: 01\nData: \nDestaques: \nMotivação: \nAutor(a): \nRevisor(a): \nDocumento: \nLink de acesso: \nPROCEDIMENTOS: \nSetor: [identificar pelo material ou informar]\nVersão do arquivo: v01\nTemplate (link): "+POP_TEMPLATE+"\nPasta de destino (link): \nInformações adicionais: ";
  const meeting=s.documentType==="Ata de reunião"||s.documentType==="Apresentação PowerPoint";
- return s.prompt+"\n\nTipo de documento: "+s.documentType+"\nSetor: [identificar pelo material ou informar]\nTítulo: [identificar pelo material ou informar]"+(pop?"\nNúmero do POP: \nVersão do arquivo: v01":meeting?"\nData da reunião: ":"\nData: ")+"\nAutor(a): \nRevisor(a): \nLink de referência: \nTemplate (link): "+(pop?POP_TEMPLATE:"")+"\nPasta de destino (link): \nInformações adicionais: ";
+ return s.prompt+"\n\nTipo de documento: "+s.documentType+"\nSetor: [identificar pelo material ou informar]\nTítulo: [identificar pelo material ou informar]"+(meeting?"\nData da reunião: ":"\nData: ")+"\nAutor(a): \nRevisor(a): \nLink de referência: \nTemplate (link): "+""+"\nPasta de destino (link): \nInformações adicionais: ";
+}
+const popDocumentLabels=["TÍTULO","NÚMERO","OBJETIVO","Rev.","Data","Destaques","Motivação","Autor(a)","Revisor(a)","Documento","Link de acesso","PROCEDIMENTOS"];
+const popFieldBoundaries=[...popDocumentLabels,"Tipo de documento","Setor","Versão do arquivo","Template (link)","Pasta de destino (link)","Informações adicionais"];
+function readPopFields(text:string){
+ const values:Record<string,string>={};let current="";
+ for(const line of text.split(/\r?\n/)){
+  const boundary=popFieldBoundaries.find(label=>line.trimStart().toLocaleLowerCase("pt-BR").startsWith(label.toLocaleLowerCase("pt-BR")+":"));
+  if(boundary){current=boundary;values[current]=line.trimStart().slice(boundary.length+1).trimStart();}
+  else if(current)values[current]+="\n"+line;
+ }
+ return popDocumentLabels.map(label=>({label,value:(values[label]||"").trim()})).filter(f=>f.value&&!/^\[[^\]\n]*\]$/.test(f.value));
 }
 function readField(text:string,label:string){
  const line=text.split(/\r?\n/).find(l=>l.trim().toLocaleLowerCase("pt-BR").startsWith(label.toLocaleLowerCase("pt-BR")+":"));
@@ -212,7 +223,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      if(!matched||!title)throw Error("Não foi possível identificar título ou setor com segurança. Preencha esses dados na caixa de texto. Setores: "+sectors.join(", ")+".");
      sector=matched;
     }
-    const result=await request({action:"prepare_task",task_type:task,document_type:docType,sector,instructions:text,destination_folder_id:destination,target_file_id:target,template_file_id:template,naming:{procedure_title:title,meeting_name:title,document_title:title,version:readField(text,"Versão do arquivo")||"v01",meeting_date:dateValue(readField(text,"Data da reunião")||readField(text,"Data")||detected.meeting_date||today())},document_metadata:{author:readField(text,"Autor(a)")||detected.author||"",reviewer:readField(text,"Revisor(a)")||detected.reviewer||"",document_number:readField(text,"Número do POP")||detected.document_number||"",reference_link:readField(text,"Link de referência")||detected.reference_link||""},attachments:encoded});
+    const result=await request({action:"prepare_task",task_type:task,document_type:docType,sector,instructions:text,destination_folder_id:destination,target_file_id:target,template_file_id:template,naming:{procedure_title:title,meeting_name:title,document_title:title,version:readField(text,"Versão do arquivo")||"v01",meeting_date:dateValue(readField(text,"Data da reunião")||readField(text,"Data")||detected.meeting_date||today())},document_metadata:{author:readField(text,"Autor(a)")||detected.author||"",reviewer:readField(text,"Revisor(a)")||detected.reviewer||"",document_number:readField(text,"NÚMERO")||readField(text,"Número do POP")||detected.document_number||"",reference_link:readField(text,"Link de acesso")||readField(text,"Link de referência")||detected.reference_link||""},confirmed_fields:docType==="POP"?readPopFields(text):undefined,attachments:encoded});
     if(!result.proposal)throw Error("A SolMarIA não retornou uma proposta.");
     setProposal(result.proposal as DocumentProposal);
     const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:"Preparei a prévia de "+result.proposal.title+". Revise o conteúdo abaixo. Nada será alterado no Drive até sua confirmação."}]};
@@ -282,7 +293,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      <p className="solmaria-chat-disclaimer">Anexos são processados pela Manus. Revise as informações e confirme antes de alterar o Google Drive.</p>
     </div>
    </section>
-   {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} onCancel={()=>setPromptForm(null)} onGenerate={applyPromptForm}/>}
+   {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} request={request} encodeAttachment={encodeAttachment} onCancel={()=>setPromptForm(null)} onGenerate={applyPromptForm}/>}
    {integrationsOpen&&<div className="solmaria-connectors-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setIntegrationsOpen(false);}}>
     <section className="solmaria-connectors-dialog" role="dialog" aria-modal="true" aria-label="Conectores da SolMarIA">
      <header><div><strong>Conectores</strong><p>Selecione serviços para a próxima mensagem.</p></div><button type="button" className="solmaria-chat-icon" aria-label="Fechar conectores" onClick={()=>setIntegrationsOpen(false)}><X size={20}/></button></header>

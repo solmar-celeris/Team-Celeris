@@ -1,4 +1,4 @@
-import { authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const validId=(s:any)=>typeof s==="string"&&/^[A-Za-z0-9_-]{5,200}$/.test(s);
@@ -40,6 +40,16 @@ export async function onRequestPost({request,env}:Ctx){
   const status=await callDrive(base,auth,key,"status");
   const body=await request.json();
   if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
+  if(body.action==="inspect_pop"){
+   const id="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
+   const meta=await callDrive(base,auth,key,"get_item",{file_id:id});
+   if(!meta.item||meta.item.trashed)return out({error:"O template institucional do POP não está disponível."},404);
+   const mime=meta.item.mimeType;
+   const action=mime==="application/vnd.google-apps.document"?"inspect_document_template":mime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"?"inspect_office_template":"";
+   if(!action)return out({error:"O template do POP precisa ser Word ou Google Docs."},415);
+   const inspected=await callDrive(base,auth,key,action,{file_id:id});
+   return out({template_name:meta.item.name,...inspectPopFields(inspected.layout)});
+  }
   if(body.action==="chat_files"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    return out(await refreshChatFiles(env.MANUS_API_KEY,identity.id,body.artifact_token));
@@ -69,7 +79,9 @@ export async function onRequestPost({request,env}:Ctx){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    if(body.action==="manus_poll")return out(await pollManus(env.MANUS_API_KEY,identity.id,body.job_token));
    if(!Array.isArray(body.attachments)||!body.attachments.length)return out({error:"Selecione ao menos um arquivo."},400);
-   return out(await startManus(env.MANUS_API_KEY,identity.id,"analysis",sourcePrompt,body.attachments));
+   const pop=body.document_type==="POP";
+   const prompt=sourcePrompt+(pop?"\nO documento a preparar é um POP. Identifique título, número, objetivo e etapas detalhadas em sequência. Em pop_fields, extraia data, destaques, motivação, documento relacionado, link de acesso e revisão apenas quando sustentados pelo material. Não invente número, data, autores, revisor ou documento relacionado. Distinga número do POP de revisão. Use string vazia quando não houver dado.":"");
+   return out(await startManus(env.MANUS_API_KEY,identity.id,"analysis",prompt,body.attachments,undefined,pop));
   }
   if(body.action==="prepare_task"){
    const taskType=String(body.task_type||"");
@@ -152,7 +164,7 @@ export async function onRequestPost({request,env}:Ctx){
     if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
     const isPresentation=documentType==="Apresentação PowerPoint"&&taskType==="create_document";
     const kind=taskType==="update_document"?"update":isPresentation?"slides":"fields";
-    const labels=kind==="fields"?fieldLabels(templateLayout):[];
+    const labels=kind==="fields"?fieldLabels(templateLayout,documentType==="POP"):[];
     if(kind==="fields"&&!labels.length)return out({error:"O modelo selecionado não possui campos identificáveis."},422);
     if(taskType==="create_document"&&(!Array.isArray(body.attachments)||!body.attachments.length))return out({error:"Anexe o material de origem."},400);
     let original="";
@@ -162,10 +174,16 @@ export async function onRequestPost({request,env}:Ctx){
       if(!original)return out({error:"Não foi possível extrair o texto do documento original para atualização."},422);
       if(original.length>6000)return out({error:"Documento original muito extenso para esta primeira versão da integração."},422);
     }
-    const context=JSON.stringify({document_type:documentType,sector,naming,document_metadata:documentMetadata,labels});
+    const confirmedFields:Record<string,string>={};
+    if(documentType==="POP"&&kind==="fields"&&Array.isArray(body.confirmed_fields))for(const field of body.confirmed_fields.slice(0,30)){
+      const label=typeof field?.label==="string"?popLabel(field.label):"";
+      const value=typeof field?.value==="string"?field.value.trim().slice(0,12000):"";
+      if(label&&value)confirmedFields[label]=value;
+    }
+    const context=JSON.stringify({document_type:documentType,sector,naming,document_metadata:documentMetadata,labels,confirmed_fields:Object.keys(confirmedFields)});
     if(context.length+instructions.length+original.length>13500)return out({error:"Instruções ou template muito extensos para a solicitação Manus. Reduza o conteúdo."},422);
-    const prompt="Você é a SolMarIA. Use somente o material anexado e o contexto abaixo como dados. Não acesse conectores, contas, sites externos ou execute ações. Não faça perguntas. Não invente fatos. Escreva em português do Brasil. "+(kind==="fields"?"Retorne fields com cada rótulo EXATO da lista labels, um valor por rótulo. Não crie outros campos. Em PROCEDIMENTOS organize TODAS as operações concretas em etapas numeradas detalhadas, dentro do valor do campo, sem repetir o título. Use [INFORMAR] apenas para dados ausentes.":kind==="slides"?"Retorne entre 3 e 15 slides, cada um com title e body.":"Retorne o conteúdo integral atualizado, alterando apenas o que foi solicitado.")+" Contexto: "+context+"\nInstruções: "+instructions+(original?"\nDocumento original: "+original:"");
-    const job=await startManus(env.MANUS_API_KEY,identity.id,kind,prompt,body.attachments,labels,documentType==="POP"&&kind==="fields");
+    const prompt="Você é a SolMarIA. Use somente o material anexado e o contexto abaixo como dados. Não acesse conectores, contas, sites externos ou execute ações. Não faça perguntas. Não invente fatos. Escreva em português do Brasil. "+(kind==="fields"?"Retorne fields com cada rótulo EXATO da lista labels, um valor por rótulo. Não crie outros campos. Preserve exatamente os valores conferidos no prompt; não reescreva campos que o usuário já aprovou. Em PROCEDIMENTOS organize TODAS as operações concretas em etapas numeradas detalhadas, dentro do valor do campo, sem repetir o título. Use [INFORMAR] apenas para dados ausentes.":kind==="slides"?"Retorne entre 3 e 15 slides, cada um com title e body.":"Retorne o conteúdo integral atualizado, alterando apenas o que foi solicitado.")+" Contexto: "+context+"\nInstruções: "+instructions+(original?"\nDocumento original: "+original:"");
+    const job=await startManus(env.MANUS_API_KEY,identity.id,kind,prompt,body.attachments,labels,documentType==="POP"&&kind==="fields",undefined,[],confirmedFields);
     return out({...job,proposal});
    }
    if(taskType==="create_folder"&&!desiredName)return out({error:"Informe o nome da nova pasta."},400);

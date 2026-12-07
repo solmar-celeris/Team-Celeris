@@ -6,10 +6,11 @@ const array=(items:unknown)=>({type:"array",items});
 const detectionKeys=["document_type","sector","title","procedure_title","meeting_name","meeting_date","document_title","subject","summary","objective","author","reviewer","document_number","reference_link","confidence","reason"];
 const detectionSchema=object(Object.fromEntries(detectionKeys.map(k=>[k,str])));
 const analyzeSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)})});
+const popAnalysisSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)}),pop_fields:object({date:str,highlights:str,motivation:str,related_document:str,reference_link:str,revision:str})});
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
 const updateSchema=object({content:str,notes:array(str)});
-type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat";labels?:string[];pop?:boolean};
+type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat";labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>};
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));}
 async function signingKey(secret:string){return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
@@ -57,7 +58,28 @@ function fileParts(items:unknown){
   return {type:"file",filename:name,file_data:"data:"+mime+";base64,"+data};
  });
 }
-export function fieldLabels(layout:any):string[]{
+const popAliases:Record<string,string>={
+ titulo:"TÍTULO",poptitulo:"TÍTULO",numero:"NÚMERO",popnumero:"NÚMERO",objetivo:"OBJETIVO",popobjetivo:"OBJETIVO",rev:"Rev.",revisao:"Rev.",poprev:"Rev.",poprevisao:"Rev.",data:"Data",popdata:"Data",destaques:"Destaques",popdestaques:"Destaques",motivacao:"Motivação",popmotivacao:"Motivação",autora:"Autor(a)",autor:"Autor(a)",popautor:"Autor(a)",revisora:"Revisor(a)",revisor:"Revisor(a)",poprevisor:"Revisor(a)",documento:"Documento",popdocumento:"Documento",linkdeacesso:"Link de acesso",link:"Link de acesso",poplink:"Link de acesso",procedimento:"PROCEDIMENTOS",procedimentos:"PROCEDIMENTOS",popprocedimento:"PROCEDIMENTOS",popprocedimentos:"PROCEDIMENTOS"
+};
+export function popLabel(value:string):string{
+ return popAliases[value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"")]||"";
+}
+export function inspectPopFields(layout:any){
+ const cells:string[]=[];
+ for(const table of Array.isArray(layout?.tables)?layout.tables:[])for(const row of table.rows||[])for(const cell of row.cells||[])if(typeof cell.text==="string")cells.push(cell.text.trim());
+ const labels=new Set<string>();
+ const markers=new Map<string,string>();
+ for(const text of cells){
+  const label=popLabel(text);
+  if(label){labels.add(label);if(/^(?:\[|\{\{)/.test(text))markers.set(label,text);}
+ }
+ for(const match of String(layout?.text||"").matchAll(/\[POP[A-Z]+\]|\{\{\s*[A-Z_]+\s*\}\}/gi)){
+  const label=popLabel(match[0]);if(label){labels.add(label);markers.set(label,match[0]);}
+ }
+ const order=["TÍTULO","NÚMERO","OBJETIVO","Rev.","Data","Destaques","Motivação","Autor(a)","Revisor(a)","Documento","Link de acesso","PROCEDIMENTOS"];
+ return {labels:order.filter(l=>labels.has(l)),missing:order.filter(l=>!labels.has(l)),markers:Object.fromEntries(markers),fixed_revision:cells.includes("01")&&!markers.has("Rev.")?"01":""};
+}
+export function fieldLabels(layout:any,pop=false):string[]{
  const slots=Array.isArray(layout?.fillable_fields)?layout.fillable_fields:[];
  const labels=slots.map((s:any)=>clean(s?.label,160)).filter(Boolean);
  const tables=Array.isArray(layout?.tables)?layout.tables:[];
@@ -65,17 +87,18 @@ export function fieldLabels(layout:any):string[]{
   const marker=clean(cell.text,160);
   if(/^\[POPPROCEDIMENTOS\]$/i.test(marker)&&!labels.some((x:string)=>procedure(x)))labels.push(marker);
  }
+ if(pop){const inspected=inspectPopFields(layout);return inspected.labels.filter(label=>label!=="Rev."||!inspected.fixed_revision).map(label=>inspected.markers[label]||label);}
  return [...new Set<string>(labels)].slice(0,120);
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
-export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[]){
+export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>){
  const parts=fileParts(attachments);
- const schema=kind==="analysis"?analyzeSchema:kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
+ const schema=kind==="analysis"?(pop?popAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
  const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:false,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
  if(typeof task.task_id!=="string"||!task.task_id)throw Error("A Manus não retornou o identificador da tarefa.");
- return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,expires:Date.now()+3600000})};
+ return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,confirmedFields,expires:Date.now()+3600000})};
 }
 // Native assistant messages retain the actual generated files. Structured extraction
 // is used only for template workflows; it cannot represent the attachment payloads.
@@ -152,11 +175,12 @@ export async function pollManus(secret:string,user:string,token:unknown){
   const d=Object.fromEntries(detectionKeys.map(k=>[k,clean(v.detection?.[k],k==="summary"?5000:1000)]));
   const source_analysis={summary:clean(v.source_analysis?.summary),objective:clean(v.source_analysis?.objective),procedure_steps:Array.isArray(v.source_analysis?.procedure_steps)?v.source_analysis.procedure_steps.filter((x:unknown)=>typeof x==="string").map((x:string)=>x.slice(0,1500)).slice(0,200):[]};
   if(!d.title&&!source_analysis.summary)throw Error("A Manus não identificou conteúdo no arquivo.");
-  return {pending:false,detection:d,source_analysis,credits};
+  const pop_fields=job.pop?Object.fromEntries(["date","highlights","motivation","related_document","reference_link","revision"].map(k=>[k,clean(v.pop_fields?.[k],3000)])):undefined;
+  return {pending:false,detection:d,source_analysis,pop_fields,credits};
  }
  const notes=Array.isArray(v.notes)?v.notes.map((n:unknown)=>clean(n,500)).filter(Boolean).slice(0,8):[];
  if(job.kind==="fields"){
-  const fields=(job.labels||[]).map(label=>({label,value:clean(Array.isArray(v.fields)?v.fields.find((f:any)=>f.label===label)?.value:"")||"[INFORMAR]"}));
+  const fields=(job.labels||[]).map(label=>({label,value:clean(job.confirmedFields?.[popLabel(label)]|| (Array.isArray(v.fields)?v.fields.find((f:any)=>f.label===label)?.value:""))||"[INFORMAR]"}));
   if(!fields.length)throw Error("O template não tem campos identificáveis.");
   if(job.pop&&!fields.some(f=>procedure(f.label)&&f.value!=="[INFORMAR]"&&f.value.length>10))throw Error("A Manus não preencheu o campo PROCEDIMENTOS com informações suficientes. Nenhum documento foi criado.");
   return {pending:false,generated:{fields,notes,output_format:"document"},credits};
