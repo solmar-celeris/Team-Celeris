@@ -13,7 +13,8 @@ const googleSlides="application/vnd.google-apps.presentation";
 const docx="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const pptx="application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const auto="[identificar pelo material ou informar]";
-const isLong=(label:string)=>label.startsWith("Campo do modelo — ")||["OBJETIVO","PROCEDIMENTOS","Destaques","Motivação","Informações adicionais","Alterações solicitadas","Tema ou cena","Estilo visual","Áudio ou narração","Material de referência","Legenda e hashtags"].includes(label);
+const instagramFormats=["Post","Carrossel","Story","Reel"];
+const isLong=(label:string)=>label.startsWith("Campo do modelo — ")||["OBJETIVO","PROCEDIMENTOS","Destaques","Motivação","Informações adicionais","Alterações solicitadas","Tema ou cena","Estilo visual","Áudio ou narração","Material de referência","Legenda e hashtags","Mensagem principal","Orientações para a arte"].includes(label);
 const isDrive=(label:string)=>["Template (link)","Pasta de destino (link)","Documento a atualizar (link)"].includes(label);
 function parsePrompt(prompt:string){
  const split=prompt.indexOf("\n\n");
@@ -45,6 +46,8 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  const photoInput=useRef<HTMLInputElement>(null);
  const createDocument=Boolean(documentType);
  const documentForm=createDocument||initial.current.fields.some(f=>f.label==="Documento a atualizar (link)");
+ const instagram=initial.current.fields.some(f=>f.label==="Manual de Identidade Visual (link)");
+ const analyzesAttachments=documentForm||instagram;
  const [analysisState,setAnalysisState]=useState<"idle"|"running"|"done"|"error">("idle");
  const [analysisMessage,setAnalysisMessage]=useState("");
  const [autoLabels,setAutoLabels]=useState<string[]>([]);
@@ -111,13 +114,13 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  async function analyze(list:File[]){
   const run=++analysisVersion.current;
   clearAnalyzed();
-  if(!documentForm||!list.length){setAnalysisState("idle");setAnalysisMessage("");return;}
+  if(!analyzesAttachments||!list.length){setAnalysisState("idle");setAnalysisMessage("");return;}
   if(!connected){setAnalysisState("error");setAnalysisMessage("Conecte o Drive institucional para analisar os anexos.");return;}
   setAnalysisState("running");setAnalysisMessage("A Manus está lendo o material para preencher os campos…");
   try{
    const encoded=await Promise.all(list.map(encodeAttachment));
    if(run!==analysisVersion.current)return;
-   const result=await requestRef.current({action:"analyze_source",document_type:documentType,attachments:encoded});
+   const result=await requestRef.current({action:instagram?"analyze_instagram":"analyze_source",document_type:documentType,attachments:encoded});
    if(run!==analysisVersion.current)return;
    const d=result.detection||{},source=result.source_analysis||{},p=result.pop_fields||{};
    const suggestions:Record<string,unknown>={
@@ -128,6 +131,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
     "Documento":p.related_document,"Link de acesso":p.reference_link||d.reference_link,"Link de referência":d.reference_link,
     "PROCEDIMENTOS":Array.isArray(source.procedure_steps)?source.procedure_steps.filter((x:unknown)=>typeof x==="string"&&x.trim()).map((x:string,i:number)=>/^\s*\d+[.)-]\s/.test(x)?x:(i+1)+". "+x).join("\n"):""
    };
+   if(instagram&&Array.isArray(result.generated?.fields))for(const f of result.generated.fields){if(typeof f?.label==="string"&&f.value!=="[INFORMAR]"&&f.label!=="Manual de Identidade Visual (link)")suggestions[f.label]=f.label==="Formato (post, carrossel, story ou Reel)"?instagramFormats.find(x=>x.toLowerCase()===String(f.value).toLowerCase()):f.value;}
    const valid=(v:unknown)=>typeof v==="string"&&!!v.trim()&&!/^(?:\[.*\]|não informado|não identificad[oa]|n\/a|a informar|indefinido)$/i.test(v.trim());
    if(ata&&Array.isArray(result.meeting_fields))for(const f of result.meeting_fields){if(typeof f?.label==="string"&&ataLabelsRef.current.includes(f.label))suggestions["Campo do modelo — "+f.label]=f.value;}
    if(ata&&typeof d.meeting_date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d.meeting_date))suggestions["Data da reunião"]=d.meeting_date.split("-").reverse().join("/");
@@ -139,14 +143,14 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
   }catch(cause){if(run===analysisVersion.current){setAnalysisState("error");setAnalysisMessage(cause instanceof Error?cause.message:"Falha ao analisar o arquivo.");}}
  }
  useEffect(()=>{
-  if(documentForm&&!ata&&files.length)void analyze(files);
+  if(analyzesAttachments&&!ata&&files.length)void analyze(files);
   // Analyze existing files on opening, exactly once per actual mount; subsequent changes use add/remove.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
  useEffect(()=>{if(ata&&ataReady&&activeFiles.current.length)void analyze(activeFiles.current);},[ata,ataReady]);
  function changeAttachments(next:File[]){
   activeFiles.current=next;setAttachments(next);setError("");
-  if(documentForm&&(!ata||ataReady))void analyze(next);
+  if(analyzesAttachments&&(!ata||ataReady))void analyze(next);
  }
  function addFiles(list:FileList|null){
   if(!list)return;
@@ -198,6 +202,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    if(!match||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==iso){setError("Informe uma data válida no formato DD/MM/AAAA.");return;}
    if(pop&&!/^\d{1,3}$/.test(versionDigits)){setError("Informe uma versão válida, por exemplo v01.");return;}
   }
+  if(instagram){if(!connected){setError("Conecte o Drive para consultar o manual institucional.");return;}if(!instagramFormats.includes(fieldValue("Formato (post, carrossel, story ou Reel)"))||!fieldValue("Tema")){setError("Selecione o formato e informe o tema da publicação.");return;}}
   if(!instructions.trim()){setError("Informe as instruções da tarefa.");return;}
   const invalid=fields.find(f=>isDrive(f.label)&&f.value.trim()&&!validLink(f.value.trim()));
   if(invalid){setError("Confira o link do Google Drive em "+invalid.label+".");return;}
@@ -212,22 +217,23 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  return <dialog ref={dialog} className="solmaria-prompt-dialog" aria-labelledby="solmaria-prompt-title" onCancel={e=>{e.preventDefault();if(picker!==null)closePicker();else onCancel();}}>
   <header className="solmaria-task-dialog-header"><div><p>FUNÇÃO PREDEFINIDA</p><h2 id="solmaria-prompt-title">{picker===null?title:currentField?.label}</h2></div><button type="button" className="solmaria-task-close" aria-label="Fechar" onClick={picker===null?onCancel:closePicker}><X size={19}/></button></header>
   {picker===null?<form className="solmaria-prompt-form" onSubmit={submit}>
-   <p className="solmaria-prompt-explanation">Preencha ou confira os dados da tarefa. O formulário será convertido em um prompt editável antes da execução. {documentForm?"Ao anexar um arquivo, a análise automática será enviada à Manus e poderá consumir créditos. Nenhum documento será criado ou salvo até sua confirmação.":"Nenhuma solicitação será enviada à Manus até a confirmação no chat."}</p>
+   <p className="solmaria-prompt-explanation">Preencha ou confira os dados da tarefa. O formulário será convertido em um prompt editável antes da execução. {analyzesAttachments?"Ao anexar um arquivo, a análise automática será enviada à Manus e poderá consumir créditos. Nenhum documento será criado ou salvo até sua confirmação.":"Nenhuma solicitação será enviada à Manus até a confirmação no chat."}</p>
    <section className="solmaria-prompt-attachments">
     <strong>Material de origem / referências</strong>
-    <small>Anexe arquivos de referência, até 4 arquivos de 5 MB cada. {documentForm?"A IA analisa automaticamente os anexos para sugerir valores.":"O material será usado ao confirmar o envio no chat."}</small>
+    <small>Anexe arquivos de referência, até 4 arquivos de 5 MB cada. {analyzesAttachments?"A IA analisa automaticamente os anexos para sugerir valores.":"O material será usado ao confirmar o envio no chat."}</small>
     <input ref={fileInput} type="file" hidden multiple accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*" onChange={e=>addFiles(e.target.files)}/>
     <button type="button" className="solmaria-task-secondary" disabled={attachments.length>=4} onClick={()=>fileInput.current?.click()}><Paperclip size={16}/> Adicionar arquivos</button>
     {ata&&<><input ref={photoInput} type="file" hidden multiple accept="image/jpeg,image/png" onChange={e=>{const chosen=e.target.files;if(chosen&&Array.from(chosen).some(f=>!["image/jpeg","image/png"].includes(f.type))){setError("Selecione apenas imagens JPEG ou PNG.");return;}addFiles(chosen);e.target.value="";}}/><button type="button" className="solmaria-task-secondary" disabled={attachments.length>=4} onClick={()=>photoInput.current?.click()}><Paperclip size={16}/> Adicionar imagens à ata (opcional)</button><small>Imagens JPEG/PNG anexadas serão incluídas no Word como registro fotográfico; o limite de quatro anexos é compartilhado.</small></>}
     {attachments.map((f,i)=><div className="solmaria-task-attachment" key={f.name+i}><LocalAttachmentPreview file={f}/><small>{(f.size/1024/1024).toFixed(2)} MB</small><button type="button" aria-label={"Remover "+f.name} onClick={()=>changeAttachments(activeFiles.current.filter((_,j)=>i!==j))}><X size={15}/></button></div>)}
-    {documentForm&&analysisMessage&&<div className="solmaria-prompt-analysis" role="status">{analysisState==="running"&&<LoaderCircle size={16} className="solmaria-task-spin"/>}<span>{analysisMessage}</span>{analysisState==="running"?<button type="button" className="solmaria-task-secondary" onClick={()=>{analysisVersion.current++;setAnalysisState("idle");setAnalysisMessage("Preenchimento automático interrompido. Você pode preencher manualmente.");}}>Ignorar análise</button>:analysisState==="error"&&attachments.length>0?<button type="button" className="solmaria-task-secondary" onClick={()=>void analyze(activeFiles.current)}>Tentar novamente</button>:null}</div>}
+    {analyzesAttachments&&analysisMessage&&<div className="solmaria-prompt-analysis" role="status">{analysisState==="running"&&<LoaderCircle size={16} className="solmaria-task-spin"/>}<span>{analysisMessage}</span>{analysisState==="running"?<button type="button" className="solmaria-task-secondary" onClick={()=>{analysisVersion.current++;setAnalysisState("idle");setAnalysisMessage("Preenchimento automático interrompido. Você pode preencher manualmente.");}}>Ignorar análise</button>:analysisState==="error"&&attachments.length>0?<button type="button" className="solmaria-task-secondary" onClick={()=>void analyze(activeFiles.current)}>Tentar novamente</button>:null}</div>}
    </section>
+   {instagram&&<p className="solmaria-prompt-template-status">Manual de Identidade Visual institucional vinculado automaticamente. As artes e a legenda serão apresentadas no chat para aprovação; nenhuma publicação será enviada nesta etapa.</p>}
    {(pop||ata)&&<p className="solmaria-prompt-template-status" role="status">{templateStatus||(ata?"Template e pasta de atas predefinidos.":"Template institucional de POP predefinido.")}</p>}
    <div className="solmaria-prompt-fields">
     {fields.map((f,i)=><div key={i} className={"solmaria-task-field"+(isLong(f.label)||isDrive(f.label)?" solmaria-prompt-full":"") }>
      {pop&&({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]&&<strong className="solmaria-prompt-group">{({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]}</strong>}
      <label htmlFor={"solmaria-prompt-field-"+i}>{f.label==="Setor"&&createDocument?"Setor responsável (obrigatório; usado no nome do arquivo)":f.label.replace(/^Campo do modelo — /,"")} {autoLabels.includes(f.label)&&<small className="solmaria-prompt-ai-label">Sugerido pela IA</small>}</label>
-     {f.label==="Setor"?<select id={"solmaria-prompt-field-"+i} required={createDocument} value={sectors.includes(f.value)?f.value:""} onChange={e=>update(i,e.target.value)}><option value="">{createDocument?"Selecione o setor":"Selecione o setor (opcional)"}</option>{sectors.map(s=><option key={s}>{s}</option>)}</select>:f.label==="Tipo de documento"?<input id={"solmaria-prompt-field-"+i} value={f.value} readOnly/>:isLong(f.label)?<textarea id={"solmaria-prompt-field-"+i} rows={3} value={f.value} onChange={e=>update(i,e.target.value)}/>:<div className={isDrive(f.label)?"solmaria-prompt-link-row":""}><input id={"solmaria-prompt-field-"+i} value={f.value===auto?"":f.value} placeholder={f.value===auto?"Identificar automaticamente":isDrive(f.label)?"Cole o link ou escolha no Drive":""} readOnly={(pop&&f.label==="Template (link)")||(ata&&isDrive(f.label))} onChange={e=>update(i,e.target.value)} />{isDrive(f.label)&&!ata&&!(pop&&f.label==="Template (link)")&&<button type="button" className="solmaria-task-secondary" disabled={!connected} onClick={()=>openPicker(i)}><Folder size={15}/> Escolher no Drive</button>}</div>}
+     {instagram&&f.label==="Formato (post, carrossel, story ou Reel)"?<select id={"solmaria-prompt-field-"+i} value={f.value} required onChange={e=>update(i,e.target.value)}><option value="">Selecione o formato</option>{instagramFormats.map(format=><option key={format}>{format}</option>)}</select>:f.label==="Setor"?<select id={"solmaria-prompt-field-"+i} required={createDocument} value={sectors.includes(f.value)?f.value:""} onChange={e=>update(i,e.target.value)}><option value="">{createDocument?"Selecione o setor":"Selecione o setor (opcional)"}</option>{sectors.map(s=><option key={s}>{s}</option>)}</select>:f.label==="Tipo de documento"?<input id={"solmaria-prompt-field-"+i} value={f.value} readOnly/>:isLong(f.label)?<textarea id={"solmaria-prompt-field-"+i} rows={3} value={f.value} onChange={e=>update(i,e.target.value)}/>:<div className={isDrive(f.label)?"solmaria-prompt-link-row":""}><input id={"solmaria-prompt-field-"+i} value={f.value===auto?"":f.value} placeholder={f.value===auto?"Identificar automaticamente":isDrive(f.label)?"Cole o link ou escolha no Drive":""} readOnly={(pop&&f.label==="Template (link)")||(ata&&isDrive(f.label))||(instagram&&f.label==="Manual de Identidade Visual (link)")} onChange={e=>update(i,e.target.value)} />{isDrive(f.label)&&!ata&&!(pop&&f.label==="Template (link)")&&<button type="button" className="solmaria-task-secondary" disabled={!connected} onClick={()=>openPicker(i)}><Folder size={15}/> Escolher no Drive</button>}</div>}
      {pop&&f.label==="Data"&&<small>Data do dia, no formato DD/MM/AAAA (horário de Brasília). Não é alterada pela análise dos anexos.</small>}
      {f.label==="Template (link)"&&f.value.includes("1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl")&&<small>Modelo institucional de POP predefinido.</small>}
     </div>)}
