@@ -15,7 +15,7 @@ TEAM CELERIS — GUIA DE USO PARA O ASSISTENTE
 Fontes-base do repositório: README.md e guias docs/ETAPA_3_ATIVIDADES_SEMANA.md, docs/ETAPA_5_ARQUIVOS_COMUNICADOS.md, docs/ETAPA_6_CHAT.md, docs/ETAPA_12_CANAIS_E_NAVEGACAO.md, além da interface atual do workspace. Alguns documentos antigos descrevem navegação/hospedagem anteriores; a interface atual e as instruções recentes prevalecem.
 
 FINALIDADE E NAVEGAÇÃO
-O Team Celeris centraliza comunicação, atividades, agenda, arquivos e documentação da equipe. A navegação atual inclui Feed, Atividades, Calendário, Comunicados, Arquivos, Normas, Inventário, BSC Sustentável e SolMar.IA. No celular, parte das áreas fica no menu Mais. O Chat e as Reuniões também podem ser abertos pelos atalhos próprios. A Agenda reúne Calendário, Disponibilidades e Reuniões.
+O Team Celeris centraliza comunicação, atividades, agenda, arquivos e documentação da equipe. A navegação atual inclui Feed, Atividades, Calendário, Comunicados, Arquivos, Normas, Recursos e Sustentabilidade (Inventário e BSC Sustentável) e SolMar.IA. No celular, parte das áreas fica no menu Mais. O Chat e as Reuniões também podem ser abertos pelos atalhos próprios. A Agenda reúne Calendário, Disponibilidades e Reuniões.
 
 FEED E ATIVIDADES
 O Feed apresenta atualizações e atalhos da equipe. Em Atividades, a equipe acompanha tarefas, responsáveis, prazos, entregáveis, prioridade e fluxo. Existem quatro classificações: Marco, Pontual, Rotina e Condicional. Rotina usa frequência semanal, quinzenal ou mensal; Condicional exige uma condição; Pontual exige prazo; Marco representa entrega importante com janela de datas. Os registros semanais usam os estados Concluído, Em andamento, Pendente, Não se aplica e Não iniciado. Pendente exige justificativa. Não se aplica não conta como conclusão nem pendência. A falta de atualização é um alerta separado.
@@ -29,6 +29,9 @@ Comunicados é o mural institucional. A publicação usa título, mensagem e des
 
 CHAT
 O Chat possui conversa geral da equipe, conversas privadas e grupos. Mensagens são atualizadas em tempo real quando a conexão permite. Grupos são criados por integrantes ativos e incluem membros ativos. O acesso ao histórico de grupos/DMs depende da participação e das regras administrativas. A remoção para todos pede confirmação e não equivale a ocultar apenas para si. Não recomende compartilhar senhas ou segredos no Chat.
+
+RECURSOS E SUSTENTABILIDADE
+O módulo reúne Inventário e BSC Sustentável, sob responsabilidade principal do Financeiro e apoio transversal dos setores. A função Recursos e Sustentabilidade da SolMar.IA consulta os registros reais após autorização e sugere decisões, sem modificar o banco. Os formulários e permissões atuais de cadastro e movimentação foram preservados.
 
 ARQUIVOS E SOLMAR.IA
 Arquivos reúne conteúdo compartilhado e acesso às pastas do Drive institucional. O acesso aos arquivos no Google Drive também depende das permissões concedidas na conta Google institucional. SolMar.IA é um módulo separado, voltado ao apoio inteligente na organização documental do Drive: pode indexar pastas, extrair texto de documentos compatíveis, analisar conteúdos e propor operações como criar pastas/documentos, copiar, renomear ou mover arquivos. Ações propostas passam por revisão/aprovação do usuário; originais devem ser preservados. O assistente de Ajuda não executa essas operações e não altera o Drive.

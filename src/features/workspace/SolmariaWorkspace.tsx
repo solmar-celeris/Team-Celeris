@@ -206,12 +206,13 @@ function BadgeConfidence({ value }: { value: string }) {
 }
 
 export default function SolmariaWorkspace({
-  client, userId, isAdmin, onClose,
+  client, userId, isAdmin, onClose, initialResources = false,
 }: {
   client: SupabaseClient;
   userId: string;
   isAdmin: boolean;
   onClose?: () => void;
+  initialResources?: boolean;
 }) {
   const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -748,6 +749,7 @@ export default function SolmariaWorkspace({
 
       <SolmariaChat
         key={userId}
+        initialResources={initialResources}
         client={client}
         userId={userId}
         connected={connected}
