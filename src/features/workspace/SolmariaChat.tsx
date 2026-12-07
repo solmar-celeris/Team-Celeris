@@ -64,6 +64,7 @@ type Props = {
  client:SupabaseClient; userId:string; connected:boolean; locked:boolean; isAdmin:boolean;
  request:(payload:Record<string,unknown>)=>Promise<any>;
  encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64:string}>;
+ encodeManusAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64?:string;upload_token?:string}>;
  suggestions:Suggestion[]; updatePrompt:string;
  onWorkflow:(type:TaskType,docType:string,prompt:string,files:File[])=>void;
  completion:Completion|null;
@@ -72,7 +73,7 @@ function parseMessages(value:unknown):Message[]{
  if(!Array.isArray(value))return [];
  return value.filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content,files:Array.isArray(m.files)?m.files.filter((x:unknown)=>typeof x==="string"):undefined,url:typeof m.url==="string"&&/^https:\/\/(?:drive|docs)\.google\.com\//.test(m.url)?m.url:undefined,artifactToken:typeof m.artifactToken==="string"?m.artifactToken:undefined}));
 }
-export default function SolmariaChat({client,userId,connected,locked,isAdmin,request,encodeAttachment,suggestions,updatePrompt,onWorkflow,completion}:Props){
+export default function SolmariaChat({client,userId,connected,locked,isAdmin,request,encodeAttachment,encodeManusAttachment,suggestions,updatePrompt,onWorkflow,completion}:Props){
  const [conversations,setConversations]=useState<Conversation[]>([]);
  const [active,setActive]=useState<string|null>(null);
  const [draft,setDraft]=useState("");
@@ -198,7 +199,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(!isAdmin||!ig){setError("Conecte o Instagram institucional antes de publicar.");return;}
   if(!connected){setError("Conecte o Drive institucional para consultar o Manual de Identidade Visual.");return;}
   setIntegrationsOpen(false);
-  setPromptForm({kind:"instagram",title:"Publicar no Instagram",prompt:"Prepare uma publicação para o Instagram da SolMar Celeris seguindo integralmente o Manual de Identidade Visual institucional. Crie a arte e a legenda, utilize os anexos como referência e apresente todas as mídias no chat. Não publique antes da aprovação nativa.\n\nFormato (post, carrossel, story ou Reel): \nTema: \nObjetivo: \nPúblico: \nMensagem principal: \nLegenda e hashtags: \nOrientações para a arte: \nMaterial de referência: \nManual de Identidade Visual (link): "+INSTAGRAM_MANUAL});
+  setPromptForm({kind:"instagram",title:"Publicar no Instagram",prompt:"Prepare uma publicação para o Instagram da SolMar Celeris seguindo integralmente o Manual de Identidade Visual institucional. Crie a arte e a legenda, consulte as publicações anteriores de @solmar.celeris e utilize os anexos como referência. Inclua a logo oficial, preserve o padrão visual e o tom institucional das legendas. Se houver vídeo, prepare um Reel com capa. Apresente todas as mídias no chat. Não publique antes da aprovação nativa.\n\nFormato (post, carrossel, story ou Reel): \nTema: \nObjetivo: \nPúblico: \nMensagem principal: \nLegenda e hashtags: \nOrientações para a arte: \nMaterial de referência: \nManual de Identidade Visual (link): "+INSTAGRAM_MANUAL});
  }
  function choose(s:Suggestion){
   setPromptForm({kind:"document",title:s.title,prompt:promptFor(s),suggestion:s});
@@ -221,9 +222,10 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  function addFiles(list:FileList|null){
   if(!list)return;
   const incoming=Array.from(list);
-  if(incoming.some(f=>f.size>5*1024*1024)){setError("Cada arquivo deve ter até 5 MB.");return;}
+  if(incoming.some(f=>f.size>512*1024*1024)){setError("A Manus aceita arquivos de até 512 MB.");return;}
+  if(selected?.documentType==="Ata de reunião"&&incoming.some(f=>["image/png","image/jpeg"].includes(f.type)&&f.size>5*1024*1024)){setError("Fotos incorporadas à ata Word ainda precisam ter até 5 MB. Outros anexos aceitam até 512 MB.");return;}
   if(files.length+incoming.length>4){setError("Anexe no máximo quatro arquivos.");return;}
-  setFiles(old=>[...old,...incoming]);setError("");if(attach.current)attach.current.value="";
+  setFiles(old=>[...old,...incoming]);if(instagramPromptReady&&incoming.some(f=>/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(f.name)))setDraft(old=>old.replace(/^Formato \(post, carrossel, story ou Reel\):[^\r\n]*/mi,"Formato (post, carrossel, story ou Reel): Reel"));setError("");if(attach.current)attach.current.value="";
  }
  async function send(event:FormEvent){
   event.preventDefault();
@@ -257,7 +259,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    await persist(next);
    if(chosen){
     const task=chosen.task||"create_document";
-    const encoded=await Promise.all(attachments.map(encodeAttachment));
+    const encoded=await Promise.all(attachments.map(encodeManusAttachment));
     const docType=chosen.documentType;
     const create=task==="create_document";
     const missing:string[]=[];
@@ -281,7 +283,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
     store(reply);await persist(reply);
     return;
    }
-   const encoded=await Promise.all(attachments.map(encodeAttachment));
+   const encoded=await Promise.all(attachments.map(encodeManusAttachment));
    const previous=[...messages].reverse().find(m=>m.role==="assistant"&&m.artifactToken)?.artifactToken;
    const result=await request({action:"chat",message:text,history:messages.slice(-12).map(m=>({role:m.role,content:m.content})),attachments:encoded,previous_chat_token:chosenConnectors.length?undefined:previous,connector_ids:chosenConnectors,confirm_connector_access:chosenConnectors.length>0,allow_instagram_publish:instagramPublish,tool:chosenVideo?"video":undefined});
    if(result.instagram_approval){setInstagramApproval(result.instagram_approval as InstagramApproval);return;}
@@ -372,7 +374,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      <p className="solmaria-chat-disclaimer">Anexos são processados pela Manus. Revise as informações e confirme antes de alterar o Google Drive.</p>
     </div>
    </section>
-   {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} request={request} encodeAttachment={encodeAttachment} onCancel={()=>setPromptForm(null)} onGenerate={applyPromptForm}/>}
+   {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} request={request} encodeAttachment={encodeManusAttachment} onCancel={()=>setPromptForm(null)} onGenerate={applyPromptForm}/>}
    {integrationsOpen&&<div className="solmaria-connectors-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setIntegrationsOpen(false);}}>
     <section className="solmaria-connectors-dialog" role="dialog" aria-modal="true" aria-label="Conectores da SolMarIA">
      <header><div><strong>Conectores</strong><p>Selecione serviços para a próxima mensagem.</p></div><button type="button" className="solmaria-chat-icon" aria-label="Fechar conectores" onClick={()=>setIntegrationsOpen(false)}><X size={20}/></button></header>

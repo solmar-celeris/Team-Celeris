@@ -11,7 +11,7 @@ const ataAnalysisSchema=object({detection:detectionSchema,source_analysis:object
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
 const updateSchema=object({content:str,notes:array(str)});
-type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat";labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string};
+type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat"|"upload";uploadName?:string;uploadSize?:number;labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string};
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));}
 async function signingKey(secret:string){return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
@@ -50,14 +50,34 @@ export async function authorizedConnectors(secret:string,requested:unknown):Prom
  if(ids.some(id=>!available.some((c:any)=>c.id===id)))throw Error("Conector não autorizado. Atualize a lista.");
  return ids;
 }
-function fileParts(items:unknown,reference=false){
+const MAX_UPLOAD=512*1024*1024;
+export async function createManusUpload(secret:string,user:string,filename:unknown,size:unknown){
+ const name=clean(filename,180);
+ if(!name||/[\\/\x00-\x1f]/.test(name)||/\.(?:exe|sh|bat|dmg|cmd|msi|ps1|com|scr)$/i.test(name))throw Error("Nome ou formato de arquivo inválido.");
+ if(typeof size!=="number"||!Number.isSafeInteger(size)||size<1||size>MAX_UPLOAD)throw Error("O arquivo deve respeitar o limite de 512 MB da Manus.");
+ const result=await api(secret,"file.upload",{filename:name});
+ const id=clean(result.file?.id,200),url=clean(result.upload_url,5000);
+ let parsed:URL;try{parsed=new URL(url);}catch{throw Error("Endereço de upload inválido.");}
+ if(!id||parsed.protocol!=="https:"||parsed.username||parsed.password)throw Error("A Manus não disponibilizou um upload válido.");
+ return {upload_url:url,upload_token:await sign(secret,{id,user,kind:"upload",uploadName:name,uploadSize:size,expires:Date.now()+47*3600000})};
+}
+async function uploadedPart(secret:string,user:string,token:unknown){
+ const job=await verify(secret,token,user);
+ if(job.kind!=="upload"||!job.uploadName||!job.uploadSize)throw Error("Anexo não autorizado.");
+ const data=await api(secret,"file.detail?file_id="+encodeURIComponent(job.id));
+ const f=data.file,bytes=Number(f?.bytes);
+ if(f?.status!=="uploaded"||f.id!==job.id||!Number.isSafeInteger(bytes)||bytes!==job.uploadSize||bytes>MAX_UPLOAD||Number(f.expires_at)*1000<=Date.now())throw Error("Upload incompleto, expirado ou com tamanho inválido. Anexe novamente o arquivo.");
+ return {type:"file",filename:job.uploadName,file_id:job.id};
+}
+async function fileParts(secret:string,user:string,items:unknown,reference=false){
  if(!Array.isArray(items))return [];
- if(items.length>(reference?1:4))throw Error("Limite de quatro anexos do usuário.");
- return items.map((a:any)=>{
+ if(items.length>(reference?2:4))throw Error("Limite de quatro anexos do usuário.");
+ return Promise.all(items.map(async(a:any)=>{
+  if(!reference&&typeof a?.upload_token==="string")return uploadedPart(secret,user,a.upload_token);
   const name=clean(a?.name,180),mime=clean(a?.mime_type,150)||"application/octet-stream",data=a?.base64;
   if(!name||typeof data!=="string"||!data||data.length>(reference?13981016:6990510)||!/^[A-Za-z0-9+/]+={0,2}$/.test(data)||!/^[\w.+-]+\/[\w.+-]+$/.test(mime))throw Error("Anexo inválido ou superior a 5 MB.");
   return {type:"file",filename:name,file_data:"data:"+mime+";base64,"+data};
- });
+ }));
 }
 const popAliases:Record<string,string>={
  titulo:"TÍTULO",poptitulo:"TÍTULO",numero:"NÚMERO",popnumero:"NÚMERO",objetivo:"OBJETIVO",popobjetivo:"OBJETIVO",rev:"Rev.",revisao:"Rev.",poprev:"Rev.",poprevisao:"Rev.",data:"Data",popdata:"Data",destaques:"Destaques",popdestaques:"Destaques",motivacao:"Motivação",popmotivacao:"Motivação",autora:"Autor(a)",autor:"Autor(a)",popautor:"Autor(a)",revisora:"Revisor(a)",revisor:"Revisor(a)",poprevisor:"Revisor(a)",documento:"Documento",popdocumento:"Documento",linkdeacesso:"Link de acesso",link:"Link de acesso",poplink:"Link de acesso",procedimento:"PROCEDIMENTOS",procedimentos:"PROCEDIMENTOS",popprocedimento:"PROCEDIMENTOS",popprocedimentos:"PROCEDIMENTOS"
@@ -93,7 +113,7 @@ export function fieldLabels(layout:any,pop=false):string[]{
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
 export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown){
- const parts=[...fileParts(attachments),...fileParts(brandReference?[brandReference]:[],true)];
+ const parts=[...await fileParts(secret,user,attachments),...await fileParts(secret,user,brandReference?(Array.isArray(brandReference)?brandReference:[brandReference]):[],true)];
  const schema=kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
@@ -186,6 +206,7 @@ export async function confirmInstagram(secret:string,user:string,token:unknown,a
 }
 export async function pollManus(secret:string,user:string,token:unknown){
  const job=await verify(secret,token,user);
+ if(job.kind==="upload")throw Error("Identificador de tarefa inválido.");
  const q="task_id="+encodeURIComponent(job.id);
  const detail=await api(secret,"task.detail?"+q);
  const status=detail.task?.status;

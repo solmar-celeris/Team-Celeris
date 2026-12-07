@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft, ChevronRight, FileText, Folder, LoaderCircle, Paperclip, X } from "lucide-react";
 import { LocalAttachmentPreview } from "./SolmariaChatArtifacts";
 
-type Props={title:string;prompt:string;files:File[];client:SupabaseClient;connected:boolean;request:(payload:Record<string,unknown>)=>Promise<any>;encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64:string}>;onCancel:()=>void;onGenerate:(prompt:string,files:File[])=>void};
+type Props={title:string;prompt:string;files:File[];client:SupabaseClient;connected:boolean;request:(payload:Record<string,unknown>)=>Promise<any>;encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64?:string;upload_token?:string}>;onCancel:()=>void;onGenerate:(prompt:string,files:File[])=>void};
 type Field={label:string;value:string};
 type DriveItem={id:string;name:string;mimeType:string;webViewLink?:string};
 const sectors=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"];
@@ -14,6 +14,8 @@ const docx="application/vnd.openxmlformats-officedocument.wordprocessingml.docum
 const pptx="application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const auto="[identificar pelo material ou informar]";
 const instagramFormats=["Post","Carrossel","Story","Reel"];
+const hasVideo=(files:File[])=>files.some(f=>/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(f.name));
+const FORMAT_LABEL="Formato (post, carrossel, story ou Reel)";
 const isLong=(label:string)=>label.startsWith("Campo do modelo — ")||["OBJETIVO","PROCEDIMENTOS","Destaques","Motivação","Informações adicionais","Alterações solicitadas","Tema ou cena","Estilo visual","Áudio ou narração","Material de referência","Legenda e hashtags","Mensagem principal","Orientações para a arte"].includes(label);
 const isDrive=(label:string)=>["Template (link)","Pasta de destino (link)","Documento a atualizar (link)"].includes(label);
 function parsePrompt(prompt:string){
@@ -33,7 +35,7 @@ function validLink(value:string){
 export default function SolmariaPromptForm({title,prompt,files,client,connected,request,encodeAttachment,onCancel,onGenerate}:Props){
  const initial=useRef(parsePrompt(prompt));
  const [instructions,setInstructions]=useState(initial.current.instructions);
- const [fields,setFields]=useState<Field[]>(initial.current.fields);
+ const [fields,setFields]=useState<Field[]>(()=>initial.current.fields.map(f=>f.label===FORMAT_LABEL&&hasVideo(files)?{...f,value:"Reel"}:f));
  const [attachments,setAttachments]=useState<File[]>(files);
  const [error,setError]=useState("");
  const documentType=initial.current.fields.find(f=>f.label==="Tipo de documento")?.value;
@@ -52,7 +54,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  const [analysisMessage,setAnalysisMessage]=useState("");
  const [autoLabels,setAutoLabels]=useState<string[]>([]);
  const [templateStatus,setTemplateStatus]=useState("");
- const manualFields=useRef(new Set<string>());
+ const manualFields=useRef(new Set<string>(hasVideo(files)&&instagram?[FORMAT_LABEL]:[]));
  const analyzedFields=useRef(new Set<string>());
  const analysisVersion=useRef(0);
  const activeFiles=useRef<File[]>(files);
@@ -150,12 +152,14 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  useEffect(()=>{if(ata&&ataReady&&activeFiles.current.length)void analyze(activeFiles.current);},[ata,ataReady]);
  function changeAttachments(next:File[]){
   activeFiles.current=next;setAttachments(next);setError("");
+  if(instagram&&hasVideo(next)&&(!manualFields.current.has(FORMAT_LABEL)||!hasVideo(attachments))){manualFields.current.add(FORMAT_LABEL);setFields(old=>old.map(f=>f.label===FORMAT_LABEL?{...f,value:"Reel"}:f));}
   if(analyzesAttachments&&(!ata||ataReady))void analyze(next);
  }
  function addFiles(list:FileList|null){
   if(!list)return;
   const next=Array.from(list);
-  if(next.some(f=>f.size>5*1024*1024)){setError("Cada arquivo deve ter até 5 MB.");return;}
+  if(next.some(f=>f.size>512*1024*1024)){setError("A Manus aceita até 512 MB por arquivo.");return;}
+  if(ata&&next.some(f=>["image/png","image/jpeg"].includes(f.type)&&f.size>5*1024*1024)){setError("Fotos incorporadas à ata Word devem ter até 5 MB. Outros anexos aceitam até 512 MB.");return;}
   if(activeFiles.current.length+next.length>4){setError("Anexe no máximo quatro arquivos.");return;}
   changeAttachments([...activeFiles.current,...next]);
   if(fileInput.current)fileInput.current.value="";
@@ -220,14 +224,14 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    <p className="solmaria-prompt-explanation">Preencha ou confira os dados da tarefa. O formulário será convertido em um prompt editável antes da execução. {analyzesAttachments?"Ao anexar um arquivo, a análise automática será enviada à Manus e poderá consumir créditos. Nenhum documento será criado ou salvo até sua confirmação.":"Nenhuma solicitação será enviada à Manus até a confirmação no chat."}</p>
    <section className="solmaria-prompt-attachments">
     <strong>Material de origem / referências</strong>
-    <small>Anexe arquivos de referência, até 4 arquivos de 5 MB cada. {analyzesAttachments?"A IA analisa automaticamente os anexos para sugerir valores.":"O material será usado ao confirmar o envio no chat."}</small>
+    <small>Anexe arquivos de referência, até 4 arquivos de 512 MB cada (limite da Manus). {analyzesAttachments?"A IA analisa automaticamente os anexos para sugerir valores.":"O material será usado ao confirmar o envio no chat."}</small>
     <input ref={fileInput} type="file" hidden multiple accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*" onChange={e=>addFiles(e.target.files)}/>
     <button type="button" className="solmaria-task-secondary" disabled={attachments.length>=4} onClick={()=>fileInput.current?.click()}><Paperclip size={16}/> Adicionar arquivos</button>
     {ata&&<><input ref={photoInput} type="file" hidden multiple accept="image/jpeg,image/png" onChange={e=>{const chosen=e.target.files;if(chosen&&Array.from(chosen).some(f=>!["image/jpeg","image/png"].includes(f.type))){setError("Selecione apenas imagens JPEG ou PNG.");return;}addFiles(chosen);e.target.value="";}}/><button type="button" className="solmaria-task-secondary" disabled={attachments.length>=4} onClick={()=>photoInput.current?.click()}><Paperclip size={16}/> Adicionar imagens à ata (opcional)</button><small>Imagens JPEG/PNG anexadas serão incluídas no Word como registro fotográfico; o limite de quatro anexos é compartilhado.</small></>}
     {attachments.map((f,i)=><div className="solmaria-task-attachment" key={f.name+i}><LocalAttachmentPreview file={f}/><small>{(f.size/1024/1024).toFixed(2)} MB</small><button type="button" aria-label={"Remover "+f.name} onClick={()=>changeAttachments(activeFiles.current.filter((_,j)=>i!==j))}><X size={15}/></button></div>)}
     {analyzesAttachments&&analysisMessage&&<div className="solmaria-prompt-analysis" role="status">{analysisState==="running"&&<LoaderCircle size={16} className="solmaria-task-spin"/>}<span>{analysisMessage}</span>{analysisState==="running"?<button type="button" className="solmaria-task-secondary" onClick={()=>{analysisVersion.current++;setAnalysisState("idle");setAnalysisMessage("Preenchimento automático interrompido. Você pode preencher manualmente.");}}>Ignorar análise</button>:analysisState==="error"&&attachments.length>0?<button type="button" className="solmaria-task-secondary" onClick={()=>void analyze(activeFiles.current)}>Tentar novamente</button>:null}</div>}
    </section>
-   {instagram&&<p className="solmaria-prompt-template-status">Manual de Identidade Visual institucional vinculado automaticamente. As artes e a legenda serão apresentadas no chat para aprovação; nenhuma publicação será enviada nesta etapa.</p>}
+   {instagram&&<p className="solmaria-prompt-template-status">Manual de Identidade Visual e logo oficial vinculados automaticamente. Vídeos são tratados como Reels por padrão. As artes e a legenda serão apresentadas no chat para aprovação; nenhuma publicação será enviada nesta etapa.</p>}
    {(pop||ata)&&<p className="solmaria-prompt-template-status" role="status">{templateStatus||(ata?"Template e pasta de atas predefinidos.":"Template institucional de POP predefinido.")}</p>}
    <div className="solmaria-prompt-fields">
     {fields.map((f,i)=><div key={i} className={"solmaria-task-field"+(isLong(f.label)||isDrive(f.label)?" solmaria-prompt-full":"") }>
