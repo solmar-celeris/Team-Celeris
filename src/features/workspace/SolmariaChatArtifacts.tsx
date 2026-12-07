@@ -58,7 +58,7 @@ export default function SolmariaChatArtifacts({token,initial,request}:{token:str
    return <div className="solmaria-chat-artifact" key={f.key||i}>
     {image&&<a href={href} target="_blank" rel="noreferrer"><img src={href} alt={f.name} loading="lazy" referrerPolicy="no-referrer" onError={()=>setError("A imagem não carregou. Atualize os links abaixo.")}/></a>}
     {/^audio\//i.test(f.mime)&&<audio controls preload="none" src={href}/>}
-    {/^video\/(?:mp4|webm)$/i.test(f.mime)&&<video controls preload="metadata" src={href}/>}
+    {(/^video\/(?:mp4|webm|quicktime)$/i.test(f.mime)||/\.(mp4|webm|mov)$/i.test(f.name))&&<video controls playsInline preload="metadata" src={href} onError={()=>setError("Não foi possível reproduzir o vídeo. Use o link do arquivo ou atualize os links.")}/>}
     <a className="solmaria-chat-artifact-link" href={href} target="_blank" rel="noreferrer"><FileText size={17}/><span>{f.name}</span><Download size={16}/></a>
    </div>;
   })}

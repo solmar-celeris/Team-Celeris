@@ -34,6 +34,20 @@ async function api(secret:string,path:string,body?:unknown){
  return data;
 }
 function clean(value:unknown,max=12000){return typeof value==="string"?value.trim().slice(0,max):"";}
+const allowedConnectors=/^(?:instagram|instagram professional|instagram business|instagram \(beta\)|instagram profissional|canva|runway|kling|kling ai|heygen|higgsfield|higgsfield ai|notion|google calendar)$/i;
+export async function listManusConnectors(secret:string){
+ const result=await api(secret,"connector.list");
+ if(!Array.isArray(result.data))throw Error("A Manus não retornou a lista de conectores.");
+ return result.data.filter((c:any)=>typeof c?.id==="string"&&/^[a-zA-Z0-9_-]{1,128}$/.test(c.id)&&typeof c.name==="string"&&allowedConnectors.test(c.name.trim())).map((c:any)=>({id:c.id,name:clean(c.name,100),description:clean(c.description,300)}));
+}
+export async function authorizedConnectors(secret:string,requested:unknown):Promise<string[]>{
+ if(!Array.isArray(requested)||requested.length>4||requested.some(x=>typeof x!=="string"))throw Error("Seleção de conectores inválida.");
+ if(!requested.length)return [];
+ const available=await listManusConnectors(secret);
+ const ids=[...new Set<string>(requested)];
+ if(ids.some(id=>!available.some((c:any)=>c.id===id)))throw Error("Conector não autorizado. Atualize a lista.");
+ return ids;
+}
 function fileParts(items:unknown){
  if(!Array.isArray(items))return [];
  if(items.length>4)throw Error("Limite de quatro anexos.");
@@ -54,12 +68,12 @@ export function fieldLabels(layout:any):string[]{
  return [...new Set<string>(labels)].slice(0,120);
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
-export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown){
+export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[]){
  const parts=fileParts(attachments);
  const schema=kind==="analysis"?analyzeSchema:kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
- const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:false,share_visibility:"private",clear_connectors:true,...(kind==="chat"?{}:{structured_output_schema:schema})});
+ const task=await api(secret,"task.create",{message:{content:[{type:"text",text:prompt},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMarIA – "+(kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:false,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
  if(typeof task.task_id!=="string"||!task.task_id)throw Error("A Manus não retornou o identificador da tarefa.");
  return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,expires:Date.now()+3600000})};
 }

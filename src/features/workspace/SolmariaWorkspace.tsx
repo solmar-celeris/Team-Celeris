@@ -717,6 +717,7 @@ export default function SolmariaWorkspace({
         client={client}
         userId={userId}
         connected={connected}
+        isAdmin={isAdmin}
         locked={taskOpen}
         request={request}
         encodeAttachment={encodeAttachment}
