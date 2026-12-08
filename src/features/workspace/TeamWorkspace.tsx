@@ -1384,14 +1384,18 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   }
 
   function navigateEditorPage(id:string) {
-    if(id==='chat'){setChatOpen(true);return;}
-    if(id==='meetings'){setMeetingsOpen(true);return;}
-    if(id==='availability'){navigateToAgendaSubtab('availability');return;}
+    if(id==='chat'){
+      if(meetingRoomActive&&!window.confirm('Sair da reunião para abrir o chat?'))return;
+      if(meetingRoomActive)setMeetingRoomActive(false);
+      setMeetingsOpen(false);setChatOpen(true);return;
+    }
+    if(id==='meetings'){setChatOpen(false);setMeetingsOpen(true);return;}
+    if(id==='availability'){if(navigateToAgendaSubtab('availability')){setChatOpen(false);setMeetingsOpen(false);}return;}
     if(id.startsWith('custom-')&&(customPages.some(p=>p.id===id)||(visualEditorOpen&&isDeveloper&&editorDesktopAvailable))){
       if(!navigateToTab('home'))return;
-      setCustomPage(id);return;
+      setChatOpen(false);setMeetingsOpen(false);setCustomPage(id);return;
     }
-    if(workspaceTabs.some(p=>p.id===id))navigateToTab(id as WorkspaceTab);
+    if(workspaceTabs.some(p=>p.id===id)&&navigateToTab(id as WorkspaceTab)){setChatOpen(false);setMeetingsOpen(false);}
   }
 
   function navigateToAgendaSubtab(nextSubtab: AgendaSubtab) {
@@ -1403,6 +1407,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     setTab('agenda');
     setWorkspacePopupOpen(true);
     writeWorkspaceRoute('agenda', nextSubtab);
+    return true;
   }
 
   function handleProfileLogout() {
@@ -1549,7 +1554,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" title="SolMar.IA" aria-label="SolMar.IA" className={tab === 'solmaria' ? 'is-active' : ''} onClick={() => navigateToTab('solmaria')} aria-current={tab === 'solmaria' ? 'page' : undefined}>
           <span className="workspace-nav-icon"><Bot aria-hidden="true" /></span><span className="workspace-nav-label">SolMar.IA</span>
         </button>
-        <button type="button" title="Mais" aria-label="Mais opções" aria-current={ ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
+        <button type="button" title="Mais" aria-label="Mais opções" aria-current={ ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} className={moreMenuOpen || customPage || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active' : ''} onClick={() => setMoreMenuOpen((open) => !open)}>
           <span className="workspace-nav-icon"><span className="workspace-more-dots">•••</span></span><span className="workspace-nav-label">Mais</span>
         </button>
       </nav>
@@ -1639,6 +1644,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           </div>
           )}
 
+          <div id="tc-builder-mount" className="tc-builder-canvas"/>
           {tab === 'agenda' && <div className="workspace-module-tabs is-agenda" role="tablist" aria-label="Guias do calendário">
             <button type="button" role="tab" aria-selected={agendaSubtab === 'calendar'} className={agendaSubtab === 'calendar' ? 'is-active' : ''} onClick={() => navigateToAgendaSubtab('calendar')}><CalendarDays aria-hidden="true" /><span>Calendário</span></button>
             <button type="button" role="tab" aria-selected={agendaSubtab === 'availability'} className={agendaSubtab === 'availability' ? 'is-active' : ''} onClick={() => navigateToAgendaSubtab('availability')}><ClockWithArrowsIcon size={20} /><span>Disponibilidades</span></button>
@@ -1887,7 +1893,6 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             </section>
           )}
 
-          <div id="tc-builder-mount" className="tc-builder-canvas"/>
           <footer className="workspace-footer" aria-label="Identidade do projeto">
             <img src="/assets/teamceleris-app-mark.png" alt="Símbolo do app Team Celeris" />
             <strong>TEAM CELERIS</strong>
@@ -1910,6 +1915,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                 <button type="button" className="workspace-chat-close" aria-label="Fechar Reuniões" title="Fechar Reuniões" onClick={() => { if (meetingRoomActive && !window.confirm('Fechar esta janela desconectará você da reunião. Deseja continuar?')) return; setMeetingsOpen(false); setMeetingsFullscreen(false); setMeetingRoomActive(false); }}><X aria-hidden="true" /></button>
               </div>
             </header>
+            <div id="tc-builder-meetings" className="tc-builder-canvas"/>
             <div className="workspace-meetings-overlay-body">
               <MeetingsWorkspace client={client} userId={userId} displayName={displayName} onRoomActiveChange={handleRoomActiveChange} initialRoomId={meetingInviteId} />
             </div>
@@ -1925,6 +1931,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               <button type="button" className="workspace-chat-close" aria-label="Fechar Chat" title="Fechar Chat" onClick={() => setChatOpen(false)}><X aria-hidden="true" /></button>
             </div>
           </header>
+          <div id="tc-builder-chat" className="tc-builder-canvas"/>
           <div className="workspace-chat-overlay-body">
             <TeamChat client={client} userId={userId} isAdmin={profile.role === 'admin'} members={members} onMembersChanged={() => void loadData(true)} onClose={() => setChatOpen(false)} initialMessageId={pushTarget?.type === 'chat' ? pushTarget.messageId : undefined} initialConversationId={pushTarget?.type === 'chat' ? pushTarget.conversationId : undefined} initialConversationType={pushTarget?.type === 'chat' ? pushTarget.conversationType : undefined} initialDirectUserId={chatTargetUserId} onInitialDirectHandled={handleInitialDirectHandled} openCreateGroup={chatCreateGroupRequest} onCreateGroupHandled={handleCreateGroupHandled} />
           </div>
@@ -1953,7 +1960,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           onSave={(start, end) => void saveProjectPeriod(start, end)}
         />
       )}
-      <LiveVisualEditor client={client} userId={userId} isDeveloper={isDeveloper} open={visualEditorOpen} onClose={() => setVisualEditorOpen(false)} page={customPage||tab} onNavigate={navigateEditorPage} onPagesChange={setCustomPages}/>
+      <LiveVisualEditor client={client} userId={userId} isDeveloper={isDeveloper} open={visualEditorOpen} onClose={() => setVisualEditorOpen(false)} page={meetingsOpen?"meetings":chatOpen?"chat":customPage||(tab==="agenda"&&agendaSubtab==="availability"?"availability":tab)} onNavigate={navigateEditorPage} onPagesChange={setCustomPages}/>
     </section>
   );
 }
