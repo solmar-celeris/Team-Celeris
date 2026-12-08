@@ -9,7 +9,7 @@ type TaskType = "create_document" | "update_document" | "create_folder" | "renam
 type Message = { role: "user" | "assistant"; content: string; files?: string[]; url?: string; artifactToken?:string; credits?:number|null };
 type Conversation = { id: string; title: string; messages: Message[] };
 type Suggestion = { title:string; documentType:string; prompt:string; task?:TaskType };
-type PromptForm = {kind:"document"|"video"|"instagram";title:string;prompt:string;suggestion?:Suggestion};
+type PromptForm = {kind:"document"|"video"|"video_edit"|"instagram";title:string;prompt:string;suggestion?:Suggestion};
 type Completion = { id:string; message:string; name?:string; url?:string };
 type DocumentProposal = {operation:string;title:string;destination_folder_name?:string;template_file_name?:string;target_file_name?:string;fields?:{label:string;value:string}[];slides?:{title:string;body:string}[];content?:string;notes?:string[];[key:string]:unknown};
 const POP_TEMPLATE="https://docs.google.com/document/d/1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl/edit";
@@ -99,7 +99,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const connectorRequestVersion=useRef(0);
  const connectorRequestRef=useRef(request);
  connectorRequestRef.current=request;
- const [videoMode,setVideoMode]=useState(false);
+ const [videoMode,setVideoMode]=useState<false|"video"|"video_edit">(false);
  const [selected,setSelected]=useState<Suggestion|null>(null);
  const [files,setFiles]=useState<File[]>([]);
  const [busy,setBusy]=useState(false);
@@ -290,12 +290,17 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  function toggleConnector(id:string){
   if(!isAdmin||busy||locked)return;
   if(instagramPromptReady&&!window.confirm("Alterar os conectores da publicação atual? A autorização de publicar será desativada."))return;
-  setResourcesMode(false);setInstagramPromptReady(false);setSelected(null);
+  setResourcesMode(false);setInstagramPromptReady(false);setSelected(null);setVideoMode(false);
   setConnectorIds(old=>old.includes(id)?old.filter(x=>x!==id):old.length<4?[...old,id]:old);
  }
  function chooseVideo(){
   setIntegrationsOpen(false);
   setPromptForm({kind:"video",title:"Gerar vídeo",prompt:"Gere um vídeo e entregue o arquivo MP4 para visualizar e baixar. Não publique.\n\nTema ou cena: \nDuração: 10 segundos\nFormato: vertical 9:16\nEstilo visual: \nÁudio ou narração: \nMaterial de referência: "});
+ }
+ function chooseVideoEdit(){
+  if(shortcutDisabled)return;
+  setIntegrationsOpen(false);
+  setPromptForm({kind:"video_edit",title:"Editar vídeo",prompt:"Edite os vídeos anexados, mantendo o material original como base. Renderize e entregue um arquivo MP4 reproduzível e disponível para download. Não publique e não substitua as gravações originais por cenas geradas.\n\nObjetivo da edição: \nCortes e ordem dos trechos: \nDuração final: manter a necessária\nFormato: vertical 9:16\nEstilo visual: \nLegendas e textos: \nÁudio ou narração: preservar áudio original, salvo instrução contrária\nTransições e efeitos: \nMaterial de referência: "});
  }
  function chooseInstagram(){
   const ig=connectors.find(c=>/^instagram(?:\s|$)/i.test(c.name));
@@ -313,8 +318,8 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   setResourcesMode(false);setDraft(prompt);setFiles(attachments);setError("");
   setSelected(form.suggestion||null);
   setInstagramPromptReady(form.kind==="instagram");
-  setVideoMode(form.kind==="video");
-  if(form.kind==="document")setConnectorIds([]);
+  setVideoMode(form.kind==="video"||form.kind==="video_edit"?form.kind:false);
+  if(form.kind==="document"||form.kind==="video"||form.kind==="video_edit")setConnectorIds([]);
   if(form.kind==="instagram"){
    const ig=connectors.find(c=>/^instagram(?:\s|$)/i.test(c.name));
    setConnectorIds(isAdmin&&ig?[ig.id]:[]);
@@ -351,6 +356,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   }
   const chosenConnectors=isAdmin&&!chosen?[...connectorIds]:[];
   const chosenVideo=!chosen&&videoMode;
+  if(chosenVideo==="video_edit"&&!files.some(f=>/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv|mpeg|mpg|3gp)$/i.test(f.name))){setError("Anexe pelo menos um vídeo original para editar.");return;}
   const instagramPublish=instagramPromptReady&&chosenConnectors.length===1&&connectors.some(c=>c.id===chosenConnectors[0]&&/^instagram(?:\s|$)/i.test(c.name));
   if(instagramPromptReady&&!instagramPublish){setError("O Instagram institucional não está selecionado. Atualize os conectores e reabra o formulário de publicação.");return;}
   if(instagramPublish&&(!readField(text,"Tema")||!["post","carrossel","story","reel"].includes(readField(text,"Formato (post, carrossel, story ou Reel)").toLowerCase()))){setError("Confira o tema e o formato da publicação (post, carrossel, story ou Reel) no prompt.");return;}
@@ -394,7 +400,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    }
    const encoded=await Promise.all(attachments.map(encodeManusAttachment));
    const previous=[...messages].reverse().find(m=>m.role==="assistant"&&m.artifactToken)?.artifactToken;
-   const result=await request({action:chosenResources?"resources_chat":"chat",message:text,history:messages.slice(-12).map(m=>({role:m.role,content:m.content})),attachments:encoded,previous_chat_token:chosenConnectors.length||chosenResources?undefined:previous,connector_ids:chosenConnectors,confirm_connector_access:chosenConnectors.length>0,allow_instagram_publish:instagramPublish,tool:chosenVideo?"video":undefined,confirm_resources_access:chosenResources,resource_write:chosenResources&&resourceWriteMode});
+   const result=await request({action:chosenResources?"resources_chat":"chat",message:text,history:messages.slice(-12).map(m=>({role:m.role,content:m.content})),attachments:encoded,previous_chat_token:chosenConnectors.length||chosenResources?undefined:previous,connector_ids:chosenConnectors,confirm_connector_access:chosenConnectors.length>0,allow_instagram_publish:instagramPublish,tool:chosenVideo||undefined,confirm_resources_access:chosenResources,resource_write:chosenResources&&resourceWriteMode});
    if(chosenResources&&resourceWriteMode&&result.resource_plan){
     const plan=await prepareResourceWrite(client,userId,isAdmin,result.resource_plan);
     setResourceApproval(plan);
@@ -456,7 +462,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
     <div className="solmaria-manus-brand"><span className="solmaria-manus-wordmark"><img src="/assets/solmaria-mark.svg" alt="" width={43} height={30}/><b>SolMar.IA</b></span><button type="button" className="solmaria-chat-icon" title="Buscar conversas" aria-label="Buscar conversas" aria-expanded={historySearchOpen} onClick={()=>{setHistorySearchOpen(v=>!v);setHistorySearch("");}}><Search size={17}/></button><button type="button" className="solmaria-chat-icon" title="Ocultar barra lateral" aria-label="Ocultar barra lateral" onClick={()=>setHistoryOpen(false)}><PanelLeftClose size={17}/></button></div>
     {historySearchOpen&&<input className="solmaria-manus-search" autoFocus placeholder="Buscar conversas" aria-label="Buscar conversas por título" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}/>}
     <div className="solmaria-chat-history-top"><button type="button" onClick={()=>{setMoreToolsOpen(false);newChat();}} disabled={shortcutDisabled}><PenLine size={17}/> Nova tarefa</button></div>
-    <div className="solmaria-chat-drive-tools"><small>Minha SolMar.IA</small><button type="button" disabled={shortcutDisabled} onClick={openIntegrations}><Plug size={17}/> Conectores e habilidades</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}><Package size={17}/> Consultar recursos</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}><Plus size={17}/> Registrar com IA</button><small>Explorar</small><button type="button" disabled={shortcutDisabled} onClick={()=>{const s=options.find(item=>item.documentType==="Apresentação PowerPoint");if(s)choose(s);}}><Presentation size={17}/> Apresentações</button><button type="button" disabled={shortcutDisabled} onClick={chooseVideo}><Video size={17}/> Vídeo</button><button type="button" disabled={shortcutDisabled} onClick={()=>{setMoreToolsOpen(true);if(messages.length){newChat();}}}><FileText size={17}/> Documentos</button></div>
+    <div className="solmaria-chat-drive-tools"><small>Minha SolMar.IA</small><button type="button" disabled={shortcutDisabled} onClick={openIntegrations}><Plug size={17}/> Conectores e habilidades</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}><Package size={17}/> Consultar recursos</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}><Plus size={17}/> Registrar com IA</button><small>Explorar</small><button type="button" disabled={shortcutDisabled} onClick={()=>{const s=options.find(item=>item.documentType==="Apresentação PowerPoint");if(s)choose(s);}}><Presentation size={17}/> Apresentações</button><button type="button" disabled={shortcutDisabled} onClick={chooseVideo}><Video size={17}/> Criar vídeo</button><button type="button" disabled={shortcutDisabled} onClick={chooseVideoEdit}><Video size={17}/> Editar vídeo</button><button type="button" disabled={shortcutDisabled} onClick={()=>{setMoreToolsOpen(true);if(messages.length){newChat();}}}><FileText size={17}/> Documentos</button></div>
     <div className="solmaria-chat-history-label"><History size={14}/> Recentes</div>
     <div className="solmaria-chat-history-items">{historyLoading&&<small>Carregando histórico…</small>}{!historyLoading&&!conversations.length&&<small>Nenhuma conversa ainda.</small>}{conversations.filter(c=>!historySearch.trim()||c.title.toLocaleLowerCase("pt-BR").includes(historySearch.trim().toLocaleLowerCase("pt-BR"))).map(c=><div className={"solmaria-chat-history-row"+(active===c.id?" is-active":"")} key={c.id}><button type="button" onClick={()=>selectConversation(c.id)} title={c.title} disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)}><MessageSquare size={14}/><span>{c.title}</span></button><button type="button" className="solmaria-chat-icon" title="Excluir conversa" aria-label={"Excluir "+c.title} disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)} onClick={()=>void deleteConversation(c.id)}><Trash2 size={13}/></button></div>)}</div>
     {historyError&&<small className="solmaria-chat-history-error" role="status">{historyError}</small>}
@@ -472,6 +478,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
       <div className="solmaria-chat-suggestions">
        {options.filter(s=>["POP","Ata de reunião","Apresentação PowerPoint"].includes(s.documentType)&&s.task!=="update_document").map(s=><button key={s.title} type="button" disabled={shortcutDisabled} onClick={()=>choose(s)}>{s.documentType==="Apresentação PowerPoint"?<Presentation size={23}/>:<FileText size={23}/>}<span>{s.documentType==="POP"?"Criar POP":s.documentType==="Ata de reunião"?"Criar ata":"Criar slides"}</span></button>)}
        <button type="button" disabled={shortcutDisabled} onClick={chooseVideo}><Video size={23}/><span>Criar vídeo</span></button>
+       <button type="button" disabled={shortcutDisabled} onClick={chooseVideoEdit}><Video size={23}/><span>Editar vídeo</span></button>
        <button type="button" disabled={shortcutDisabled} onClick={()=>setMoreToolsOpen(v=>!v)} aria-expanded={moreToolsOpen}><MoreHorizontal size={23}/><span>Explore mais</span></button>
       </div>
       {moreToolsOpen&&<div className="solmaria-manus-more-tools"><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}><Package size={16}/> Consultar recursos e sustentabilidade</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}><Plus size={16}/> Registrar recursos e sustentabilidade</button>{options.filter(s=>s.task==="update_document"||!["POP","Ata de reunião","Apresentação PowerPoint"].includes(s.documentType)).map(s=><button key={s.title} type="button" disabled={shortcutDisabled} onClick={()=>choose(s)}><FileText size={16}/>{s.title}</button>)}<button type="button" disabled={shortcutDisabled} onClick={openIntegrations}><Plug size={16}/> Conectores</button></div>}
@@ -498,12 +505,12 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      </section>}{busy&&<div className="solmaria-chat-thinking" role="status"><LoaderCircle className="solmaria-task-spin" size={18}/> SolMar.IA está processando…</div>}</div>}
     </div>
     <div className="solmaria-chat-bottom">
-     {messages.length>0&&<div className="solmaria-chat-shortcuts" aria-label="Sugestões de prompts"><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}>Consultar recursos e sustentabilidade</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}>Registrar com IA</button>{options.map(s=><button key={s.title} type="button" disabled={voiceBusy||locked||busy||Boolean(proposal||instagramApproval||resourceApproval)} onClick={()=>choose(s)}>{s.title}</button>)}</div>}
+     {messages.length>0&&<div className="solmaria-chat-shortcuts" aria-label="Sugestões de prompts"><button type="button" disabled={shortcutDisabled} onClick={chooseVideoEdit}>Editar vídeo</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}>Consultar recursos e sustentabilidade</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}>Registrar com IA</button>{options.map(s=><button key={s.title} type="button" disabled={voiceBusy||locked||busy||Boolean(proposal||instagramApproval||resourceApproval)} onClick={()=>choose(s)}>{s.title}</button>)}</div>}
      {!connected&&<small role="status" className="solmaria-chat-history-error">Chat geral disponível. Conecte o Drive para as automações institucionais.</small>}
      {error&&<p className="solmaria-task-error" role="alert">{error}</p>}
      <form className="solmaria-chat-composer" onSubmit={event=>void send(event)}>
       {resourcesMode&&<div className="solmaria-chat-selected"><Package size={14}/> Recursos e Sustentabilidade · {resourceWriteMode?"registro":"consulta"}<button type="button" className="solmaria-chat-icon" aria-label="Desativar consulta de recursos" disabled={shortcutDisabled} onClick={()=>setResourcesMode(false)}><X size={14}/></button></div>}
-      {videoMode&&<div className="solmaria-chat-selected"><Video size={14}/> Geração de vídeo <button type="button" className="solmaria-chat-icon" aria-label="Remover ferramenta de vídeo" onClick={()=>setVideoMode(false)}><X size={14}/></button></div>}
+      {videoMode&&<div className="solmaria-chat-selected"><Video size={14}/> {videoMode==="video_edit"?"Edição de vídeo":"Geração de vídeo"} <button type="button" className="solmaria-chat-icon" aria-label="Remover ferramenta de vídeo" onClick={()=>setVideoMode(false)}><X size={14}/></button></div>}
       {connectorIds.map(id=><div key={id} className="solmaria-chat-selected"><ConnectorIcon name={connectors.find(c=>c.id===id)?.name||"Conector"} size={16}/>{connectors.find(c=>c.id===id)?.name||"Conector"}<button type="button" className="solmaria-chat-icon" aria-label="Remover conector" onClick={()=>{setInstagramPromptReady(false);setConnectorIds(old=>old.filter(x=>x!==id));}}><X size={14}/></button></div>)}
       {selected&&<div className="solmaria-chat-selected"><FileText size={14}/>{selected.title}<button type="button" className="solmaria-chat-icon" aria-label="Remover tipo de atividade" onClick={()=>setSelected(null)}><X size={14}/></button></div>}
       {files.length>0&&<div className="solmaria-chat-files" aria-label="Anexos para enviar" tabIndex={0}>{files.map((f,i)=><div className="solmaria-chat-pending-file" key={i}><LocalAttachmentPreview file={f}/><button type="button" className="solmaria-chat-icon" disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)} aria-label={"Remover "+f.name} onClick={()=>setFiles(old=>old.filter((_,j)=>i!==j))}><X size={14}/></button></div>)}</div>}
@@ -529,6 +536,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      <div className="solmaria-connectors-list">
       <article><ConnectorIcon name="Google Drive" size={24}/><div><b>Google Drive</b><small>{driveChecking?"Verificando…":connected?"Conectado · institucional":"Não conectado"}</small><p>Localize pastas e arquivos pelo nome no chat. Alterações exigem confirmação.</p></div>{isAdmin&&<button type="button" className="solmaria-task-secondary" disabled={driveChecking||driveSwitching||shortcutDisabled} onClick={onSwitchDrive}>{driveSwitching?"Abrindo…":connected?"Trocar conta":"Conectar"}</button>}</article>
       <article><Video size={22}/><div><b>Geração de vídeo</b><small>Geração de vídeo · depende do plano e do saldo de Célis</small><p>Vídeos de texto ou referência, com retorno em arquivo quando suportado.</p></div><button type="button" className="solmaria-task-secondary" disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)} onClick={()=>{chooseVideo();setIntegrationsOpen(false);}}>Usar</button></article>
+      <article><Video size={22}/><div><b>Edição de vídeo</b><small>Vídeos anexados · saída MP4 quando suportada</small><p>Cortes, montagem, enquadramento, legendas, áudio e transições sem publicar.</p></div><button type="button" className="solmaria-task-secondary" disabled={shortcutDisabled} onClick={chooseVideoEdit}>Usar</button></article>
       {!connectors.some(c=>/^instagram(?:\s|$)/i.test(c.name))&&<article><ConnectorIcon name="Instagram" size={24}/><div><b>Instagram</b><small>{isAdmin?(connectorsLoading?"Verificando disponibilidade…":connectorError?"Falha na consulta · tente atualizar":"Não encontrado na lista autorizada"):"Disponível mediante autorização administrativa"}</small><p>Conta profissional. Publicações com aprovação e análise de métricas quando conectado.</p></div>{isAdmin&&<a href="https://manus.im/pt-br/connectors/instagram" target="_blank" rel="noreferrer">Conectar na Manus</a>}</article>}
       {isAdmin&&connectors.map(c=><article key={c.id}><ConnectorIcon name={c.name} size={24}/><div><b>{c.name}</b><small>Instalado na conta Manus</small><p>{c.description||"Integração externa para tarefas selecionadas."}</p></div><button type="button" aria-pressed={connectorIds.includes(c.id)} className="solmaria-task-secondary" disabled={busy||locked||Boolean(proposal||instagramApproval||resourceApproval)||(!connectorIds.includes(c.id)&&connectorIds.length>=4)} onClick={()=>toggleConnector(c.id)}>{connectorIds.includes(c.id)?"Selecionado":/^instagram(?:\s|$)/i.test(c.name)?"Consultar":"Selecionar"}</button>{/^instagram(?:\s|$)/i.test(c.name)&&<button type="button" className="solmaria-task-secondary" disabled={shortcutDisabled||!connected} onClick={chooseInstagram}>Publicar</button>}</article>)}
       {isAdmin&&<div className="solmaria-connectors-info"><p>Autorize Instagram, Canva, Runway, Kling, HeyGen, Higgsfield, Notion ou Google Calendar na Manus e atualize a lista. Use apenas contas institucionais.</p><a href="https://manus.im/app" target="_blank" rel="noreferrer">Abrir Manus</a><button type="button" className="solmaria-task-secondary" disabled={connectorsLoading} onClick={()=>void refreshConnectors()}>{connectorsLoading?"Consultando…":"Atualizar conectores"}</button>{connectorError&&<p role="alert">{connectorError}</p>}</div>}

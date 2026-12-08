@@ -906,3 +906,5 @@
  .solmaria-manus-layout .solmaria-connector-icons>button{width:30px;height:30px;flex:0 0 30px}
  .solmaria-manus-layout .solmaria-chat-composer-actions{flex-wrap:wrap;gap:5px}
 }
+
+@media(min-width:761px){.solmaria-manus-layout .solmaria-chat-suggestions{grid-template-columns:repeat(3,minmax(0,1fr))}}

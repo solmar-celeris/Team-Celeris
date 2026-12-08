@@ -14,9 +14,9 @@ const docx="application/vnd.openxmlformats-officedocument.wordprocessingml.docum
 const pptx="application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const auto="[identificar pelo material ou informar]";
 const instagramFormats=["Post","Carrossel","Story","Reel"];
-const hasVideo=(files:File[])=>files.some(f=>/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(f.name));
+const hasVideo=(files:File[])=>files.some(f=>/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv|mpeg|mpg|3gp)$/i.test(f.name));
 const FORMAT_LABEL="Formato (post, carrossel, story ou Reel)";
-const isLong=(label:string)=>label.startsWith("Campo do modelo — ")||["OBJETIVO","PROCEDIMENTOS","Destaques","Motivação","Informações adicionais","Alterações solicitadas","Tema ou cena","Estilo visual","Áudio ou narração","Material de referência","Legenda e hashtags","Mensagem principal","Orientações para a arte"].includes(label);
+const isLong=(label:string)=>label.startsWith("Campo do modelo — ")||["OBJETIVO","PROCEDIMENTOS","Destaques","Motivação","Informações adicionais","Alterações solicitadas","Tema ou cena","Estilo visual","Áudio ou narração","Material de referência","Legenda e hashtags","Mensagem principal","Orientações para a arte","Objetivo da edição","Cortes e ordem dos trechos","Legendas e textos","Transições e efeitos"].includes(label);
 const isDrive=(label:string)=>["Template (link)","Pasta de destino (link)","Documento a atualizar (link)"].includes(label);
 function parsePrompt(prompt:string){
  const split=prompt.indexOf("\n\n");
@@ -48,6 +48,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  const photoInput=useRef<HTMLInputElement>(null);
  const createDocument=Boolean(documentType);
  const documentForm=createDocument||initial.current.fields.some(f=>f.label==="Documento a atualizar (link)");
+ const videoEdit=title==="Editar vídeo";
  const instagram=initial.current.fields.some(f=>f.label==="Manual de Identidade Visual (link)");
  const analyzesAttachments=documentForm||instagram;
  const [analysisState,setAnalysisState]=useState<"idle"|"running"|"done"|"error">("idle");
@@ -207,6 +208,8 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    if(pop&&!/^\d{1,3}$/.test(versionDigits)){setError("Informe uma versão válida, por exemplo v01.");return;}
   }
   if(instagram){if(!connected){setError("Conecte o Drive para consultar o manual institucional.");return;}if(!instagramFormats.includes(fieldValue("Formato (post, carrossel, story ou Reel)"))||!fieldValue("Tema")){setError("Selecione o formato e informe o tema da publicação.");return;}}
+  if(videoEdit&&!hasVideo(attachments)){setError("Anexe pelo menos um vídeo original para editar.");return;}
+  if(videoEdit&&!fieldValue("Objetivo da edição")){setError("Informe o objetivo da edição.");return;}
   if(!instructions.trim()){setError("Informe as instruções da tarefa.");return;}
   const invalid=fields.find(f=>isDrive(f.label)&&f.value.trim()&&!validLink(f.value.trim()));
   if(invalid){setError("Confira o link do Google Drive em "+invalid.label+".");return;}
@@ -231,6 +234,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
     {attachments.map((f,i)=><div className="solmaria-task-attachment" key={f.name+i}><LocalAttachmentPreview file={f}/><small>{(f.size/1024/1024).toFixed(2)} MB</small><button type="button" aria-label={"Remover "+f.name} onClick={()=>changeAttachments(activeFiles.current.filter((_,j)=>i!==j))}><X size={15}/></button></div>)}
     {analyzesAttachments&&analysisMessage&&<div className="solmaria-prompt-analysis" role="status">{analysisState==="running"&&<LoaderCircle size={16} className="solmaria-task-spin"/>}<span>{analysisMessage}</span>{analysisState==="running"?<button type="button" className="solmaria-task-secondary" onClick={()=>{analysisVersion.current++;setAnalysisState("idle");setAnalysisMessage("Preenchimento automático interrompido. Você pode preencher manualmente.");}}>Ignorar análise</button>:analysisState==="error"&&attachments.length>0?<button type="button" className="solmaria-task-secondary" onClick={()=>void analyze(activeFiles.current)}>Tentar novamente</button>:null}</div>}
    </section>
+   {videoEdit&&<p className="solmaria-prompt-template-status">Anexe o vídeo original e descreva as alterações. A edição será solicitada somente após a confirmação no chat e poderá consumir Célis. O resultado será entregue no chat, sem publicação automática.</p>}
    {instagram&&<p className="solmaria-prompt-template-status">Manual de Identidade Visual e logo oficial vinculados automaticamente. Vídeos são tratados como Reels por padrão. As artes e a legenda serão apresentadas no chat para aprovação; nenhuma publicação será enviada nesta etapa.</p>}
    {(pop||ata)&&<p className="solmaria-prompt-template-status" role="status">{templateStatus||(ata?"Template e pasta de atas predefinidos.":"Template institucional de POP predefinido.")}</p>}
    <div className="solmaria-prompt-fields">

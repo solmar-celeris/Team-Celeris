@@ -743,7 +743,7 @@ export default function SolmariaWorkspace({
         completion={chatCompletion}
         manusUsage={lastManusUsage}
         headerActions={<>
-          {<button type="button" className="solmaria-credit-button" onClick={()=>{setUsageOpen(!usageOpen);if(!usageOpen)void refreshUsage();}} aria-expanded={usageOpen} title="Consultar saldo real de Célis"><img className="solmaria-celis-icon" src="/assets/celis.png" width={20} height={20} alt="" aria-hidden="true"/>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR")+(accountUsage.available_credits===1?" Céli":" Célis"):usageLoading?"Consultando saldo…":"Saldo indisponível"}</button>}
+          {<button type="button" className="solmaria-credit-button" onClick={()=>{setUsageOpen(!usageOpen);if(!usageOpen)void refreshUsage();}} aria-expanded={usageOpen} title="Consultar saldo real de Célis"><img className="solmaria-celis-icon" src="/assets/celis.png" width={20} height={20} alt="" aria-hidden="true"/>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR")+(accountUsage.available_credits===1?" Céli":" Célis"):usageLoading?"Célis · consultando…":"Célis · indisponível"}</button>}
           {onClose && <button type="button" className="solmaria-task-close" onClick={onClose} title="Fechar SolMar.IA" aria-label="Fechar SolMar.IA"><X size={20} /></button>}
         </>}
         creditPanel={usageOpen&&<section className="solmaria-credit-panel" aria-label="Saldo de Célis">
