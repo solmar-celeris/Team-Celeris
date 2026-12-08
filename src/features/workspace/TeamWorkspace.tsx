@@ -30,7 +30,7 @@ import {
   type WeeklyUpdate,
 } from './domain';
 import ProfileMenu from '../profile/ProfileMenu';
-import LiveVisualEditor from '../developer/LiveVisualEditor';
+import LiveVisualEditor, { useDesktopEditor, type EditorPage } from '../developer/LiveVisualEditor';
 import SharedContentWorkspace from './SharedContentWorkspace';
 import TeamChat from './TeamChat';
 import TeamCalendar from './TeamCalendar';
@@ -417,6 +417,9 @@ function safeDriveUrl(value: string): string | null {
 
 export default function TeamWorkspace({ client, userId, profile, theme, onThemeChange, isDeveloper, onLogout }: TeamWorkspaceProps) {
   const [visualEditorOpen, setVisualEditorOpen] = useState(false);
+  const editorDesktopAvailable = useDesktopEditor();
+  const [customPages,setCustomPages]=useState<EditorPage[]>([]);
+  const [customPage,setCustomPage]=useState<string|null>(null);
   const [pushTarget] = useState<PushDeepLink | null>(() => parsePushDeepLink());
   const [meetingInviteId] = useState<string | null>(() => {
     const value = new URLSearchParams(window.location.search).get('meeting');
@@ -664,6 +667,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     writeWorkspaceRoute(tab, agendaSubtab, true);
     const handlePopState = () => {
       const route = workspaceRouteFromUrl();
+      setCustomPage(null);
       setTab(route.tab);
       setAgendaSubtab(route.agendaSubtab);
     };
@@ -1370,17 +1374,31 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     const leavingLiveMeeting = meetingsOpen;
     if (meetingRoomActive && (nextTab !== tab || leavingLiveMeeting) && !window.confirm('Você está em uma reunião. Sair desta tela desconectará sua chamada. Deseja continuar?')) return;
     if (meetingRoomActive && (nextTab !== tab || leavingLiveMeeting)) { setMeetingRoomActive(false); setMeetingsOpen(false); }
+    setCustomPage(null);
     setMoreMenuOpen(false);
     if (nextTab === 'manual') setManualSection('funcoes');
     setTab(nextTab);
     setWorkspacePopupOpen(nextTab !== 'home');
     writeWorkspaceRoute(nextTab, agendaSubtab);
+    return true;
+  }
+
+  function navigateEditorPage(id:string) {
+    if(id==='chat'){setChatOpen(true);return;}
+    if(id==='meetings'){setMeetingsOpen(true);return;}
+    if(id==='availability'){navigateToAgendaSubtab('availability');return;}
+    if(id.startsWith('custom-')&&(customPages.some(p=>p.id===id)||(visualEditorOpen&&isDeveloper&&editorDesktopAvailable))){
+      if(!navigateToTab('home'))return;
+      setCustomPage(id);return;
+    }
+    if(workspaceTabs.some(p=>p.id===id))navigateToTab(id as WorkspaceTab);
   }
 
   function navigateToAgendaSubtab(nextSubtab: AgendaSubtab) {
     if (meetingRoomActive && !window.confirm('Você está em uma reunião. Sair desta tela desconectará sua chamada. Deseja continuar?')) return;
     if (meetingRoomActive) { setMeetingRoomActive(false); setMeetingsOpen(false); }
     setMoreMenuOpen(false);
+    setCustomPage(null);
     setAgendaSubtab(nextSubtab);
     setTab('agenda');
     setWorkspacePopupOpen(true);
@@ -1429,8 +1447,8 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             theme={theme}
             onThemeChange={onThemeChange}
             onUpdated={handleProfileUpdated}
-            isDeveloper={isDeveloper}
-            onOpenDeveloperStudio={() => setVisualEditorOpen(true)}
+            isDeveloper={isDeveloper&&editorDesktopAvailable}
+            onOpenDeveloperStudio={() => {if(isDeveloper&&editorDesktopAvailable)setVisualEditorOpen(true);}}
             onLogout={handleProfileLogout}
           />
         </div>
@@ -1460,7 +1478,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           <button type="button" title="Chat" aria-label="Chat" onClick={() => setChatOpen(true)}>
             <span className="workspace-nav-icon"><MessageCircle aria-hidden="true" /></span><span className="workspace-nav-label">Chat</span>
           </button>
-          <button ref={desktopMoreTriggerRef} type="button" className={['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} aria-controls={moreMenuOpen ? 'workspace-more-menu' : undefined} onClick={() => setMoreMenuOpen((open) => !open)}>
+          <button ref={desktopMoreTriggerRef} type="button" className={customPage || ['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'is-active workspace-more-trigger' : 'workspace-more-trigger'} title="Mais opções" aria-label="Mais opções" aria-current={['conversations', 'manual'].includes(tab) || (tab === 'agenda' && agendaSubtab === 'availability') ? 'page' : undefined} aria-expanded={moreMenuOpen} aria-controls={moreMenuOpen ? 'workspace-more-menu' : undefined} onClick={() => setMoreMenuOpen((open) => !open)}>
             <span className="workspace-nav-icon"><MoreHorizontal aria-hidden="true" /></span><span className="workspace-nav-label">Mais</span>
           </button>
         </nav>
@@ -1539,13 +1557,14 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         <button type="button" role="menuitem" className={tab === 'agenda' && agendaSubtab === 'availability' ? 'is-active' : ''} aria-current={tab === 'agenda' && agendaSubtab === 'availability' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToAgendaSubtab('availability'); }}><ClockWithArrowsIcon/> Disponibilidades</button>
         <button type="button" role="menuitem" className={tab === 'conversations' ? 'is-active' : ''} aria-current={tab === 'conversations' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('conversations'); }}><Megaphone/> Comunicados</button>
         <button type="button" role="menuitem" className={tab === 'manual' ? 'is-active' : ''} aria-current={tab === 'manual' ? 'page' : undefined} onClick={() => { setMoreMenuOpen(false); navigateToTab('manual'); }}><BookOpen/> Normas</button>
+        {customPages.map(p=><button type="button" role="menuitem" key={p.id} className={customPage===p.id?'is-active':''} aria-current={customPage===p.id?'page':undefined} onClick={()=>navigateEditorPage(p.id)}><Folder/> {p.label}</button>)}
       </div>}
       <button type="button" className="workspace-files-floater" onClick={() => navigateToTab('files')} aria-label="Abrir Arquivos" title="Arquivos">
         <Folder aria-hidden="true" />
       </button>
 
       <div className={`workspace-frame${workspacePopupOpen ? ' is-popup' : ''}`} role={workspacePopupOpen ? 'dialog' : undefined} aria-modal={workspacePopupOpen || undefined} aria-label={workspacePopupOpen ? contextualPageHeading.title : undefined}>
-        <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}${tab === 'solmaria' ? ' is-solmaria-page' : ''}`} id="workspace">
+        <main className={`workspace-main${tab === 'membersChat' ? ' is-chat-page' : ''}${tab === 'home' ? ' is-home-page' : ' is-fullscreen-page'}${tab === 'solmaria' ? ' is-solmaria-page' : ''}`} id="workspace" data-custom-page={customPage||undefined}>
           {tab === 'home' && (
             <section className="home-workspace-intro" aria-label="Visão geral do workspace">
               <div className="home-workspace-hero">
@@ -1868,6 +1887,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             </section>
           )}
 
+          <div id="tc-builder-mount" className="tc-builder-canvas"/>
           <footer className="workspace-footer" aria-label="Identidade do projeto">
             <img src="/assets/teamceleris-app-mark.png" alt="Símbolo do app Team Celeris" />
             <strong>TEAM CELERIS</strong>
@@ -1933,7 +1953,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
           onSave={(start, end) => void saveProjectPeriod(start, end)}
         />
       )}
-      <LiveVisualEditor client={client} userId={userId} isDeveloper={isDeveloper} open={visualEditorOpen} onClose={() => setVisualEditorOpen(false)} page={tab} />
+      <LiveVisualEditor client={client} userId={userId} isDeveloper={isDeveloper} open={visualEditorOpen} onClose={() => setVisualEditorOpen(false)} page={customPage||tab} onNavigate={navigateEditorPage} onPagesChange={setCustomPages}/>
     </section>
   );
 }
