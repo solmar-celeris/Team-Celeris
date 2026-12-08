@@ -137,7 +137,8 @@ function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a p
 async function longPromptPart(secret:string,user:string,text:string){
  const body=new Blob([text],{type:"text/plain;charset=utf-8"});
  const upload=await createManusUpload(secret,user,"solmaria-instrucoes-completas.txt",body.size);
- const response=await fetch(upload.upload_url,{method:"PUT",body,redirect:"error",credentials:"omit"});
+ const response=await fetch(upload.upload_url,{method:"PUT",body,redirect:"manual",credentials:"omit"});
+ if(response.status>=300&&response.status<400)throw Error("O endereço de upload da Manus retornou um redirecionamento inesperado. Nenhuma tarefa foi iniciada.");
  if(!response.ok)throw Error("Não foi possível transferir as instruções completas à Manus (HTTP "+response.status+"). Nenhuma tarefa foi iniciada.");
  return uploadedPart(secret,user,upload.upload_token);
 }
