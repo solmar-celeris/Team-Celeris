@@ -784,3 +784,86 @@
 .solmaria-connector-icons>button:hover,.solmaria-connector-icons>button[aria-pressed="true"]{border-color:#4c9cd6;background:color-mix(in srgb,var(--card,#fff) 89%,#64b5f6)}
 .solmaria-connector-icons>button:disabled{opacity:.5;cursor:default}
 .solmaria-task-header-actions .solmaria-credit-button{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+
+/* SolMar.IA — layout de referência Manus, sem alterar os fluxos de IA.
+   Variáveis locais isolam a paleta neutra do restante do Team Celeris. */
+.solmaria-task-page.solmaria-manus-layout{
+  --sm-bg:#f7f7f6;--sm-side:#efefee;--sm-paper:#fff;--sm-text:#252525;--sm-muted:#777773;--sm-line:#dededb;--sm-hover:#e7e7e4;
+  --ink:var(--sm-text);--muted:var(--sm-muted);--line:var(--sm-line);--card:var(--sm-paper);--surface:var(--sm-side);--bg:var(--sm-bg);
+  background:var(--sm-bg)!important;color:var(--sm-text)!important;font-family:Arial,system-ui,sans-serif;
+}
+:root[data-theme="dark"] .solmaria-task-page.solmaria-manus-layout{
+  --sm-bg:#202020;--sm-side:#292929;--sm-paper:#303030;--sm-text:#ededeb;--sm-muted:#a5a5a2;--sm-line:#444440;--sm-hover:#3a3a38;
+}
+.solmaria-manus-layout .solmaria-chat-shell{background:var(--sm-bg)!important;color:var(--sm-text);height:100%;font-family:Arial,system-ui,sans-serif}
+.solmaria-manus-layout .solmaria-chat-history{width:290px;flex:0 0 290px;background:var(--sm-side)!important;border-right:1px solid var(--sm-line);padding:8px 8px 0;gap:9px}
+.solmaria-manus-layout .solmaria-manus-brand{display:flex;align-items:center;gap:3px;min-height:40px;padding:0 3px}
+.solmaria-manus-layout .solmaria-manus-brand>span{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-family:Georgia,serif;font-size:20px;font-weight:700;letter-spacing:-.04em}
+.solmaria-manus-layout .solmaria-manus-brand>span svg{flex:0 0 25px}
+.solmaria-manus-layout .solmaria-chat-icon{width:30px;height:30px;color:var(--sm-text);border-radius:7px}
+.solmaria-manus-layout .solmaria-chat-icon:hover{background:var(--sm-hover)}
+.solmaria-manus-layout .solmaria-manus-search{width:100%;border:1px solid var(--sm-line);background:var(--sm-paper);color:var(--sm-text);border-radius:8px;font:inherit;font-size:13px;padding:9px}
+.solmaria-manus-layout .solmaria-chat-history-top>button:first-child,.solmaria-manus-layout .solmaria-chat-drive-tools button{font-size:13px;font-weight:400;min-height:36px;padding:7px 7px;gap:10px}
+.solmaria-manus-layout .solmaria-chat-drive-tools{border:0;padding:0;gap:1px}
+.solmaria-manus-layout .solmaria-chat-drive-tools>small,.solmaria-manus-layout .solmaria-chat-history-label{font-size:12px;font-weight:400;letter-spacing:0;padding:9px 4px 4px;color:var(--sm-muted)}
+.solmaria-manus-layout .solmaria-chat-history-row>button:first-child{font-size:13px;font-weight:400;padding:8px 7px}
+.solmaria-manus-layout .solmaria-manus-sidebar-footer{display:flex;align-items:center;gap:8px;min-height:48px;margin:0 -8px;padding:8px;border-top:1px solid var(--sm-line);font-size:12px}
+.solmaria-manus-layout .solmaria-manus-sidebar-footer img{border-radius:50%;object-fit:contain}
+.solmaria-manus-layout .solmaria-manus-sidebar-footer span{flex:1;min-width:0}
+.solmaria-manus-layout .solmaria-chat-main{background:var(--sm-bg)}
+.solmaria-manus-layout .solmaria-chat-topbar{border:0;background:transparent;padding:8px 18px;min-height:48px;gap:8px}
+.solmaria-manus-layout .solmaria-chat-topbar .solmaria-manus-model{font-size:14px;font-weight:600;letter-spacing:0;color:var(--sm-text)}
+.solmaria-manus-layout .solmaria-manus-header-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.solmaria-manus-layout .solmaria-credit-button{background:transparent;color:var(--sm-text);border:1px solid var(--sm-line);border-radius:9px;font-weight:500;font-size:12px;padding:7px 10px;white-space:nowrap}
+.solmaria-manus-layout .solmaria-credit-button:hover{background:var(--sm-hover)}
+.solmaria-manus-layout .solmaria-manus-header-actions .solmaria-task-close{height:32px;min-height:32px;width:32px;border:1px solid var(--sm-line);color:var(--sm-text);background:transparent;border-radius:8px}
+.solmaria-manus-layout .solmaria-chat-scroll{padding:22px clamp(12px,3vw,32px);scrollbar-width:thin}
+.solmaria-manus-layout .solmaria-chat-welcome{width:min(768px,100%);margin:auto auto 0;text-align:center;padding:0 0 clamp(24px,8vh,72px)}
+.solmaria-manus-layout .solmaria-chat-welcome h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(27px,3.2vw,38px);font-weight:400;line-height:1.2;letter-spacing:-.035em;margin:0 0 clamp(25px,5.5vh,42px);color:var(--sm-text)}
+.solmaria-manus-layout .solmaria-chat-suggestions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;text-align:left}
+.solmaria-manus-layout .solmaria-chat-suggestions button{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:114px;gap:12px;padding:16px 12px;border:1px solid var(--sm-line);border-radius:15px;background:var(--sm-paper);font-size:12px;font-weight:500;box-shadow:0 2px 3px #00000003}
+.solmaria-manus-layout .solmaria-chat-suggestions button:hover:not(:disabled){border-color:var(--sm-muted);background:var(--sm-paper);box-shadow:0 3px 10px #00000009}
+.solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(1) svg{color:#168cf7}
+.solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(2) svg{color:#f15b65}
+.solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(3) svg{color:#23b548}
+.solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(4) svg{color:#e8a11e}
+.solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(5) svg{color:var(--sm-muted)}
+.solmaria-manus-layout .solmaria-manus-more-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px;text-align:left}
+.solmaria-manus-layout .solmaria-manus-more-tools button{display:flex;gap:8px;align-items:center;text-align:left;font:inherit;font-size:12px;padding:10px;border:1px solid var(--sm-line);border-radius:9px;color:var(--sm-text);background:var(--sm-paper);cursor:pointer}
+.solmaria-manus-layout .solmaria-chat-bottom{width:min(816px,100%);padding:8px 24px 12px}
+.solmaria-manus-layout .is-welcome .solmaria-chat-bottom{padding-bottom:clamp(16px,4vh,40px)}
+.solmaria-manus-layout .solmaria-chat-composer{padding:10px 12px 9px;border:1px solid var(--sm-line);border-radius:23px;background:var(--sm-paper);box-shadow:0 10px 28px #00000004}
+.solmaria-manus-layout .solmaria-chat-composer textarea{min-height:57px;resize:none;padding:7px 3px;font-size:14px;color:var(--sm-text);line-height:1.6}
+.solmaria-manus-layout .solmaria-chat-composer textarea::placeholder{color:#92928d}
+.solmaria-manus-layout .solmaria-chat-composer-actions{gap:7px;min-height:32px}
+.solmaria-manus-layout .solmaria-chat-composer-actions>.solmaria-chat-icon:first-of-type{width:32px;height:32px;border:1px solid var(--sm-line);border-radius:50%}
+.solmaria-manus-layout .solmaria-connector-icons{display:flex;align-items:center;gap:2px;flex:0 1 auto;flex-wrap:wrap;padding:2px 4px;border:1px solid var(--sm-line);border-radius:30px}
+.solmaria-manus-layout .solmaria-connector-icons>button{width:22px;height:24px;flex:0 0 22px;padding:2px;border:0;border-radius:50%;background:transparent}
+.solmaria-manus-layout .solmaria-connector-icons>button:hover,.solmaria-manus-layout .solmaria-connector-icons>button[aria-pressed="true"]{background:var(--sm-hover)}
+.solmaria-manus-layout .solmaria-manus-composer-spacer{flex:1}
+.solmaria-manus-layout .solmaria-chat-send{width:33px;height:33px;flex-basis:33px;background:var(--sm-text);color:var(--sm-paper)}
+.solmaria-manus-layout .solmaria-chat-send:disabled{background:var(--sm-hover);color:var(--sm-muted);opacity:1}
+.solmaria-manus-layout .solmaria-chat-send svg{width:18px;height:18px}
+.solmaria-manus-layout .solmaria-chat-disclaimer{font-size:10px;color:var(--sm-muted);margin:6px 0 0;text-align:center}
+.solmaria-manus-layout .solmaria-chat-message.user>div{background:var(--sm-hover)}
+.solmaria-manus-layout .solmaria-chat-thread{width:min(768px,100%)}
+.solmaria-manus-layout .solmaria-chat-shortcuts button{border-color:var(--sm-line);color:var(--sm-text);background:var(--sm-paper)}
+.solmaria-manus-layout .solmaria-chat-shortcuts button:hover{background:var(--sm-hover);border-color:var(--sm-muted)}
+.solmaria-manus-layout .solmaria-credit-panel{background:var(--sm-paper);border-color:var(--sm-line)}
+@media(max-width:1100px){.solmaria-manus-layout .solmaria-chat-history{width:240px;flex-basis:240px}}
+@media(max-width:900px){.solmaria-manus-layout .solmaria-chat-suggestions{grid-template-columns:repeat(5,minmax(0,1fr))}.solmaria-manus-layout .solmaria-chat-suggestions button{min-height:100px;padding:12px 8px;font-size:11px}}
+@media(max-width:760px){
+ .solmaria-manus-layout .solmaria-chat-history{width:min(290px,88vw);flex-basis:auto}
+ .solmaria-manus-layout .solmaria-chat-topbar{padding:7px 10px;min-height:46px}
+ .solmaria-manus-layout .solmaria-chat-scroll{padding:16px 12px}
+ .solmaria-manus-layout .solmaria-chat-welcome{padding-bottom:20px}
+ .solmaria-manus-layout .solmaria-chat-welcome h2{font-size:27px;margin-bottom:23px}
+ .solmaria-manus-layout .solmaria-chat-suggestions{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .solmaria-manus-layout .solmaria-chat-suggestions button{min-height:82px;padding:10px}
+ .solmaria-manus-layout .solmaria-chat-bottom{padding:6px 10px 10px}
+ .solmaria-manus-layout .is-welcome .solmaria-chat-bottom{padding-bottom:10px}
+ .solmaria-manus-layout .solmaria-chat-composer{border-radius:20px}
+ .solmaria-manus-layout .solmaria-credit-button{font-size:10px;padding:6px}
+ .solmaria-manus-layout .solmaria-manus-more-tools{grid-template-columns:1fr}
+}
+@media(max-height:550px){.solmaria-manus-layout .solmaria-chat-welcome{padding-bottom:14px}.solmaria-manus-layout .solmaria-chat-welcome h2{margin-bottom:16px}.solmaria-manus-layout .solmaria-chat-suggestions button{min-height:85px}.solmaria-manus-layout .solmaria-chat-history{overflow-y:auto}.solmaria-manus-layout .solmaria-chat-history-items{min-height:36px}.solmaria-manus-layout .is-welcome .solmaria-chat-bottom{padding-bottom:6px}}

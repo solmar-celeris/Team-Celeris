@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  ArrowLeft, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
+  ArrowLeft, Check, CheckCircle2, ChevronRight, ExternalLink,
   FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Plus,
   ShieldCheck, X,
 } from "lucide-react";
@@ -722,24 +722,7 @@ export default function SolmariaWorkspace({
   const isTargetFolderAllowed = taskType !== "update_document";
 
   return (
-    <section className="solmaria-task-page" aria-label="SolMar.IA Drive">
-      <header className="solmaria-task-header">
-        <div className="solmaria-task-brand">
-          <span><Bot size={23} /></span>
-          <div><h1>SolMar.IA</h1></div>
-        </div>
-        <div className="solmaria-task-header-actions">
-          {isAdmin&&<button type="button" className="solmaria-credit-button" onClick={()=>{setUsageOpen(!usageOpen);if(!usageOpen)void refreshUsage();}} aria-expanded={usageOpen} title="Consultar créditos reais da conta Manus">{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR")+" créditos":usageLoading?"Consultando créditos…":"Créditos indisponíveis"}</button>}
-          {onClose && <button type="button" className="solmaria-task-close" onClick={onClose} title="Fechar SolMar.IA" aria-label="Fechar SolMar.IA"><X size={20} /></button>}
-        </div>
-      </header>
-
-      {usageOpen&&isAdmin&&<section className="solmaria-credit-panel" aria-label="Créditos da conta Manus">
-        <div><strong>Créditos disponíveis</strong><b>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR"):"—"}</b></div>
-        <div><strong>Consumo registrado nos últimos {accountUsage?.recent_entry_count??100} lançamentos</strong><b>{accountUsage?.recent_consumed_credits!=null?accountUsage.recent_consumed_credits.toLocaleString("pt-BR"):"—"}</b><small>Débitos brutos da conta, não apenas do Team Celeris.{accountUsage?.has_more?" Existem lançamentos anteriores.":""}</small></div>
-        <div className="solmaria-credit-panel-actions"><button type="button" onClick={()=>void refreshUsage()} disabled={usageLoading}>{usageLoading?"Consultando…":"Atualizar"}</button><button type="button" onClick={()=>setUsageOpen(false)} aria-label="Fechar créditos"><X size={16}/></button></div>
-        {accountUsage&&<small>Consulta: {new Date(accountUsage.checked_at).toLocaleString("pt-BR")} · Manus API</small>}{usageError&&<small role="alert">{usageError}</small>}
-      </section>}
+    <section className="solmaria-task-page solmaria-manus-layout" aria-label="SolMar.IA Drive">
       <SolmariaChat
         key={userId}
         initialResources={initialResources}
@@ -758,6 +741,16 @@ export default function SolmariaWorkspace({
         driveSwitching={switchingAccount}
         completion={chatCompletion}
         manusUsage={lastManusUsage}
+        headerActions={<>
+          {isAdmin&&<button type="button" className="solmaria-credit-button" onClick={()=>{setUsageOpen(!usageOpen);if(!usageOpen)void refreshUsage();}} aria-expanded={usageOpen} title="Consultar créditos reais da conta Manus">{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR")+" créditos":usageLoading?"Consultando créditos…":"Créditos indisponíveis"}</button>}
+          {onClose && <button type="button" className="solmaria-task-close" onClick={onClose} title="Fechar SolMar.IA" aria-label="Fechar SolMar.IA"><X size={20} /></button>}
+        </>}
+        creditPanel={usageOpen&&isAdmin&&<section className="solmaria-credit-panel" aria-label="Créditos da conta Manus">
+        <div><strong>Créditos disponíveis</strong><b>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR"):"—"}</b></div>
+        <div><strong>Consumo registrado nos últimos {accountUsage?.recent_entry_count??100} lançamentos</strong><b>{accountUsage?.recent_consumed_credits!=null?accountUsage.recent_consumed_credits.toLocaleString("pt-BR"):"—"}</b><small>Débitos brutos da conta, não apenas do Team Celeris.{accountUsage?.has_more?" Existem lançamentos anteriores.":""}</small></div>
+        <div className="solmaria-credit-panel-actions"><button type="button" onClick={()=>void refreshUsage()} disabled={usageLoading}>{usageLoading?"Consultando…":"Atualizar"}</button><button type="button" onClick={()=>setUsageOpen(false)} aria-label="Fechar créditos"><X size={16}/></button></div>
+        {accountUsage&&<small>Consulta: {new Date(accountUsage.checked_at).toLocaleString("pt-BR")} · Manus API</small>}{usageError&&<small role="alert">{usageError}</small>}
+      </section>}
       />
       {notice && !taskOpen && <p className="solmaria-task-notice" role="status">{notice}</p>}
       {error && !taskOpen && <p className="solmaria-task-error" role="alert">{error}</p>}
