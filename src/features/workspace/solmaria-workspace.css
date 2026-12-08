@@ -867,3 +867,23 @@
  .solmaria-manus-layout .solmaria-manus-more-tools{grid-template-columns:1fr}
 }
 @media(max-height:550px){.solmaria-manus-layout .solmaria-chat-welcome{padding-bottom:14px}.solmaria-manus-layout .solmaria-chat-welcome h2{margin-bottom:16px}.solmaria-manus-layout .solmaria-chat-suggestions button{min-height:85px}.solmaria-manus-layout .solmaria-chat-history{overflow-y:auto}.solmaria-manus-layout .solmaria-chat-history-items{min-height:36px}.solmaria-manus-layout .is-welcome .solmaria-chat-bottom{padding-bottom:6px}}
+
+/* Marca monocromática vetorizada a partir da referência aprovada.
+   Menus com a paleta azul e laranja do Team Celeris, mantendo o layout Manus. */
+.solmaria-manus-layout .solmaria-manus-brand .solmaria-manus-wordmark{gap:7px;font-family:Arial,system-ui,sans-serif;font-size:20px;font-weight:750;letter-spacing:-.045em;color:#161616}
+.solmaria-manus-layout .solmaria-manus-wordmark img{width:43px;height:30px;object-fit:contain;flex:0 0 43px;background:transparent!important;border:0!important}
+.solmaria-manus-layout .solmaria-manus-sidebar-footer img.solmaria-manus-mark{object-fit:contain;border-radius:0;background:transparent!important}
+.solmaria-manus-layout .solmaria-chat-history{background:#eef4fa!important;border-color:#d3e0ee}
+.solmaria-manus-layout .solmaria-chat-history button,.solmaria-manus-layout .solmaria-chat-history-label,.solmaria-manus-layout .solmaria-chat-drive-tools>small,.solmaria-manus-layout .solmaria-manus-sidebar-footer{color:#0a436f}
+.solmaria-manus-layout .solmaria-chat-history button:hover{background:#dbe8f5}
+.solmaria-manus-layout .solmaria-chat-history-row.is-active{background:#d9e7f5;box-shadow:inset 3px 0 #f28a32}
+.solmaria-manus-layout .solmaria-chat-suggestions button svg,.solmaria-manus-layout .solmaria-manus-more-tools button svg{color:#075c9e}
+.solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(4) svg{color:#e47b26}
+.solmaria-manus-layout .solmaria-chat-send:not(:disabled){background:#075087;color:white}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-history{background:#0e2946!important;border-color:#284765}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-history button,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-history-label,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-drive-tools>small,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-sidebar-footer{color:#e4effb}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-history button:hover,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-history-row.is-active{background:#244565}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-brand .solmaria-manus-wordmark{color:white}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-wordmark img,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-sidebar-footer img.solmaria-manus-mark{filter:brightness(0) invert(1)}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-suggestions button svg,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-more-tools button svg{color:#86beed}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(4) svg{color:#f6a654}
