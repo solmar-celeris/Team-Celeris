@@ -42,6 +42,12 @@ async function api(secret:string,path:string,body?:unknown){
 function creditValue(value:unknown):number|null {
  return typeof value==="number"&&Number.isSafeInteger(value)&&value>=0?value:null;
 }
+export async function getManusBalance(secret:string){
+ const balance=await api(secret,"usage.availableCredits");
+ const available=creditValue(balance.total_credits);
+ if(available===null)throw Error("O provedor não disponibilizou o saldo de Célis.");
+ return {available_credits:available,checked_at:new Date().toISOString()};
+}
 export async function getManusUsage(secret:string){
  const [balance,log]=await Promise.allSettled([api(secret,"usage.availableCredits"),api(secret,"usage.list?limit=100")]);
  const available=balance.status==="fulfilled"&&typeof balance.value.total_credits==="number"&&Number.isSafeInteger(balance.value.total_credits)?balance.value.total_credits:null;

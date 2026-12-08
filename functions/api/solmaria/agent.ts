@@ -1,4 +1,4 @@
-import { ManusRateLimitError, getManusUsage, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const BRAND_MANUAL="1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1";
@@ -211,9 +211,9 @@ export async function onRequestPost({request,env}:Ctx){
    return out(await refreshChatFiles(env.MANUS_API_KEY,identity.id,body.artifact_token));
   }
   if(body.action==="manus_usage"){
-   if(status.can_manage!==true)return out({error:"Somente administradores podem consultar os créditos da conta Manus."},403);
+   // A verificação de status acima já exige membro ativo. Somente administradores recebem o histórico de consumo.
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
-   return out(await getManusUsage(env.MANUS_API_KEY));
+   return out(status.can_manage===true?await getManusUsage(env.MANUS_API_KEY):await getManusBalance(env.MANUS_API_KEY));
   }
   if(body.action==="list_connectors"){
    if(status.can_manage!==true)return out({error:"Somente administradores podem consultar conectores Manus."},403);

@@ -893,3 +893,16 @@
 .solmaria-manus-layout .solmaria-credit-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-variant-numeric:tabular-nums}
 .solmaria-manus-layout .solmaria-credit-button svg{color:#e47b26;flex:0 0 15px}
 :root[data-theme="dark"] .solmaria-manus-layout .solmaria-credit-button svg{color:#f6a654}
+
+/* Célis: unidade visual de saldo, sem alteração de conversão. */
+.solmaria-celis-icon{display:block;object-fit:contain;flex:0 0 20px;width:20px;height:20px}
+.solmaria-manus-layout .solmaria-credit-button{min-width:0;flex-shrink:0}
+.solmaria-manus-layout .solmaria-chat-composer-actions{min-width:0}
+@media(max-width:760px){
+ .solmaria-manus-layout .solmaria-chat-topbar{flex-wrap:wrap;gap:4px}
+ .solmaria-manus-layout .solmaria-manus-header-actions{gap:4px;margin-left:auto}
+ .solmaria-manus-layout .solmaria-chat-topbar .solmaria-credit-label{max-width:100%;flex:0 1 auto}
+ .solmaria-manus-layout .solmaria-connector-icons{flex:0 1 auto;max-width:100%;gap:3px}
+ .solmaria-manus-layout .solmaria-connector-icons>button{width:30px;height:30px;flex:0 0 30px}
+ .solmaria-manus-layout .solmaria-chat-composer-actions{flex-wrap:wrap;gap:5px}
+}
