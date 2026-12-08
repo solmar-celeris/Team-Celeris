@@ -1,4 +1,4 @@
-import { ManusRateLimitError, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { ManusRateLimitError, getManusUsage, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const BRAND_MANUAL="1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1";
@@ -121,7 +121,7 @@ export async function onRequestPost({request,env}:Ctx){
   const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
   if(!drive.ok)throw drive.error;
   const status=drive.value;
-  if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio","resources_chat"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
+  if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio","resources_chat","manus_usage"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
   if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE}));
   if(body.action==="inspect_pop"){
    const id="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
@@ -147,6 +147,11 @@ export async function onRequestPost({request,env}:Ctx){
   if(body.action==="chat_files"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    return out(await refreshChatFiles(env.MANUS_API_KEY,identity.id,body.artifact_token));
+  }
+  if(body.action==="manus_usage"){
+   if(status.can_manage!==true)return out({error:"Somente administradores podem consultar os créditos da conta Manus."},403);
+   if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+   return out(await getManusUsage(env.MANUS_API_KEY));
   }
   if(body.action==="list_connectors"){
    if(status.can_manage!==true)return out({error:"Somente administradores podem consultar conectores Manus."},403);

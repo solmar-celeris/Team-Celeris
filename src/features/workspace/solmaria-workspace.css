@@ -766,3 +766,14 @@
 @media(max-height:550px){.solmaria-chat-bottom{max-height:88%}.solmaria-chat-composer .solmaria-chat-files{max-height:100px}.solmaria-chat-composer textarea,.solmaria-chat-composer:has(.solmaria-chat-selected) textarea{max-height:80px}.solmaria-chat-disclaimer,.solmaria-prompt-review-hint{margin:3px 0}}
 
 .solmaria-voice-status{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 8px;border-radius:9px;background:var(--surface,#f1f4f7);color:var(--muted,#64748b);font-size:12px}.solmaria-voice-status>span:not(.solmaria-voice-dot){flex:1}.solmaria-voice-status .solmaria-chat-icon{height:26px;width:26px}.solmaria-voice-status.is-recording,.solmaria-voice-button.is-recording{color:#c23b3b;background:#c23b3b12}.solmaria-voice-dot{width:8px;height:8px;flex:0 0 8px;background:#d13d3d;border-radius:50%;animation:solmaria-voice-pulse 1.2s infinite}@keyframes solmaria-voice-pulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.solmaria-voice-dot{animation:none}}
+
+/* Créditos reais retornados pela API, sem estimativas. */
+.solmaria-credit-label{display:inline-flex;align-items:center;gap:4px;color:var(--muted,#64748b);font-size:10px;line-height:1.4;font-weight:600;font-variant-numeric:tabular-nums;white-space:normal}
+.solmaria-chat-message .solmaria-credit-label{display:block;margin-top:8px}
+.solmaria-credit-button,.solmaria-credit-panel-actions button{border:1px solid var(--line,#dce4ee);border-radius:7px;padding:6px 9px;background:var(--card,#fff);color:var(--ink,#1e293b);font-size:11px;font-weight:650;cursor:pointer}
+.solmaria-credit-panel{display:flex;flex:0 0 auto;align-items:center;flex-wrap:wrap;gap:10px 20px;padding:10px 16px;border-bottom:1px solid var(--line,#dce4ee);background:var(--card,#fff);color:var(--ink,#1e293b);font-size:11px}
+.solmaria-credit-panel>div:not(.solmaria-credit-panel-actions){display:grid;gap:3px;min-width:0}
+.solmaria-credit-panel b{font-size:18px;font-variant-numeric:tabular-nums}
+.solmaria-credit-panel small{color:var(--muted,#64748b);font-size:10px}
+.solmaria-credit-panel-actions{display:flex;gap:7px;margin-left:auto}
+@media(max-width:760px){.solmaria-credit-panel{max-height:145px;overflow-y:auto;padding:8px;gap:8px}.solmaria-credit-button{font-size:10px;padding:5px}.solmaria-chat-topbar .solmaria-credit-label{font-size:9px;max-width:110px}}

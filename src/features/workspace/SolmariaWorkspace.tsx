@@ -293,6 +293,19 @@ export default function SolmariaWorkspace({
     return data || {};
   }
 
+  const [lastManusUsage,setLastManusUsage]=useState<{credits:number|null;status:string}|null>(null);
+  const usageRun=useRef(0);
+  const [accountUsage,setAccountUsage]=useState<{available_credits:number|null;recent_consumed_credits:number|null;recent_entry_count:number|null;has_more:boolean|null;checked_at:string}|null>(null);
+  const [usageOpen,setUsageOpen]=useState(false);
+  const [usageLoading,setUsageLoading]=useState(false);
+  const [usageError,setUsageError]=useState("");
+  async function refreshUsage(){
+    if(!isAdmin||usageLoading)return;
+    setUsageOpen(true);setUsageLoading(true);setUsageError("");
+    try{const result=await request({action:"manus_usage"});setAccountUsage(result);}
+    catch(cause){setUsageError(cause instanceof Error?cause.message:"Não foi possível consultar os créditos.");}
+    finally{setUsageLoading(false);}
+  }
   async function request(payload: Record<string, unknown>) {
     const { data: { session } } = await client.auth.getSession();
     if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente no Team Celeris.");
@@ -313,6 +326,8 @@ export default function SolmariaWorkspace({
     };
     const initial = await send(payload);
     if (!initial.pending) return initial;
+    const run=++usageRun.current;
+    setLastManusUsage({credits:null,status:"running"});
     const token = initial.job_token;
     if (typeof token !== "string") throw new Error("Tarefa Manus inválida.");
     // Detect short completions sooner; reduce polling load for long-running jobs.
@@ -332,11 +347,14 @@ export default function SolmariaWorkspace({
         backoff = Math.min(60000, Math.max(5000, backoff * 2));
         continue;
       }
+      if(run===usageRun.current&&Object.prototype.hasOwnProperty.call(result,"credits"))setLastManusUsage({credits:typeof result.credits==="number"&&Number.isSafeInteger(result.credits)?result.credits:null,status:typeof result.credit_status==="string"?result.credit_status:result.pending?"running":"stopped"});
+      if(result.task_error)throw new Error(result.task_error);
       if (!result.pending) {
         if (initial.proposal) return { ...result, proposal: { ...initial.proposal, ...result.generated }, needs_input: false, message: "Revise o conteúdo elaborado pela Manus antes de salvar." };
         return result;
       }
     }
+    if(run===usageRun.current)setLastManusUsage(old=>old?{...old,status:"timeout"}:old);
     throw new Error("A Manus ainda não concluiu a tarefa. Consulte a conta institucional antes de iniciar outra.");
   }
 
@@ -722,6 +740,7 @@ export default function SolmariaWorkspace({
           <div><h1>SolMar.IA</h1></div>
         </div>
         <div className="solmaria-task-header-actions">
+          {isAdmin&&<button type="button" className="solmaria-credit-button" onClick={()=>usageOpen?setUsageOpen(false):void refreshUsage()} aria-expanded={usageOpen} title="Consultar créditos reais da conta Manus">Créditos Manus</button>}
           <span className={"solmaria-task-status " + (connected ? "is-connected" : "is-offline")}>
             <i />{checking ? "Verificando Drive…" : connected ? (email || "Drive conectado") : "Drive desconectado"}
           </span>
@@ -747,6 +766,12 @@ export default function SolmariaWorkspace({
         </div>
       </header>
 
+      {usageOpen&&isAdmin&&<section className="solmaria-credit-panel" aria-label="Créditos da conta Manus">
+        <div><strong>Créditos disponíveis</strong><b>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR"):"—"}</b></div>
+        <div><strong>Consumo registrado nos últimos {accountUsage?.recent_entry_count??100} lançamentos</strong><b>{accountUsage?.recent_consumed_credits!=null?accountUsage.recent_consumed_credits.toLocaleString("pt-BR"):"—"}</b><small>Débitos brutos da conta, não apenas do Team Celeris.{accountUsage?.has_more?" Existem lançamentos anteriores.":""}</small></div>
+        <div className="solmaria-credit-panel-actions"><button type="button" onClick={()=>void refreshUsage()} disabled={usageLoading}>{usageLoading?"Consultando…":"Atualizar"}</button><button type="button" onClick={()=>setUsageOpen(false)} aria-label="Fechar créditos"><X size={16}/></button></div>
+        {accountUsage&&<small>Consulta: {new Date(accountUsage.checked_at).toLocaleString("pt-BR")} · Manus API</small>}{usageError&&<small role="alert">{usageError}</small>}
+      </section>}
       <SolmariaChat
         key={userId}
         initialResources={initialResources}
@@ -762,6 +787,7 @@ export default function SolmariaWorkspace({
         updatePrompt={defaultInstructions("update_document","")}
         onWorkflow={openChatWorkflow}
         completion={chatCompletion}
+        manusUsage={lastManusUsage}
       />
       {notice && !taskOpen && <p className="solmaria-task-notice" role="status">{notice}</p>}
       {error && !taskOpen && <p className="solmaria-task-error" role="alert">{error}</p>}
@@ -774,6 +800,7 @@ export default function SolmariaWorkspace({
             <header className="solmaria-task-dialog-header">
               <div>
                 <p>ATIVIDADE AUTOMATIZADA</p>
+                {lastManusUsage&&<small className="solmaria-credit-label" role="status">Última tarefa Manus: {lastManusUsage.credits===null?"consumo não informado":lastManusUsage.credits.toLocaleString("pt-BR")+" créditos"}{lastManusUsage.status==="running"?" · em processamento":""}</small>}
                 <h2 id="solmaria-task-dialog-title">{step === "form" ? "Configurar tarefa" : step === "review" ? "Revisar e confirmar" : "Tarefa concluída"}</h2>
               </div>
               <button type="button" className="solmaria-task-close" onClick={closeTask} disabled={preparing || executing} aria-label="Fechar"><X size={19} /></button>
