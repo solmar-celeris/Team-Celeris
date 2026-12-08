@@ -206,6 +206,43 @@ Deno.serve(async (request) => {
     }
     const token = await getToken(admin);
 
+    if (body.action === "save_inventory_files") {
+      if (!isAdmin || body.confirm_inventory_save !== true) return response(403,{error:"Confirmação de administrador obrigatória."},origin);
+      const folderId="1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi",sheetName="Inventário Geral — SolMar Celeris",htmlName="BSC Sustentável.html";
+      const officeMime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",sheetMime="application/vnd.google-apps.spreadsheet";
+      const decode=(value:unknown)=>{
+        if(typeof value!=="string"||!value||value.length>2796204||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error("Arquivo inválido ou superior a 2 MB.");
+        const bytes=fromB64(value);if(bytes.length>2*1024*1024)throw Error("Arquivo superior a 2 MB.");return bytes;
+      };
+      const workbook=decode(body.xlsx),htmlBytes=decode(body.html);
+      if(workbook[0]!==80||workbook[1]!==75)return response(415,{error:"A planilha deve ser um XLSX válido."},origin);
+      const html=new TextDecoder("utf-8",{fatal:true}).decode(htmlBytes);
+      if(!/<(?:!doctype\s+html|html\b)/i.test(html)||!html.includes("__SOLMAR_INVENTORY_SHEET_ID__"))return response(422,{error:"O HTML deve ser um documento válido e conter o marcador __SOLMAR_INVENTORY_SHEET_ID__. Peça à IA que corrija o arquivo antes de salvar."},origin);
+      const folder=await (await google(token,"https://www.googleapis.com/drive/v3/files/"+folderId+"?fields=id,mimeType,trashed&supportsAllDrives=true")).json();
+      if(folder.mimeType!=="application/vnd.google-apps.folder"||folder.trashed)return response(409,{error:"Pasta de inventário indisponível."},origin);
+      const q="'"+folderId+"' in parents and trashed = false and (name = '"+sheetName+"' or name = '"+htmlName+"' or name = '"+sheetName+".xlsx')";
+      const existing=await (await google(token,"https://www.googleapis.com/drive/v3/files?"+new URLSearchParams({q,fields:"nextPageToken,files(id,name,webViewLink)",supportsAllDrives:"true",includeItemsFromAllDrives:"true",pageSize:"100"}))).json();
+      if(existing.files?.length||existing.nextPageToken)return response(409,{error:"Já existe arquivo com o nome de destino. Nenhum arquivo foi sobrescrito."},origin);
+      async function upload(name:string,media:Uint8Array,sourceMime:string,targetMime:string){
+        const boundary="TeamCeleris_"+crypto.randomUUID().replaceAll("-",""),enc=new TextEncoder();
+        const head=enc.encode("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name,mimeType:targetMime,parents:[folderId]})+"\r\n--"+boundary+"\r\nContent-Type: "+sourceMime+"\r\n\r\n");
+        const tail=enc.encode("\r\n--"+boundary+"--"),payload=new Uint8Array(head.length+media.length+tail.length);
+        payload.set(head);payload.set(media,head.length);payload.set(tail,head.length+media.length);
+        return await (await google(token,"https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body:payload})).json();
+      }
+      const sheet=await upload(sheetName,workbook,officeMime,sheetMime);
+      if(typeof sheet.id!=="string"||! /^[A-Za-z0-9_-]+$/.test(sheet.id)||sheet.mimeType!==sheetMime)return response(502,{error:"O Drive não confirmou a conversão. Confira a pasta antes de tentar novamente."},origin);
+      const sheet_url="https://docs.google.com/spreadsheets/d/"+sheet.id+"/edit";
+      try{
+        const finalHtml=new TextEncoder().encode(html.replaceAll("__SOLMAR_INVENTORY_SHEET_ID__",sheet.id));
+        const dashboard=await upload(htmlName,finalHtml,"text/html","text/html");
+        if(!dashboard.id)throw Error("HTML não confirmado.");
+        return response(200,{sheet_url,html_url:"https://drive.google.com/open?id="+dashboard.id},origin);
+      }catch{
+        return response(200,{sheet_url,message:"A planilha foi criada em "+sheet_url+", mas o HTML não foi salvo. Confira a pasta; não repita a criação da planilha."},origin);
+      }
+    }
+
     if (body.action === "get_item") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
       if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_file_id" }, origin);

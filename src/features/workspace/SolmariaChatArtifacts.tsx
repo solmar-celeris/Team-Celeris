@@ -116,10 +116,13 @@ export function LocalAttachmentPreview({file}:{file:File}){
  return url?<AttachmentPreview name={file.name} mime={file.type} url={url} file={file}/>:<small>{file.name}</small>;
 }
 
-export default function SolmariaChatArtifacts({token,initial,request}:{token:string;initial?:ChatArtifact[];request:(payload:Record<string,unknown>)=>Promise<any>}){
+export default function SolmariaChatArtifacts({token,initial,request,canSaveInventory=false}:{token:string;initial?:ChatArtifact[];request:(payload:Record<string,unknown>)=>Promise<any>;canSaveInventory?:boolean}){
  const [files,setFiles]=useState<ChatArtifact[]>(initial||[]);
  const [loading,setLoading]=useState(initial===undefined);
  const [error,setError]=useState("");
+ const [saving,setSaving]=useState(false),[saved,setSaved]=useState<{sheet:string;html:string}|null>(null),[saveError,setSaveError]=useState("");
+ const sheets=files.filter(f=>/\.xlsx$/i.test(f.name)),dashboards=files.filter(f=>/\.html$/i.test(f.name));
+ const eligible=canSaveInventory&&sheets.length===1&&dashboards.length===1;
  const requestRef=useRef(request);
  requestRef.current=request;
  useEffect(()=>{
@@ -136,6 +139,32 @@ export default function SolmariaChatArtifacts({token,initial,request}:{token:str
   catch{setError("Não foi possível renovar os links. A tarefa pode ter expirado.");}
   finally{setLoading(false);}
  }
+ async function saveInventory(){
+  if(!eligible||saving||saved)return;
+  if(!window.confirm("Salvar a planilha "+sheets[0].name+" como Google Sheets e "+dashboards[0].name+" na pasta Financeiro / Inventário? Nenhum arquivo existente será substituído e nenhuma guia será publicada."))return;
+  setSaving(true);setSaveError("");
+  try{
+   const result=await requestRef.current({action:"chat_files",artifact_token:token});
+   const fresh:ChatArtifact[]=Array.isArray(result.artifacts)?result.artifacts:[];
+   const encode=async(file:ChatArtifact)=>{
+    const item=fresh.find(f=>f.key===file.key);
+    const url=item&&safeUrl(item.url);
+    if(!url||!url.startsWith("https://"))throw Error("Link de arquivo indisponível. Atualize os links.");
+    const r=await fetch(url,{credentials:"omit"});
+    if(!r.ok)throw Error("Não foi possível baixar "+file.name+".");
+    const reader=r.body?.getReader();if(!reader)throw Error("Arquivo sem conteúdo.");
+    const chunks:Uint8Array[]=[];let size=0;
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2*1024*1024){await reader.cancel();throw Error("Cada arquivo deve ter até 2 MB para salvamento integrado.");}chunks.push(value);}
+    const blob=new Blob(chunks.map(x=>new Uint8Array(x)));
+    return await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(Error("Falha ao preparar arquivo."));reader.readAsDataURL(blob);});
+   };
+   const [xlsx,html]=await Promise.all([encode(sheets[0]),encode(dashboards[0])]);
+   const data=await requestRef.current({action:"save_inventory_files",confirm_inventory_save:true,xlsx,html});
+   if(!data.sheet_url||!data.html_url)throw Error(data.message||"Não foi possível confirmar a gravação dos dois arquivos.");
+   setSaved({sheet:data.sheet_url,html:data.html_url});
+  }catch(e){setSaveError((e instanceof Error?e.message:"Falha no salvamento.")+" Confira a pasta antes de repetir a operação. Se o navegador bloquear o download, baixe os anexos e faça o upload manual.");}
+  finally{setSaving(false);}
+ }
  if(!files.length&&!loading&&!error)return null;
  return <section className="solmaria-chat-artifacts" aria-label="Arquivos gerados pela Manus">
   {files.map((f,i)=>{
@@ -143,6 +172,9 @@ export default function SolmariaChatArtifacts({token,initial,request}:{token:str
    if(!href||!href.startsWith("https://"))return null;
    return <AttachmentPreview key={f.key||i} name={f.name} mime={f.mime||""} url={href}/>;
   })}
+  {eligible&&!saved&&<button type="button" className="solmaria-task-primary" onClick={()=>void saveInventory()} disabled={saving}>{saving?"Salvando no Drive…":"Salvar planilha e BSC na pasta Inventário"}</button>}
+  {saved&&<div><strong>Arquivos salvos no Drive</strong><p><a href={saved.sheet} target="_blank" rel="noreferrer">Abrir Inventário Geral</a> · <a href={saved.html} target="_blank" rel="noreferrer">Abrir BSC Sustentável.html</a></p><small>Publicação automática da guia Dados BSC não realizada.</small></div>}
+  {saveError&&<small role="alert">{saveError}</small>}
   {error&&<small role="alert">{error}</small>}
   <button type="button" className="solmaria-chat-refresh-files" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={13}/>{loading?"Recuperando arquivos…":"Atualizar links dos arquivos"}</button>
  </section>;
