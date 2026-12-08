@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  ArrowLeft, Check, CheckCircle2, ChevronRight, ExternalLink,
+  ArrowLeft, Check, CheckCircle2, ChevronRight, ExternalLink, Sun,
   FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Plus,
   ShieldCheck, X,
 } from "lucide-react";
@@ -302,7 +302,7 @@ export default function SolmariaWorkspace({
     if(!isAdmin||usageLoading)return;
     if(openPanel)setUsageOpen(true);setUsageLoading(true);setUsageError("");
     try{const result=await request({action:"manus_usage"});setAccountUsage(result);}
-    catch(cause){setUsageError(cause instanceof Error?cause.message:"Não foi possível consultar os créditos.");}
+    catch(cause){setUsageError(cause instanceof Error?cause.message:"Não foi possível consultar o saldo de Sols.");}
     finally{setUsageLoading(false);}
   }
   useEffect(()=>{if(isAdmin)void refreshUsage();},[isAdmin,userId]);
@@ -742,14 +742,14 @@ export default function SolmariaWorkspace({
         completion={chatCompletion}
         manusUsage={lastManusUsage}
         headerActions={<>
-          {isAdmin&&<button type="button" className="solmaria-credit-button" onClick={()=>{setUsageOpen(!usageOpen);if(!usageOpen)void refreshUsage();}} aria-expanded={usageOpen} title="Consultar créditos reais da conta Manus">{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR")+" créditos":usageLoading?"Consultando créditos…":"Créditos indisponíveis"}</button>}
+          {isAdmin&&<button type="button" className="solmaria-credit-button" onClick={()=>{setUsageOpen(!usageOpen);if(!usageOpen)void refreshUsage();}} aria-expanded={usageOpen} title="Consultar saldo real de Sols"><Sun size={15} aria-hidden="true"/>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR")+(accountUsage.available_credits===1?" Sol":" Sols"):usageLoading?"Consultando saldo…":"Saldo indisponível"}</button>}
           {onClose && <button type="button" className="solmaria-task-close" onClick={onClose} title="Fechar SolMar.IA" aria-label="Fechar SolMar.IA"><X size={20} /></button>}
         </>}
-        creditPanel={usageOpen&&isAdmin&&<section className="solmaria-credit-panel" aria-label="Créditos da conta Manus">
-        <div><strong>Créditos disponíveis</strong><b>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR"):"—"}</b></div>
-        <div><strong>Consumo registrado nos últimos {accountUsage?.recent_entry_count??100} lançamentos</strong><b>{accountUsage?.recent_consumed_credits!=null?accountUsage.recent_consumed_credits.toLocaleString("pt-BR"):"—"}</b><small>Débitos brutos da conta, não apenas do Team Celeris.{accountUsage?.has_more?" Existem lançamentos anteriores.":""}</small></div>
-        <div className="solmaria-credit-panel-actions"><button type="button" onClick={()=>void refreshUsage()} disabled={usageLoading}>{usageLoading?"Consultando…":"Atualizar"}</button><button type="button" onClick={()=>setUsageOpen(false)} aria-label="Fechar créditos"><X size={16}/></button></div>
-        {accountUsage&&<small>Consulta: {new Date(accountUsage.checked_at).toLocaleString("pt-BR")} · Manus API</small>}{usageError&&<small role="alert">{usageError}</small>}
+        creditPanel={usageOpen&&isAdmin&&<section className="solmaria-credit-panel" aria-label="Saldo de Sols">
+        <div><strong>Sols disponíveis</strong><b>{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR"):"—"}</b></div>
+        <div><strong>Sols consumidos nos últimos {accountUsage?.recent_entry_count??100} lançamentos</strong><b>{accountUsage?.recent_consumed_credits!=null?accountUsage.recent_consumed_credits.toLocaleString("pt-BR"):"—"}</b><small>Débitos brutos da conta vinculada, não apenas do Team Celeris. 1 Sol equivale a 1 crédito do provedor.{accountUsage?.has_more?" Existem lançamentos anteriores.":""}</small></div>
+        <div className="solmaria-credit-panel-actions"><button type="button" onClick={()=>void refreshUsage()} disabled={usageLoading}>{usageLoading?"Consultando…":"Atualizar"}</button><button type="button" onClick={()=>setUsageOpen(false)} aria-label="Fechar saldo de Sols"><X size={16}/></button></div>
+        {accountUsage&&<small>Consulta: {new Date(accountUsage.checked_at).toLocaleString("pt-BR")} · Saldo consultado na API</small>}{usageError&&<small role="alert">{usageError}</small>}
       </section>}
       />
       {notice && !taskOpen && <p className="solmaria-task-notice" role="status">{notice}</p>}
@@ -763,7 +763,7 @@ export default function SolmariaWorkspace({
             <header className="solmaria-task-dialog-header">
               <div>
                 <p>ATIVIDADE AUTOMATIZADA</p>
-                {lastManusUsage&&<small className="solmaria-credit-label" role="status">Última tarefa Manus: {lastManusUsage.credits===null?"consumo não informado":lastManusUsage.credits.toLocaleString("pt-BR")+" créditos"}{lastManusUsage.status==="running"?" · em processamento":""}</small>}
+                {lastManusUsage&&<small className="solmaria-credit-label" role="status">Última tarefa: {lastManusUsage.credits===null?"consumo não informado":lastManusUsage.credits.toLocaleString("pt-BR")+(lastManusUsage.credits===1?" Sol":" Sols")}{lastManusUsage.status==="running"?" · em processamento":""}</small>}
                 <h2 id="solmaria-task-dialog-title">{step === "form" ? "Configurar tarefa" : step === "review" ? "Revisar e confirmar" : "Tarefa concluída"}</h2>
               </div>
               <button type="button" className="solmaria-task-close" onClick={closeTask} disabled={preparing || executing} aria-label="Fechar"><X size={19} /></button>

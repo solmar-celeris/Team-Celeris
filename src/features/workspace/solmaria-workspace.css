@@ -887,3 +887,9 @@
 :root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-wordmark img,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-sidebar-footer img.solmaria-manus-mark{filter:brightness(0) invert(1)}
 :root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-suggestions button svg,:root[data-theme="dark"] .solmaria-manus-layout .solmaria-manus-more-tools button svg{color:#86beed}
 :root[data-theme="dark"] .solmaria-manus-layout .solmaria-chat-suggestions button:nth-child(4) svg{color:#f6a654}
+
+/* Sols: nome visual da unidade de consumo, sem conversão do saldo real. */
+.solmaria-manus-layout .solmaria-manus-topbar-spacer{flex:1;min-width:0}
+.solmaria-manus-layout .solmaria-credit-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-variant-numeric:tabular-nums}
+.solmaria-manus-layout .solmaria-credit-button svg{color:#e47b26;flex:0 0 15px}
+:root[data-theme="dark"] .solmaria-manus-layout .solmaria-credit-button svg{color:#f6a654}
