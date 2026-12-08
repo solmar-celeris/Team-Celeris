@@ -214,7 +214,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
   const invalid=fields.find(f=>isDrive(f.label)&&f.value.trim()&&!validLink(f.value.trim()));
   if(invalid){setError("Confira o link do Google Drive em "+invalid.label+".");return;}
   const text=instructions.trim()+"\n\n"+fields.map(f=>f.label+(f.label.startsWith("Campo do modelo — ")?" | valor: ":": ")+f.value.trim()).join("\n");
-  if(text.length>10000){setError("O prompt excede 10.000 caracteres.");return;}
+  if(text.length>50000){setError("O prompt excede 50.000 caracteres. Reduza o texto ou anexe o material adicional.");return;}
   onGenerate(text,attachments);
  }
  const currentField=picker===null?null:fields[picker];

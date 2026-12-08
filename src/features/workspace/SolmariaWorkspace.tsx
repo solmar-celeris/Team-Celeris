@@ -1035,7 +1035,7 @@ export default function SolmariaWorkspace({
                       <small>Texto sugerido automaticamente. Você pode editar livremente antes de preparar.</small>
                       <button type="button" onClick={() => { setInstructions(defaultInstructions(taskType, documentType)); setInstructionsCustomized(false); }}>Restaurar padrão</button>
                     </div>
-                    <textarea required rows={6} maxLength={12000} value={instructions} onChange={event => { setInstructions(event.target.value); setInstructionsCustomized(true); }} placeholder="Personalize o que a SolMar.IA deve fazer." />
+                    <textarea required rows={6} maxLength={50000} value={instructions} onChange={event => { setInstructions(event.target.value); setInstructionsCustomized(true); }} placeholder="Personalize o que a SolMar.IA deve fazer." />
                   </div>
                 )}
 

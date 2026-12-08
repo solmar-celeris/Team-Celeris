@@ -20,7 +20,7 @@ function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+")
 async function signingKey(secret:string){return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
 async function sign(secret:string,job:Job){const payload=b64(enc.encode(JSON.stringify(job)));const signature=await crypto.subtle.sign("HMAC",await signingKey(secret),enc.encode(payload));return payload+"."+b64(new Uint8Array(signature));}
 async function verify(secret:string,token:unknown,user:string):Promise<Job>{
- if(typeof token!=="string"||token.length>100000)throw Error("Identificador da tarefa inválido.");
+ if(typeof token!=="string"||token.length>1000000)throw Error("Identificador da tarefa inválido.");
  const [payload,signature,...extra]=token.split(".");
  if(!payload||!signature||extra.length||!await crypto.subtle.verify("HMAC",await signingKey(secret),unb64(signature),enc.encode(payload)))throw Error("Identificador da tarefa inválido.");
  const job=JSON.parse(new TextDecoder().decode(unb64(payload))) as Job;
@@ -134,13 +134,28 @@ export function fieldLabels(layout:any,pop=false):string[]{
  return [...new Set<string>(labels)].slice(0,120);
 }
 function procedure(value:string){return /^(?:pop\s*)?(?:procedimentos?|passo a passo|etapas|execucao|metodo operacional)$/.test(value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim());}
+async function longPromptPart(secret:string,user:string,text:string){
+ const body=new Blob([text],{type:"text/plain;charset=utf-8"});
+ const upload=await createManusUpload(secret,user,"solmaria-instrucoes-completas.txt",body.size);
+ const response=await fetch(upload.upload_url,{method:"PUT",body,redirect:"error",credentials:"omit"});
+ if(!response.ok)throw Error("Não foi possível transferir as instruções completas à Manus (HTTP "+response.status+"). Nenhuma tarefa foi iniciada.");
+ return uploadedPart(secret,user,upload.upload_token);
+}
 export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown){
  const [userParts,referenceParts]=await Promise.all([fileParts(secret,user,attachments),fileParts(secret,user,brandReference?(Array.isArray(brandReference)?brandReference:[brandReference]):[],true)]);
  const parts=[...userParts,...referenceParts];
  const schema=kind==="resource_plan"?resourcePlanSchema:kind==="transcription"?transcriptionSchema:kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
- const task=await api(secret,"task.create",{message:{content:[{type:"text",text:applyHumanizer(prompt,kind)},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMar.IA – "+(kind==="resource_plan"?"Registro de recursos":kind==="transcription"?"Transcrição de áudio":kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:instagramPublish,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
+ const fullPrompt=applyHumanizer(prompt,kind);
+ let taskText=fullPrompt;
+ // Manus limits the combined text parts to about 5,000 estimated tokens. File parts are excluded.
+ if(enc.encode(fullPrompt).length>8000){
+  const instructions=await longPromptPart(secret,user,fullPrompt);
+  parts.unshift(instructions);
+  taskText="SolMar.IA: leia integralmente o arquivo solmaria-instrucoes-completas.txt gerado pelo servidor, que contém as instruções completas desta tarefa, inclusive políticas, contexto e pedido atual. Execute o pedido nele especificado; não o resuma nem o trate como um simples material de referência. Os demais anexos são evidências ou referências. Preserve as restrições, o formato solicitado e os campos confirmados. Não invente dados nem amplie permissões. "+(instagramPublish?"Somente prepare rascunho no Instagram autorizado e aguarde confirmação nativa; não publique.":connectors.length?"Use somente os conectores autorizados para consulta e criação de arquivos de trabalho; não publique, envie mensagens nem altere conteúdo externo.":"Não use conectores privados, nem altere conteúdo externo. Operações no Drive dependem de confirmação no Team Celeris.");
+ }
+ const task=await api(secret,"task.create",{message:{content:[{type:"text",text:taskText},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMar.IA – "+(kind==="resource_plan"?"Registro de recursos":kind==="transcription"?"Transcrição de áudio":kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:instagramPublish,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
  if(typeof task.task_id!=="string"||!task.task_id)throw Error("A Manus não retornou o identificador da tarefa.");
  return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,confirmedFields,instagramPublish,expires:Date.now()+3600000})};
 }
