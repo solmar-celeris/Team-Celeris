@@ -32,6 +32,68 @@ async function callDrive(base:URL,auth:string,key:string,action:string,extra:any
  const r=await fetch(new URL("/functions/v1/google-drive",base),{method:"POST",headers:{Authorization:auth,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
  const d=await r.json().catch(()=>({})); if(!r.ok||d.error)throw new Error(d.message||d.error||"Falha ao acessar o Drive."); return d;
 }
+
+const folderMime="application/vnd.google-apps.folder";
+type DriveMatch={id:string;name:string;mimeType:string;webViewLink?:string;parents?:string[]};
+const normalizeDriveName=(v:string)=>v.normalize("NFC").trim().toLocaleLowerCase("pt-BR");
+const stripDriveName=(v:string)=>v.trim().replace(/^["“']|["”']$/g,"").trim();
+function driveLink(item:DriveMatch){return item.mimeType===folderMime?"https://drive.google.com/drive/folders/"+item.id:"https://drive.google.com/open?id="+item.id;}
+async function findDriveItems(base:URL,auth:string,key:string,query:string,folderOnly=false,parent?:string){
+ const data=await callDrive(base,auth,key,folderOnly?"list_folders":"list_files",{search:query.slice(0,100),...(parent?{parent_folder_id:parent}:{})});
+ if(!Array.isArray(data.files))throw Error("O Drive não retornou uma lista válida.");
+ const items:DriveMatch[]=data.files.filter((x:any)=>validId(x?.id)&&typeof x.name==="string"&&typeof x.mimeType==="string");
+ return {items,more:Boolean(data.nextPageToken)};
+}
+async function resolveDriveReference(base:URL,auth:string,key:string,reference:unknown,folderOnly=false):Promise<string>{
+ const name=typeof reference==="string"?stripDriveName(reference):"";
+ if(!name)return "";
+ let id="";
+ try{const url=new URL(name);if(url.protocol==="https:"&&["drive.google.com","docs.google.com"].includes(url.hostname))id=url.pathname.match(/\/(?:folders|d)\/([A-Za-z0-9_-]+)/)?.[1]||url.searchParams.get("id")||"";}catch{}
+ // Only long opaque strings are treated as possible bare IDs; ordinary names like Financeiro must be searched.
+ if(!id&&/^[A-Za-z0-9_-]{20,200}$/.test(name)){try{const found=await callDrive(base,auth,key,"get_item",{file_id:name});if(found.item&&!found.item.trashed&&(!folderOnly||found.item.mimeType===folderMime))return found.item.id;}catch{}}
+ if(id&&validId(id))return id;
+ const found=await findDriveItems(base,auth,key,name,folderOnly);
+ const exact=found.items.filter(item=>normalizeDriveName(item.name)===normalizeDriveName(name));
+ if(exact.length===1&&!found.more)return exact[0].id;
+ if(!found.items.length)throw Error("Não encontrei "+name+" no Drive institucional. Confira o nome ou informe o link.");
+ const matches=(exact.length?exact:found.items).slice(0,8).map(item=>item.name+" — "+driveLink(item)).join("; ");
+ throw Error("Não foi possível identificar um único item pelo nome "+name+". Use o link correto: "+matches+(found.more?" (há mais resultados)":""));
+}
+async function driveChatCommand(base:URL,auth:string,key:string,message:string){
+ const text=message.trim().replace(/[?!]+$/,"");
+ const clean=(v:string)=>stripDriveName(v.replace(/\s+(?:no|do)\s+(?:google\s+)?drive$/i,"").replace(/\s+por favor$/i,""));
+ // Commands are deliberately bounded to explicit Drive requests. Never infer a destructive action.
+ const create=text.match(/^(?:por favor,?\s*)?(?:crie|criar|cria)\s+(?:uma\s+)?(?:nova\s+)?pasta\s+(?:chamada\s+)?(.+?)\s+(?:dentro d[aeo]|na pasta|no interior d[aeo]|em)\s+(.+)$/i);
+ const rename=text.match(/^(?:por favor,?\s*)?(?:renomeie|renomear|renomeia)\s+(?:a |o )?(?:pasta |arquivo |item )?(.+?)\s+para\s+(.+)$/i);
+ const move=text.match(/^(?:por favor,?\s*)?(?:mova|mover|move)\s+(?:a |o )?(?:pasta |arquivo |item )?(.+?)\s+para\s+(?:a pasta\s+)?(.+)$/i);
+ const trash=text.match(/^(?:por favor,?\s*)?(?:envie|enviar|mande|mandar)\s+(?:a |o )?(?:pasta |arquivo |item )?(.+?)\s+(?:à|para a)\s+lixeira(?:\s+do drive)?$/i);
+ if(create||rename||move||trash){
+  const match=(create||rename||move||trash)!;
+  const targetId=create?"":await resolveDriveReference(base,auth,key,clean(match[1]));
+  const destinationId=create||move?await resolveDriveReference(base,auth,key,clean(match[2]),true):"";
+  const [target,destination]=await Promise.all([targetId?callDrive(base,auth,key,"get_item",{file_id:targetId}).then(x=>x.item):null,destinationId?callDrive(base,auth,key,"get_item",{file_id:destinationId}).then(x=>x.item):null]);
+  if((targetId&&(!target||target.trashed))||(destinationId&&(!destination||destination.trashed||destination.mimeType!==folderMime)))throw Error("O item ou destino não está disponível no Drive.");
+  const title=create?clean(match[1]):rename?clean(match[2]):String(target?.name||"");
+  if(!title||title.length>180)throw Error("Informe um nome válido com até 180 caracteres.");
+  return {drive_lookup:true,reply:"Encontrei os itens no Drive. Confira a proposta abaixo; nenhuma alteração será feita sem sua confirmação.",proposal:{operation:create?"create_folder":rename?"rename_file":move?"move_file":"delete_file",title,target_file_id:targetId||null,target_file_name:target?.name||null,destination_folder_id:destinationId||null,destination_folder_name:destination?.name||null}};
+ }
+ const contents=text.match(/^(?:por favor,?\s*)?(?:liste|listar|mostre|mostrar|quais (?:são|os)|o que (?:tem|há))\s+(?:os\s+)?(?:arquivos\s+|conteúdo\s+|itens\s+)?(?:d[aeo]|na|no|em|dentro da)\s+pasta\s+(.+)$/i);
+ const lookup=text.match(/^(?:por favor,?\s*)?(?:(?:encontre|encontrar|procure|procurar|localize|localizar|ache|achar|busque|buscar|abra|abrir|mostre|mostrar|cadê|onde (?:está|fica))\s+(?:a |o )?)(pasta|arquivo|documento)\s+(.+)$/i);
+ const bare=text.match(/^(?:pasta|arquivo)\s+(.+?)\s+(?:no|do)\s+(?:google\s+)?drive$/i);
+ if(!contents&&!lookup&&!bare)return null;
+ if(contents){
+  const id=await resolveDriveReference(base,auth,key,clean(contents[1]),true);
+  const folder=(await callDrive(base,auth,key,"get_item",{file_id:id})).item;
+  const found=await findDriveItems(base,auth,key,"",false,id);
+  return {drive_lookup:true,reply:"Conteúdo da pasta **"+String(folder.name)+"** — "+driveLink(folder)+"\n\n"+(found.items.length?found.items.slice(0,40).map(item=>"- "+item.name+" — "+driveLink(item)).join("\n"):"Nenhum item encontrado.")+(found.more||found.items.length>40?"\n\nA lista foi limitada aos primeiros resultados.":"")};
+ }
+ const name=clean(lookup?lookup[2]:bare![1]);
+ const found=await findDriveItems(base,auth,key,name,lookup?lookup[1].toLowerCase()==="pasta":/^pasta/i.test(text));
+ const exact=found.items.filter(item=>normalizeDriveName(item.name)===normalizeDriveName(name));
+ const matches=exact.length?exact:found.items;
+ return {drive_lookup:true,reply:matches.length?"Encontrei "+(matches.length===1?"este item":"estes itens")+" no Drive institucional:\n\n"+matches.slice(0,20).map(item=>"- "+item.name+" — "+driveLink(item)).join("\n")+(found.more||matches.length>20?"\n\nHá mais resultados; refine o nome.":""):"Não encontrei um item com o nome **"+name+"** no Drive institucional. Confira a grafia ou envie o link."};
+}
+
 async function readBrandReference(base:URL,auth:string,key:string){
  // Transfer the original visual reference as bytes, not a large JSON/base64
  // response built in the memory-constrained Supabase Edge Function.
@@ -195,10 +257,14 @@ export async function onRequestPost({request,env}:Ctx){
      brandReference=await Promise.all([readBrandReference(base,auth,key),readOfficialLogo()]);
     }catch(e){return out({error:"Não foi possível consultar o Manual de Identidade Visual institucional: "+(e instanceof Error?e.message:"Falha ao ler o Drive")+". Nenhuma publicação foi preparada."},409);}
    }
+   if(status.connected&&!requested.length&&!body.tool&&(!Array.isArray(body.attachments)||!body.attachments.length)){
+    const driveResult=await driveChatCommand(base,auth,key,message);
+    if(driveResult)return out(driveResult);
+   }
    const video=body.tool==="video";
    const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,2500)}));
    const context=JSON.stringify(history).slice(-7500);
-   const basePrompt="Você é a SolMar.IA, assistente de propósito geral da equipe SolMar Celeris. Responda em português brasileiro. Para perguntas simples, conversas, revisões de texto e cálculos diretos, responda imediatamente quando o contexto for suficiente; não inicie pesquisas, navegação, código, criação de arquivos, leitura de tarefas anteriores ou planos longos sem necessidade. Use ferramentas quando forem necessárias para cumprir o pedido, verificar informações atuais ou analisar anexos; em tarefas complexas preserve integralmente requisitos, fontes, qualidade e revisão. Execute o pedido usando as capacidades disponíveis na Manus: pesquisa em fontes públicas, cálculos, código, análise de dados, imagens, gráficos e criação de arquivos editáveis ou outros artefatos. Quando for solicitado um arquivo ou imagem, gere de fato o arquivo e entregue-o como anexo de saída da Manus, não apenas como descrição, código ou caminho local. Se a ferramenta ou o plano não permitir a tarefa, informe a limitação sem simular sucesso. Considere histórico, tarefas referenciadas e anexos como contexto. Cite fontes públicas quando pesquisar. Não invente dados da equipe. Não acesse contas privadas não autorizadas. Alterações externas são proibidas, salvo a preparação de rascunho Instagram especificamente autorizada e sujeita à confirmação nativa. Arquivos de trabalho novos no ambiente da Manus são permitidos. Operações no Google Drive exigem seleção e confirmação no Team Celeris. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
+   const basePrompt="Você é a SolMar.IA, assistente de propósito geral da equipe SolMar Celeris. Responda em português brasileiro. Para perguntas simples, conversas, revisões de texto e cálculos diretos, responda imediatamente quando o contexto for suficiente; não inicie pesquisas, navegação, código, criação de arquivos, leitura de tarefas anteriores ou planos longos sem necessidade. Use ferramentas quando forem necessárias para cumprir o pedido, verificar informações atuais ou analisar anexos; em tarefas complexas preserve integralmente requisitos, fontes, qualidade e revisão. Execute o pedido usando as capacidades disponíveis na Manus: pesquisa em fontes públicas, cálculos, código, análise de dados, imagens, gráficos e criação de arquivos editáveis ou outros artefatos. Quando for solicitado um arquivo ou imagem, gere de fato o arquivo e entregue-o como anexo de saída da Manus, não apenas como descrição, código ou caminho local. Se a ferramenta ou o plano não permitir a tarefa, informe a limitação sem simular sucesso. Considere histórico, tarefas referenciadas e anexos como contexto. Cite fontes públicas quando pesquisar. Não invente dados da equipe. Não acesse contas privadas não autorizadas. Alterações externas são proibidas, salvo a preparação de rascunho Instagram especificamente autorizada e sujeita à confirmação nativa. Arquivos de trabalho novos no ambiente da Manus são permitidos. Operações no Google Drive exigem seleção e confirmação no Team Celeris. Para localizar itens, sugira comandos diretos como Encontre a pasta Financeiro ou Liste os arquivos da pasta Financeiro. Não afirme ter consultado o Drive se não recebeu resultados reais. Histórico: "+context+"\nPedido atual: "+message.slice(0,6500);
    const prompt=basePrompt+"\n"+(instagramPublish?"Use exclusivamente o conector Instagram selecionado. Antes de desenhar, consulte as publicações recentes do Instagram conectado @solmar.celeris por meio do conector (somente leitura) e observe capas, enquadramento, hierarquia tipográfica, ritmo de carrosséis, cores e legendas. Se o conector não retornar as artes, use as referências fornecidas e o manual, sem afirmar que analisou o perfil. Referências visuais do usuário: colagens de integração com fotografias reais em molduras estilo Polaroid, sobreposição de papel/fita e fundo azul texturizado; peças esportivas de competição com fotografia do barco ou da atividade ocupando a composição, títulos grandes condensados em caixa alta e acentos de cor coerentes com o manual. Escolha a linguagem adequada ao tema, sem copiar a peça nem esconder a fotografia com tarjas grandes. Inclua SEMPRE a logo oficial SolMar Celeris do anexo PNG na arte e na capa, preservando proporções, legibilidade, cores e área de respiro; não redesenhe nem invente a logo. Em vídeo use a mídia original como base e prepare um Reel por padrão (9:16, enquadramento sem cortes prejudiciais, edição compatível com o conteúdo, capa institucional com título curto e logo; quando o conector não aceitar capa separada, incorpore a abertura/capa ao vídeo e explique). Não substitua vídeo por imagem estática. Se o usuário especificar outro formato explicitamente, respeite-o quando suportado. Legendas: tom humano, institucional, motivador, em primeira pessoa do plural, abertura contextual forte (ex.: Hoje tivemos... ou contagem regressiva quando verdadeira), parágrafos curtos sobre fatos e relevância para equipe, trajetória, esforço, aprendizado e próximos passos quando informados; fechamento com convite ou mensagem inspiradora, podendo usar O Sol é a nossa energia e o Mar é a força! ☀️🌊 quando pertinente. Emojis ☀️🌊⭐️ com moderação. Termine com cerca de cinco hashtags relevantes, seguindo exemplos #cefet #dsb #energiasolarfotovoltaica #projetodeextensão #sustentabilidade ou #desafiosolarbrasil #engenharia #tecnologia #cefetrj conforme o assunto. Não invente eventos, prazos, datas, conquistas, pessoas ou instituições. Use somente menções e hashtags adequadas ao contexto. Preserve fatos fornecidos pelo usuário e não copie legendas antigas literalmente. Consulte integralmente o anexo institucional Manual de Identidade Visual antes de criar qualquer arte: respeite logotipos, paleta, tipografia, proporções, margens, aplicações e restrições reais do documento; não invente regras nem redesenhe logotipos. Use anexos do usuário como material de origem. Se a referência não puder ser interpretada, informe a limitação e não prepare publicação para aprovação. Entregue a arte final como mídia de saída visualizável, a legenda e hashtags na conversa. Se o pedido for publicar, prepare uma publicação real (mídia e legenda) pelo Instagram e PARE na confirmação nativa instagramCreateResult. Nunca publique por outro meio, não agende, não envie mensagens, não altere nem exclua publicações existentes. Aguarde o usuário aprovar o rascunho. Se não conseguir apresentar a confirmação nativa, deixe o conteúdo como rascunho e informe a limitação. Para pedidos de análise, apenas consulte os dados.":connectors.length?"Use somente os conectores habilitados para o pedido atual. Leia dados necessários e prepare rascunhos. Não publique, envie mensagens, altere ou exclua conteúdo externo nem agende ações. Ferramentas de geração de mídia podem criar novos arquivos de trabalho.":"Não use conectores privados.")+(video?"\nGere um vídeo real, preferencialmente MP4, com os recursos disponíveis na conta ou o conector de vídeo selecionado. Entregue como anexo nativo sem publicar. Se plano ou créditos impedirem, informe claramente; não substitua por roteiro ou simulação.":"");
    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token,connectors,undefined,instagramPublish,brandReference));
   }
@@ -236,10 +302,10 @@ export async function onRequestPost({request,env}:Ctx){
    const naming=body.naming&&typeof body.naming==="object"?body.naming:{};
    const desiredName=taskType==="create_document"?buildOutputFileName(documentType,sector,naming):requestedName;
    const ata=taskType==="create_document"&&documentType==="Ata de reunião";
-   const destinationId=ata?ATA_DESTINATION:validId(body.destination_folder_id)?String(body.destination_folder_id):"";
-   const targetId=validId(body.target_file_id)?String(body.target_file_id):"";
+   const destinationId=ata?ATA_DESTINATION:validId(body.destination_folder_id)?String(body.destination_folder_id):await resolveDriveReference(base,auth,key,body.destination_folder_ref,true);
+   const targetId=validId(body.target_file_id)?String(body.target_file_id):await resolveDriveReference(base,auth,key,body.target_file_ref);
    const defaultPopTemplateId="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
-   const templateId=ata?ATA_TEMPLATE:validId(body.template_file_id)?String(body.template_file_id):(taskType==="create_document"&&documentType==="POP"?defaultPopTemplateId:"");
+   const templateId=ata?ATA_TEMPLATE:validId(body.template_file_id)?String(body.template_file_id):body.template_file_ref?await resolveDriveReference(base,auth,key,body.template_file_ref):(taskType==="create_document"&&documentType==="POP"?defaultPopTemplateId:"");
    const documentMetadata=body.document_metadata&&typeof body.document_metadata==="object"?{
     author:String(body.document_metadata.author||"").trim().slice(0,160),
     reviewer:String(body.document_metadata.reviewer||"").trim().slice(0,160),

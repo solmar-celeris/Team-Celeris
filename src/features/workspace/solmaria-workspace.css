@@ -777,3 +777,10 @@
 .solmaria-credit-panel small{color:var(--muted,#64748b);font-size:10px}
 .solmaria-credit-panel-actions{display:flex;gap:7px;margin-left:auto}
 @media(max-width:760px){.solmaria-credit-panel{max-height:145px;overflow-y:auto;padding:8px;gap:8px}.solmaria-credit-button{font-size:10px;padding:5px}.solmaria-chat-topbar .solmaria-credit-label{font-size:9px;max-width:110px}}
+
+/* Atalhos de conectores: somente marcas, com nomes acessíveis e tooltip. */
+.solmaria-connector-icons{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:3px 0}
+.solmaria-connector-icons>button{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;padding:6px;border:1px solid var(--line,#dce4ee);border-radius:9px;background:var(--card,#fff);color:var(--ink,#1e293b);cursor:pointer}
+.solmaria-connector-icons>button:hover,.solmaria-connector-icons>button[aria-pressed="true"]{border-color:#4c9cd6;background:color-mix(in srgb,var(--card,#fff) 89%,#64b5f6)}
+.solmaria-connector-icons>button:disabled{opacity:.5;cursor:default}
+.solmaria-task-header-actions .solmaria-credit-button{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}

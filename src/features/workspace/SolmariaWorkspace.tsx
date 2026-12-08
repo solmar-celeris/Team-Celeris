@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  ArrowLeft, ArrowLeftRight, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
+  ArrowLeft, Bot, Check, CheckCircle2, ChevronRight, ExternalLink,
   FileText, Folder, FolderOpen, LoaderCircle, Paperclip, Plus,
   ShieldCheck, X,
 } from "lucide-react";
@@ -216,7 +216,6 @@ export default function SolmariaWorkspace({
 }) {
   const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [email, setEmail] = useState("");
   const [switchingAccount, setSwitchingAccount] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -299,13 +298,14 @@ export default function SolmariaWorkspace({
   const [usageOpen,setUsageOpen]=useState(false);
   const [usageLoading,setUsageLoading]=useState(false);
   const [usageError,setUsageError]=useState("");
-  async function refreshUsage(){
+  async function refreshUsage(openPanel=false){
     if(!isAdmin||usageLoading)return;
-    setUsageOpen(true);setUsageLoading(true);setUsageError("");
+    if(openPanel)setUsageOpen(true);setUsageLoading(true);setUsageError("");
     try{const result=await request({action:"manus_usage"});setAccountUsage(result);}
     catch(cause){setUsageError(cause instanceof Error?cause.message:"Não foi possível consultar os créditos.");}
     finally{setUsageLoading(false);}
   }
+  useEffect(()=>{if(isAdmin)void refreshUsage();},[isAdmin,userId]);
   async function request(payload: Record<string, unknown>) {
     const { data: { session } } = await client.auth.getSession();
     if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente no Team Celeris.");
@@ -350,6 +350,7 @@ export default function SolmariaWorkspace({
       if(run===usageRun.current&&Object.prototype.hasOwnProperty.call(result,"credits"))setLastManusUsage({credits:typeof result.credits==="number"&&Number.isSafeInteger(result.credits)?result.credits:null,status:typeof result.credit_status==="string"?result.credit_status:result.pending?"running":"stopped"});
       if(result.task_error)throw new Error(result.task_error);
       if (!result.pending) {
+        if(isAdmin)void refreshUsage();
         if (initial.proposal) return { ...result, proposal: { ...initial.proposal, ...result.generated }, needs_input: false, message: "Revise o conteúdo elaborado pela Manus antes de salvar." };
         return result;
       }
@@ -382,7 +383,6 @@ export default function SolmariaWorkspace({
     try {
       const data = await driveAction("status");
       setConnected(Boolean(data.connected));
-      setEmail(String(data.connection?.google_email || ""));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Falha ao verificar a conexão com o Drive.");
     } finally {
@@ -442,17 +442,6 @@ export default function SolmariaWorkspace({
     setTaskOpen(true);
   }
 
-  function openChatWorkflow(type: TaskType, docType: string, prompt: string, files: File[]) {
-    resetTask(type);
-    setDocumentType(docType);
-    setTemplateFile(type === "create_document" && docType === "POP" ? DEFAULT_POP_TEMPLATE : null);
-    setInstructions(prompt);
-    setInstructionsCustomized(true);
-    if (files.length && (type === "create_document" || type === "update_document")) {
-      queuedChatAnalysis.current = true;
-      setAttachments(files);
-    }
-  }
 
   function closeTask() {
     if (preparing || executing) return;
@@ -740,28 +729,7 @@ export default function SolmariaWorkspace({
           <div><h1>SolMar.IA</h1></div>
         </div>
         <div className="solmaria-task-header-actions">
-          {isAdmin&&<button type="button" className="solmaria-credit-button" onClick={()=>usageOpen?setUsageOpen(false):void refreshUsage()} aria-expanded={usageOpen} title="Consultar créditos reais da conta Manus">Créditos Manus</button>}
-          <span className={"solmaria-task-status " + (connected ? "is-connected" : "is-offline")}>
-            <i />{checking ? "Verificando Drive…" : connected ? (email || "Drive conectado") : "Drive desconectado"}
-          </span>
-          {connected && isAdmin && (
-            <button
-              type="button"
-              className="solmaria-task-switch-account"
-              onClick={() => void switchDriveAccount()}
-              disabled={switchingAccount || checking}
-              title="Trocar a conta Google conectada"
-              aria-label="Trocar conta do Google Drive"
-            >
-              <ArrowLeftRight size={15} />
-              <span>{switchingAccount ? "Abrindo…" : "Trocar conta"}</span>
-            </button>
-          )}
-          {!connected && !checking && isAdmin && (
-            <button type="button" className="solmaria-task-connect" onClick={() => void switchDriveAccount()}>
-              Conectar Drive
-            </button>
-          )}
+          {isAdmin&&<button type="button" className="solmaria-credit-button" onClick={()=>{setUsageOpen(!usageOpen);if(!usageOpen)void refreshUsage();}} aria-expanded={usageOpen} title="Consultar créditos reais da conta Manus">{accountUsage?.available_credits!=null?accountUsage.available_credits.toLocaleString("pt-BR")+" créditos":usageLoading?"Consultando créditos…":"Créditos indisponíveis"}</button>}
           {onClose && <button type="button" className="solmaria-task-close" onClick={onClose} title="Fechar SolMar.IA" aria-label="Fechar SolMar.IA"><X size={20} /></button>}
         </div>
       </header>
@@ -785,7 +753,9 @@ export default function SolmariaWorkspace({
         encodeManusAttachment={encodeManusAttachment}
         suggestions={documentTypes.map(item => ({title:item.label,documentType:item.value,prompt:defaultInstructions("create_document",item.value)}))}
         updatePrompt={defaultInstructions("update_document","")}
-        onWorkflow={openChatWorkflow}
+        onSwitchDrive={()=>void switchDriveAccount()}
+        driveChecking={checking}
+        driveSwitching={switchingAccount}
         completion={chatCompletion}
         manusUsage={lastManusUsage}
       />
