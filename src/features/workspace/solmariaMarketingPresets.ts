@@ -69,10 +69,10 @@ export const marketingPresets=[
     "category": "Competição",
     "title": "Retrospectiva e TBT",
     "skill": "video",
-    "brief": "Produza um Reel de retrospectiva com registros históricos reais, contextualizando a evolução da equipe e da embarcação.",
+    "brief": "Produza um Reel de TBT com fotografias antigas reais de Eventos e Competições (DSB, SEPEX, PAC e outros eventos).",
     "details": "Use datas confirmadas, compare imagens de épocas distintas sem fabricar cenas, inclua capa e legenda.",
-    "source": "histor",
-    "videoAction": "edit"
+    "source": "eventos",
+    "videoAction": "video"
   },
   {
     "id": "build",

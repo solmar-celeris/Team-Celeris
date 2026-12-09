@@ -100,7 +100,7 @@ export function AttachmentPreview({name,mime,url,file}:{name:string;mime:string;
  },[expanded,kind,url,file,name]);
  return <div className="solmaria-chat-artifact" style={{maxWidth:560,minWidth:0,margin:"6px 0"}}>
   {kind==="image"&&!failure&&<a href={url} target="_blank" rel="noreferrer"><img src={url} alt={name} loading="lazy" referrerPolicy="no-referrer" style={{maxHeight:420,maxWidth:"100%",objectFit:"contain"}} onError={()=>setFailure(true)}/></a>}
-  {kind==="video"&&!failure&&<video controls playsInline preload="metadata" src={url} style={{maxHeight:420,maxWidth:"100%"}} onError={()=>setFailure(true)}/>}
+  {kind==="video"&&!failure&&<video controls playsInline preload="auto" src={url} style={{maxHeight:420,maxWidth:"100%"}} onError={()=>setFailure(true)}/>}
   {kind==="audio"&&!failure&&<audio controls preload="metadata" src={url} style={{maxWidth:"100%"}} onError={()=>setFailure(true)}/>}
   {["pdf","text","office"].includes(kind)&&<button type="button" className="solmaria-task-secondary" onClick={()=>setExpanded(v=>!v)}>{expanded?"Fechar prévia":kind==="office"?"Prévia do conteúdo":"Visualizar arquivo"}</button>}
   {expanded&&kind==="pdf"&&<iframe title={"Prévia de "+name} src={url} sandbox="" referrerPolicy="no-referrer" style={{width:"100%",height:360,border:0}}/>}

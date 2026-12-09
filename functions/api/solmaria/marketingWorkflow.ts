@@ -2,7 +2,7 @@ import { getMarketingOutputs, proxyManusUpload, MAX_UPLOAD } from "./manus";
 import { marketingInstructions } from "./marketing";
 type Call=(action:string,extra?:Record<string,unknown>)=>Promise<any>;
 type Source=(id:string)=>Promise<Response>;
-type Media={id:string;name:string;mimeType:string;size?:string;source_id:string;source_label:string;modifiedTime?:string};
+type Media={id:string;name:string;mimeType:string;size?:string;source_id:string;source_label:string;modifiedTime?:string;createdTime?:string;folder_path?:string;imageMediaMetadata?:{time?:string}};
 const cleanName=(name:string)=>name.replace(/[\\/\x00-\x1f]/g,"_").slice(0,180);
 const archiveMime:Record<string,string>={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",svg:"image/svg+xml",mp4:"video/mp4",mov:"video/quicktime",m4v:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",srt:"text/plain",vtt:"text/vtt",txt:"text/plain",md:"text/markdown",csv:"text/csv",pdf:"application/pdf",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",zip:"application/zip",html:"text/html"};
 export type SavedMarketingFile={name:string;url:string;id:string};
@@ -29,12 +29,23 @@ export async function prepareMarketingInputs(secret:string,user:string,call:Call
  const supplied=Array.isArray(attachments)?attachments:[];
  if(supplied.length>30)throw Error("Envie até 30 anexos por tarefa.");
  const directoryIds=Array.isArray(requested)?requested:undefined;
- const data=options.catalogSnapshot??await call("marketing_catalog",directoryIds?{directory_ids:directoryIds}:{});
- const catalog:Media[]=Array.isArray(data.files)?data.files:[];
+ const brief=(message.match(/(?:^|\n)Briefing:\s*([^\n]+)/i)?.[1]||message.split(/\nFoco:/i)[0]).slice(0,5000);
+ const tbt=/\b(tbt|throwback|retrospectiva)\b/i.test(brief)||/\nFoco:\s*TBT\b/i.test(message);
+ const history=!tbt&&(/\b(hist[oó]ria|trajet[oó]ria|acervo hist[oó]rico)\b/i.test(brief)||/\nFoco:\s*Hist[oó]ria\b/i.test(message));
+ const theme=tbt?"tbt":history?"history":"";
+ const fast=!options.pilot&&/\nVelocidade de produ[cç][aã]o:\s*R[aá]pido/i.test(message);
+ const data=theme?await call("marketing_catalog",{theme}):options.catalogSnapshot??await call("marketing_catalog",directoryIds?{directory_ids:directoryIds}:{});
+
+ const all:Media[]=Array.isArray(data.files)?data.files:[];
+ const normalize=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const catalog=theme?all.filter(f=>tbt?/eventos.*competic/.test(normalize(f.source_label||"")):/acervo historico/.test(normalize(f.source_label||""))):all;
+ if(tbt&&!catalog.length)throw Error("Para TBT, cadastre a pasta Eventos e Competições nas Configurações de Marketing. Não substitua pelo Acervo histórico.");
+ if(history&&!catalog.length)throw Error("Nenhuma mídia encontrada no Acervo histórico.");
+
  const warnings:string[]=Array.isArray(data.warnings)?data.warnings:[];
  const refs:any[]=[];
  // Institutional history and visual manual are mandatory inputs; fail rather than invent context.
- refs.push(await sourceAttachment(secret,user,source,data.history_file,"História da equipe"));
+ if(history)refs.push(await sourceAttachment(secret,user,source,data.history_file,"História da equipe"));
  refs.push(await sourceAttachment(secret,user,source,data.brand_file,"Manual de Identidade Visual"));
  const excluded=new Set(options.previousSources||[]);
  const eligible=catalog.filter(f=>Number(f.size)>0&&Number(f.size)<=MAX_UPLOAD&&/^(image|video)\//.test(f.mimeType));
@@ -45,19 +56,24 @@ export async function prepareMarketingInputs(secret:string,user:string,call:Call
  const suppliedVideo=supplied.some(a=>typeof a?.name==="string"&&(/\.(mp4|mov|m4v|avi|mkv|webm|zip)$/i.test(a.name)||String(a.mime_type||"").startsWith("video/")));
  const focusTerms:Record<string,RegExp>={dsb:/dsb|competição/i,engineering:/trabalhando|engenharia|testes/i,backstage:/membros|trabalhando/i,institutional:/histórico|história/i,store:/produto|loja|store/i,sustainability:/engenharia|trabalhando|solar/i};
  const term=focusTerms[options.focus||""];const priority=(f:Media)=>term?.test(f.source_label+" "+f.name)?1:0;
- const ranked=eligible.slice().sort((a,b)=>Number(excluded.has(a.id))-Number(excluded.has(b.id))||priority(b)-priority(a)||(preferVideo?Number(isVideo(b))-Number(isVideo(a)):Number(isVideo(a))-Number(isVideo(b)))||String(b.modifiedTime||"").localeCompare(String(a.modifiedTime||"")));
+ const age=(f:Media)=>{
+  const capture=Date.parse(String(f.imageMediaMetadata?.time||"").replace(/^(\d{4}):(\d{2}):(\d{2})/,"$1-$2-$3"));if(Number.isFinite(capture))return capture;
+  const year=(String(f.folder_path||"")+" "+f.name).match(/\b(19[89]\d|20[012]\d)\b/);if(year)return Date.UTC(Number(year[1]),0,1);
+  return Date.parse(f.createdTime||f.modifiedTime||"")||Number.MAX_SAFE_INTEGER;
+ };
+ const ranked=eligible.slice().sort((a,b)=>Number(excluded.has(a.id))-Number(excluded.has(b.id))||(theme?Number(isVideo(a))-Number(isVideo(b))||age(a)-age(b):priority(b)-priority(a)||(preferVideo?Number(isVideo(b))-Number(isVideo(a)):Number(isVideo(a))-Number(isVideo(b)))||String(b.modifiedTime||"").localeCompare(String(a.modifiedTime||""))));
  const chosen:Media[]=[],dirs=new Set<string>();
  if(mode!=="strategy"&&mode!=="analytics"){
-  for(const f of ranked){if(chosen.length>=4)break;if(needVideo&&!suppliedVideo&&!isVideo(f))continue;if(dirs.has(f.source_id))continue;chosen.push(f);dirs.add(f.source_id);}
+  for(const f of ranked){if(chosen.length>=(fast?2:4))break;if(needVideo&&!suppliedVideo&&!isVideo(f)&&!theme)continue;if(!theme&&dirs.has(f.source_id))continue;chosen.push(f);dirs.add(f.source_id);}
  }
- if(needVideo&&!suppliedVideo&&!chosen.some(isVideo))throw Error("Nenhum vídeo original adequado foi encontrado nas fontes selecionadas. Anexe o vídeo ou ZIP e tente novamente.");
+ if(needVideo&&!suppliedVideo&&!chosen.some(isVideo)&&!theme)throw Error("Nenhum vídeo original adequado foi encontrado nas fontes selecionadas. Anexe o vídeo ou ZIP e tente novamente.");
  if(options.pilot&&["design","video"].includes(String(mode))&&!chosen.length)throw Error("Nenhuma mídia institucional adequada foi encontrada para o piloto.");
  const used:Media[]=[];
  for(const f of chosen){try{refs.push(await sourceAttachment(secret,user,source,f.id,f.name));used.push(f);}catch(e){warnings.push(f.name+": "+(e instanceof Error?e.message:"falha de leitura"));}}
- if(needVideo&&!suppliedVideo&&!used.some(isVideo))throw Error("Não foi possível transferir os vídeos originais selecionados.");
+ if(needVideo&&!suppliedVideo&&!used.some(isVideo)&&!theme)throw Error("Não foi possível transferir os vídeos originais selecionados.");
  if(options.pilot&&["design","video"].includes(String(mode))&&!used.length)throw Error("Nenhuma mídia original foi transferida ao piloto.");
  const context={anexados:used.map(f=>({nome:f.name,diretorio:f.source_label,id:f.id})),catalogo_parcial:catalog.slice(0,120).map(f=>({nome:f.name,tipo:f.mimeType,diretorio:f.source_label})),avisos:warnings};
- const prompt=marketingInstructions(mode)+"\nO servidor leu e anexou a história da equipe e o Manual de Identidade Visual. Consulte os arquivos reais e preserve a marca. Os nomes do catálogo são apenas referências, não evidências de conteúdo lido. Use somente as mídias efetivamente anexadas e fontes autorizadas. Não afirme ter visto itens apenas listados. Para criação/edição, EXECUTE o briefing confirmado e entregue os arquivos finais reais (arte PNG/JPG, carrossel com imagens separadas, MP4 para vídeos, legenda em TXT e demais formatos solicitados). Não entregue somente análise, mockup, roteiro ou plano quando foi solicitada execução. A confirmação do briefing autoriza cortes e montagem dentro do pedido, sem alterar os originais. O Team Celeris controla o arquivamento; no piloto, somente após a publicação confirmada. Não tente gravar no Drive nem publicar nesta etapa. Nunca inclua segredos, dados pessoais desnecessários, ou invente fatos. Informações de origem: "+JSON.stringify(context)+"\nPedido confirmado:\n"+message;
+ const prompt=marketingInstructions(mode)+"\nManual de Identidade Visual anexado. "+(history?"Use apresentação histórica e Acervo histórico para este tema. ":tbt?"TBT: exclusivamente registros antigos de Eventos e Competições (DSB, SEPEX, PAC e outros eventos), preferindo fotografias mais antigas. Não confunda data de criação do arquivo no Drive com data real do evento. ": "Não use a história como tema obrigatório. ")+(fast?"Modo rápido: monte com as mídias disponíveis e evite pesquisa demorada. ":"")+"Consulte os arquivos reais e preserve a marca. Os nomes do catálogo são apenas referências, não evidências de conteúdo lido. Use somente as mídias efetivamente anexadas e fontes autorizadas. Não afirme ter visto itens apenas listados. Para criação/edição, EXECUTE o briefing confirmado e entregue os arquivos finais reais (arte PNG/JPG, carrossel com imagens separadas, MP4 para vídeos, legenda em TXT e demais formatos solicitados). Não entregue somente análise, mockup, roteiro ou plano quando foi solicitada execução. A confirmação do briefing autoriza cortes e montagem dentro do pedido, sem alterar os originais. O Team Celeris controla o arquivamento; no piloto, somente após a publicação confirmada. Não tente gravar no Drive nem publicar nesta etapa. Nunca inclua segredos, dados pessoais desnecessários, ou invente fatos. Informações de origem: "+JSON.stringify(context)+"\nPedido confirmado:\n"+message;
  return {prompt,attachments:[...supplied,...refs],logo:await officialMarketingLogo(),sourceIds:used.map(f=>f.id)};
 }
 async function fixedTransfer(url:string,body:ReadableStream<Uint8Array>,size:number,mime:string){
