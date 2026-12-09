@@ -162,7 +162,7 @@ export const marketingPresets=[
     "title": "Reel de demonstração de produto",
     "skill": "video",
     "brief": "Crie um Reel comercial demonstrando o produto real em uso, seus detalhes e sua relação com a identidade da equipe. Entregue MP4, capa e legenda.",
-    "details": "Use somente imagens reais autorizadas ou mockups claramente identificados. Vertical 9:16, detalhe do produto, benefício comprovado e CTA para a loja. Não invente oferta.",
+    "details": "Use somente imagens reais autorizadas dos produtos, sem mockups ou fotografias sintéticas. Vertical 9:16, detalhe do produto, benefício comprovado e CTA para a loja. Não invente oferta.",
     "source": "",
     "videoAction": "video"
   },
