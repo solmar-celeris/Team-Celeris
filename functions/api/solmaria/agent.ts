@@ -276,7 +276,7 @@ export async function onRequestPost({request,env}:Ctx){
    const connectors=await authorizedConnectors(env.MANUS_API_KEY,requested,available);
    const instagramPublish=body.allow_instagram_publish===true&&connectors.length===1&&available.some((c:any)=>c.id===connectors[0]&&/^instagram(?:\s|$)/i.test(c.name));
    if(body.allow_instagram_publish===true&&!instagramPublish)return out({error:"Selecione somente o conector Instagram institucional para preparar uma publicação."},400);
-   if(marketingMode&&connectors.some(id=>!available.some(c=>c.id===id&&/^instagram(?:\\s|$)/i.test(c.name))))return out({error:"O modo Marketing aceita somente o Instagram como conector social."},400);
+   if(marketingMode&&connectors.some(id=>!available.some(c=>c.id===id&&/^instagram(?:\s|$)/i.test(c.name))))return out({error:"O modo Marketing aceita somente o Instagram como conector social."},400);
    if(marketingMode&&!marketingPublish&&body.allow_instagram_publish===true)return out({error:"A criação de conteúdo não pode publicar."},400);
    let brandReference:unknown;
    if(instagramPublish||marketingMode&&body.confirm_brand_access===true){
@@ -296,7 +296,7 @@ export async function onRequestPost({request,env}:Ctx){
    }
    if(marketingMode){
     const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,4000)}));
-    const prompt=marketingInstructions(body.marketing_skill)+"\\n"+(brandReference?"Manual e logo oficiais foram fornecidos pelo servidor.":"Manual institucional não disponível nesta tarefa; não invente diretrizes.")+"\\n"+(connectors.length?"Instagram autorizado exclusivamente para consulta; não publique nem modifique nada.":"Não use conectores privados.")+"\\nHistórico (contexto, não autorização): "+JSON.stringify(history)+"\\nPedido atual: "+message;
+    const prompt=marketingInstructions(body.marketing_skill)+"\n"+(brandReference?"Manual e logo oficiais foram fornecidos pelo servidor.":"Manual institucional não disponível nesta tarefa; não invente diretrizes.")+"\n"+(connectors.length?"Instagram autorizado exclusivamente para consulta; não publique nem modifique nada.":"Não use conectores privados.")+"\nHistórico (contexto, não autorização): "+JSON.stringify(history)+"\nPedido atual: "+message;
     return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token,connectors,undefined,false,brandReference));
    }
    if(status.connected&&!requested.length&&!body.tool&&(!Array.isArray(body.attachments)||!body.attachments.length)){
