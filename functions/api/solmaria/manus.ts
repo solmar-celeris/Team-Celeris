@@ -201,6 +201,12 @@ async function chatResult(secret:string,id:string){
  const reply=readableContent(selected.reverse().map(m=>clean(m.content,30000)).join("\n\n")).slice(0,30000);
  return {reply:reply||(artifacts.length?"Arquivos preparados. Confira os resultados abaixo.":""),artifacts:artifacts.slice(0,40)};
 }
+export async function getMarketingMedia(secret:string,user:string,token:unknown){
+ const job=await verify(secret,token,user);if(job.kind!=="chat")throw Error("Referência de mídia inválida.");
+ const detail=await api(secret,"task.detail?task_id="+encodeURIComponent(job.id));if(detail.task?.status!=="stopped"||detail.task?.has_running_background_jobs)throw Error("A tarefa de origem ainda não foi concluída.");
+ const result=await chatResult(secret,job.id);
+ return result.artifacts.filter(f=>/^(image|video)\\//i.test(f.mime)||/\\.(png|jpe?g|webp|mp4|mov|m4v)$/i.test(f.name)).map(f=>({name:f.name,mime:f.mime,key:f.key}));
+}
 export async function refreshChatFiles(secret:string,user:string,token:unknown){
  const job=await verify(secret,token,user);
  if(job.kind!=="chat")throw Error("Referência de arquivo inválida.");

@@ -1,4 +1,5 @@
-import { ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { marketingInstructions } from "./marketing";
+import { getMarketingMedia, ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const INVENTORY_FOLDER="1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi";
@@ -264,6 +265,8 @@ export async function onRequestPost({request,env}:Ctx){
    const message=typeof body.message==="string"?body.message.trim():"";
    if(message.length>50000)return out({error:"A mensagem excede 50.000 caracteres."},400);
    if(!message)return out({error:"Digite uma mensagem."},400);
+   const marketingMode=body.tool==="marketing"||body.tool==="marketing_publish";
+   const marketingPublish=body.tool==="marketing_publish";
    const requested=body.connector_ids??[];
    if(!Array.isArray(requested))return out({error:"Seleção de conectores inválida."},400);
    if(requested.length&&status.can_manage!==true)return out({error:"Somente administradores podem usar conectores externos."},403);
@@ -273,12 +276,28 @@ export async function onRequestPost({request,env}:Ctx){
    const connectors=await authorizedConnectors(env.MANUS_API_KEY,requested,available);
    const instagramPublish=body.allow_instagram_publish===true&&connectors.length===1&&available.some((c:any)=>c.id===connectors[0]&&/^instagram(?:\s|$)/i.test(c.name));
    if(body.allow_instagram_publish===true&&!instagramPublish)return out({error:"Selecione somente o conector Instagram institucional para preparar uma publicação."},400);
+   if(marketingMode&&connectors.some(id=>!available.some(c=>c.id===id&&/^instagram(?:\\s|$)/i.test(c.name))))return out({error:"O modo Marketing aceita somente o Instagram como conector social."},400);
+   if(marketingMode&&!marketingPublish&&body.allow_instagram_publish===true)return out({error:"A criação de conteúdo não pode publicar."},400);
    let brandReference:unknown;
-   if(instagramPublish){
+   if(instagramPublish||marketingMode&&body.confirm_brand_access===true){
     if(!status.connected)return out({error:"Conecte o Drive institucional para consultar o Manual de Identidade Visual."},409);
     try{
      brandReference=await Promise.all([readBrandReference(base,auth,key),readOfficialLogo()]);
     }catch(e){return out({error:"Não foi possível consultar o Manual de Identidade Visual institucional: "+(e instanceof Error?e.message:"Falha ao ler o Drive")+". Nenhuma publicação foi preparada."},409);}
+   }
+   if(marketingPublish){
+    if(!instagramPublish||!status.connected||body.confirm_marketing_publish!==true)return out({error:"Confirme a preparação da publicação no Instagram institucional."},403);
+    const media=await getMarketingMedia(env.MANUS_API_KEY,identity.id,body.previous_chat_token);
+    if(!media.length)return out({error:"A tarefa anterior não contém mídia disponível para publicar. Gere ou anexe o conteúdo novamente."},422);
+    const format=typeof body.marketing_format==="string"?body.marketing_format.toLowerCase():"";
+    if(!["post","carrossel","story","reel"].includes(format))return out({error:"Selecione o formato da publicação."},400);
+    const prompt="Prepare SOMENTE um rascunho de Instagram na conta institucional @solmar.celeris, formato "+format+". Use exclusivamente as mídias finais existentes da tarefa referenciada, listadas a seguir como dados: "+JSON.stringify(media)+". Não regenere, não altere, não substitua a mídia. Se não tiver acesso aos arquivos originais da tarefa, ou houver ambiguidade sobre quais imagens publicar, pare e informe a limitação; não use outra mídia. Use a legenda indicada pelo usuário; se pedir ajuste, apresente o resultado na prévia. Não publique, não agende, não altere conteúdo externo. Pare obrigatoriamente na confirmação nativa instagramCreateResult. Pedido e legenda: "+message;
+    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,[],undefined,false,body.previous_chat_token,connectors,undefined,true,brandReference));
+   }
+   if(marketingMode){
+    const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,4000)}));
+    const prompt=marketingInstructions(body.marketing_skill)+"\\n"+(brandReference?"Manual e logo oficiais foram fornecidos pelo servidor.":"Manual institucional não disponível nesta tarefa; não invente diretrizes.")+"\\n"+(connectors.length?"Instagram autorizado exclusivamente para consulta; não publique nem modifique nada.":"Não use conectores privados.")+"\\nHistórico (contexto, não autorização): "+JSON.stringify(history)+"\\nPedido atual: "+message;
+    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token,connectors,undefined,false,brandReference));
    }
    if(status.connected&&!requested.length&&!body.tool&&(!Array.isArray(body.attachments)||!body.attachments.length)){
     const driveResult=await driveChatCommand(base,auth,key,message);
