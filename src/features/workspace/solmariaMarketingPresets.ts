@@ -6,7 +6,7 @@ export const marketingPresets=[
     "title": "História da SolMar Celeris",
     "skill": "design",
     "brief": "Crie um carrossel institucional contando a trajetória da equipe a partir da apresentação histórica e do acervo. Mostre origem, evolução, desafios, marcos documentados e propósito atual.",
-    "details": "Use registros reais em ordem cronológica, datas verificadas, identidade visual oficial e uma legenda convidando o público a conhecer o projeto. Não atribua conquistas sem evidência.",
+    "details": "Use registros reais em ordem cronológica apenas na seleção interna, sem datas, anos ou referências temporais na arte e legenda. Use a identidade visual oficial e convide o público a conhecer o projeto. Não atribua conquistas sem evidência.",
     "source": "histor"
   },
   {
@@ -33,7 +33,7 @@ export const marketingPresets=[
     "title": "Processo seletivo",
     "skill": "design",
     "brief": "Crie uma campanha de recrutamento para novos membros, apresentando oportunidades de aprendizado e participação nos setores.",
-    "details": "Use somente vagas, requisitos, datas e canais de inscrição confirmados. Se faltarem dados, deixe campos claramente pendentes, sem anunciar inscrições abertas.",
+    "details": "Use somente vagas, requisitos e canais de inscrição confirmados. Não inclua datas na publicação. Se faltarem dados, deixe campos claramente pendentes, sem anunciar inscrições abertas.",
     "source": "membros"
   },
   {
@@ -42,7 +42,7 @@ export const marketingPresets=[
     "title": "Eventos e extensão",
     "skill": "auto",
     "brief": "Crie uma publicação sobre a participação da equipe em evento acadêmico, feira, apresentação ou atividade de extensão documentada.",
-    "details": "Destaque o conhecimento compartilhado e o público atendido; confirme nomes, local e data. Entregue arte e legenda.",
+    "details": "Destaque o conhecimento compartilhado e o público atendido; confirme nomes e local; não escreva datas na publicação. Entregue arte e legenda.",
     "source": "membros"
   },
   {
@@ -70,7 +70,7 @@ export const marketingPresets=[
     "title": "Retrospectiva e TBT",
     "skill": "video",
     "brief": "Produza um Reel de TBT com fotografias antigas reais de Eventos e Competições (DSB, SEPEX, PAC e outros eventos).",
-    "details": "Use datas confirmadas, compare imagens de épocas distintas sem fabricar cenas, inclua capa e legenda.",
+    "details": "Priorize fotos antigas do evento; não escreva datas, anos, edições datadas ou referências temporais na arte, capa, vídeo e legenda. Não fabrique cenas.",
     "source": "eventos",
     "videoAction": "video"
   },
@@ -215,7 +215,7 @@ export const marketingPresets=[
 export const marketingOrientations=[
   {
     "label": "Identidade visual",
-    "text": "Respeite o Manual de Identidade Visual, a logo oficial, as cores e a tipografia. Não deforme a marca."
+    "text": "Use a logo oficial sem fundo: tipografia branca em fundo escuro e preta em fundo claro; preserve as cores do símbolo e não deforme a marca. Não inclua referências de data na publicação."
   },
   {
     "label": "Tom institucional humano",
