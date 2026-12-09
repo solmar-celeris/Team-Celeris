@@ -24,11 +24,11 @@ async function sourceAttachment(secret:string,user:string,source:Source,id:strin
  const upload=await proxyManusUpload(secret,user,{body:r.body,headers:new Headers()},outputName,size,"drive");
  return {name:outputName,mime_type:mime,upload_token:upload.upload_token};
 }
-export async function prepareMarketingInputs(secret:string,user:string,call:Call,source:Source,mode:unknown,requested:unknown,attachments:unknown,message:string,options:{pilot?:boolean;previousSources?:string[]}={}){
+export async function prepareMarketingInputs(secret:string,user:string,call:Call,source:Source,mode:unknown,requested:unknown,attachments:unknown,message:string,options:{pilot?:boolean;previousSources?:string[];focus?:string;catalogSnapshot?:any}={}){
  const supplied=Array.isArray(attachments)?attachments:[];
  if(supplied.length>30)throw Error("Envie até 30 anexos por tarefa.");
  const directoryIds=Array.isArray(requested)?requested:undefined;
- const data=await call("marketing_catalog",directoryIds?{directory_ids:directoryIds}:{});
+ const data=options.catalogSnapshot??await call("marketing_catalog",directoryIds?{directory_ids:directoryIds}:{});
  const catalog:Media[]=Array.isArray(data.files)?data.files:[];
  const warnings:string[]=Array.isArray(data.warnings)?data.warnings:[];
  const refs:any[]=[];
@@ -42,19 +42,21 @@ export async function prepareMarketingInputs(secret:string,user:string,call:Call
  const needVideo=mode==="edit";
  const preferVideo=needVideo||mode==="video";
  const suppliedVideo=supplied.some(a=>typeof a?.name==="string"&&(/\.(mp4|mov|m4v|avi|mkv|webm|zip)$/i.test(a.name)||String(a.mime_type||"").startsWith("video/")));
- const ranked=eligible.slice().sort((a,b)=>Number(excluded.has(a.id))-Number(excluded.has(b.id))||(preferVideo?Number(isVideo(b))-Number(isVideo(a)):Number(isVideo(a))-Number(isVideo(b)))||String(b.modifiedTime||"").localeCompare(String(a.modifiedTime||"")));
+ const focusTerms:Record<string,RegExp>={dsb:/dsb|competição/i,engineering:/trabalhando|engenharia|testes/i,backstage:/membros|trabalhando/i,institutional:/histórico|história/i,store:/produto|loja|store/i,sustainability:/engenharia|trabalhando|solar/i};
+ const term=focusTerms[options.focus||""];const priority=(f:Media)=>term?.test(f.source_label+" "+f.name)?1:0;
+ const ranked=eligible.slice().sort((a,b)=>Number(excluded.has(a.id))-Number(excluded.has(b.id))||priority(b)-priority(a)||(preferVideo?Number(isVideo(b))-Number(isVideo(a)):Number(isVideo(a))-Number(isVideo(b)))||String(b.modifiedTime||"").localeCompare(String(a.modifiedTime||"")));
  const chosen:Media[]=[],dirs=new Set<string>();
  if(mode!=="strategy"&&mode!=="analytics"){
   for(const f of ranked){if(chosen.length>=4)break;if(needVideo&&!suppliedVideo&&!isVideo(f))continue;if(dirs.has(f.source_id))continue;chosen.push(f);dirs.add(f.source_id);}
  }
  if(needVideo&&!suppliedVideo&&!chosen.some(isVideo))throw Error("Nenhum vídeo original adequado foi encontrado nas fontes selecionadas. Anexe o vídeo ou ZIP e tente novamente.");
- if(options.pilot&&!chosen.length)throw Error("Nenhuma mídia institucional adequada foi encontrada para o piloto.");
+ if(options.pilot&&["design","video"].includes(String(mode))&&!chosen.length)throw Error("Nenhuma mídia institucional adequada foi encontrada para o piloto.");
  const used:Media[]=[];
  for(const f of chosen){try{refs.push(await sourceAttachment(secret,user,source,f.id,f.name));used.push(f);}catch(e){warnings.push(f.name+": "+(e instanceof Error?e.message:"falha de leitura"));}}
  if(needVideo&&!suppliedVideo&&!used.some(isVideo))throw Error("Não foi possível transferir os vídeos originais selecionados.");
- if(options.pilot&&!used.length)throw Error("Nenhuma mídia original foi transferida ao piloto.");
+ if(options.pilot&&["design","video"].includes(String(mode))&&!used.length)throw Error("Nenhuma mídia original foi transferida ao piloto.");
  const context={anexados:used.map(f=>({nome:f.name,diretorio:f.source_label,id:f.id})),catalogo_parcial:catalog.slice(0,120).map(f=>({nome:f.name,tipo:f.mimeType,diretorio:f.source_label})),avisos:warnings};
- const prompt=marketingInstructions(mode)+"\nO servidor leu e anexou a história da equipe e o Manual de Identidade Visual. Consulte os arquivos reais e preserve a marca. Os nomes do catálogo são apenas referências, não evidências de conteúdo lido. Use somente as mídias efetivamente anexadas e fontes autorizadas. Não afirme ter visto itens apenas listados. Para criação/edição, EXECUTE o briefing confirmado e entregue os arquivos finais reais (arte PNG/JPG, carrossel com imagens separadas, MP4 para vídeos, legenda em TXT e demais formatos solicitados). Não entregue somente análise, mockup, roteiro ou plano quando foi solicitada execução. A confirmação do briefing autoriza cortes e montagem dentro do pedido, sem alterar os originais. O Team Celeris fará o arquivamento dos arquivos de saída no Drive; não tente gravar no Drive nem publicar nesta etapa. Nunca inclua segredos, dados pessoais desnecessários, ou invente fatos. Informações de origem: "+JSON.stringify(context)+"\nPedido confirmado:\n"+message;
+ const prompt=marketingInstructions(mode)+"\nO servidor leu e anexou a história da equipe e o Manual de Identidade Visual. Consulte os arquivos reais e preserve a marca. Os nomes do catálogo são apenas referências, não evidências de conteúdo lido. Use somente as mídias efetivamente anexadas e fontes autorizadas. Não afirme ter visto itens apenas listados. Para criação/edição, EXECUTE o briefing confirmado e entregue os arquivos finais reais (arte PNG/JPG, carrossel com imagens separadas, MP4 para vídeos, legenda em TXT e demais formatos solicitados). Não entregue somente análise, mockup, roteiro ou plano quando foi solicitada execução. A confirmação do briefing autoriza cortes e montagem dentro do pedido, sem alterar os originais. O Team Celeris controla o arquivamento; no piloto, somente após a publicação confirmada. Não tente gravar no Drive nem publicar nesta etapa. Nunca inclua segredos, dados pessoais desnecessários, ou invente fatos. Informações de origem: "+JSON.stringify(context)+"\nPedido confirmado:\n"+message;
  return {prompt,attachments:[...supplied,...refs],logo:await officialMarketingLogo(),sourceIds:used.map(f=>f.id)};
 }
 async function fixedTransfer(url:string,body:ReadableStream<Uint8Array>,size:number,mime:string){

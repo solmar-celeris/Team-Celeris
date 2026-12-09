@@ -183,18 +183,18 @@ async function workflowMeta(token:string,id:string){
  return meta;
 }
 function workflowPublic(row:any,isAdmin:boolean,userId:string){
- return {config:row.config,pilot_status:isAdmin?row.pilot_status:undefined,next_run_at:isAdmin?row.next_run_at:undefined,last_error:isAdmin?row.last_error:undefined,last_result:isAdmin&&row.pilot_owner===userId?row.last_result:undefined};
+ return {config:{...row.config,pilot_focus:row.config.pilot_focus||"auto",pilot_tasks:row.config.pilot_tasks||["design","video","strategy","copy","analytics"]},pilot_scan:isAdmin&&row.pilot_status==="starting"&&row.pilot_scan?{started_at:row.pilot_scan.started_at,ends_at:row.pilot_scan.ends_at,round:row.pilot_scan.round,files:row.pilot_scan.files?.length||0,instagram_ready:!!row.pilot_scan.report}:undefined,pilot_status:isAdmin?row.pilot_status:undefined,next_run_at:isAdmin?row.next_run_at:undefined,last_error:isAdmin?row.last_error:undefined,last_result:isAdmin&&row.pilot_owner===userId?row.last_result:undefined};
 }
 async function workflowUpdate(admin:any,row:any,patch:Record<string,unknown>){
  const {data,error}=await admin.from(workflowTable).update({...patch,revision:Number(row.revision)+1,updated_at:new Date().toISOString()}).eq("id",1).eq("revision",row.revision).select("*").maybeSingle();
  if(error)throw Error("Não foi possível atualizar a configuração.");
  return data;
 }
-async function workflowPush(userId:string,runId:string){
+async function workflowPush(userId:string,runId:string,media:boolean){
  const appId=Deno.env.get("ONESIGNAL_APP_ID"),key=Deno.env.get("ONESIGNAL_REST_API_KEY");
  if(!appId||!key)return false;
  const url=new URL("/",Deno.env.get("APP_LOGIN_URL")||FALLBACK_ORIGIN);url.searchParams.set("tab","solmaria");
- try{const r=await fetch("https://api.onesignal.com/notifications",{method:"POST",headers:{Authorization:"Key "+key,"Content-Type":"application/json"},body:JSON.stringify({app_id:appId,target_channel:"push",include_aliases:{external_id:[userId]},headings:{en:"SolMar.IA: content ready",pt:"SolMar.IA: conteúdo pronto"},contents:{en:"Review the draft before posting.",pt:"O piloto automático criou conteúdo. Deseja publicar no Instagram? Confira a prévia."},web_url:url.toString(),data:{targetUrl:url.toString(),item_id:runId},idempotency_key:runId})});return r.ok;}catch{return false;}
+ try{const r=await fetch("https://api.onesignal.com/notifications",{method:"POST",headers:{Authorization:"Key "+key,"Content-Type":"application/json"},body:JSON.stringify({app_id:appId,target_channel:"push",include_aliases:{external_id:[userId]},headings:{en:"SolMar.IA: content ready",pt:"SolMar.IA: conteúdo pronto"},contents:{en:"Review the draft before posting.",pt:media?"O piloto automático criou conteúdo. Deseja publicar no Instagram? Confira a prévia.":"O piloto automático concluiu uma tarefa de Marketing. Confira o resultado."},web_url:url.toString(),data:{targetUrl:url.toString(),item_id:runId},idempotency_key:runId})});return r.ok;}catch{return false;}
 }
 async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:boolean,body:Record<string,unknown>,origin:string):Promise<Response|null>{
  const action=String(body.action||"");
@@ -229,7 +229,9 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   if(!["application/vnd.google-apps.presentation","application/vnd.openxmlformats-officedocument.presentationml.presentation","application/pdf"].includes(history.mimeType)||!["application/vnd.google-apps.document","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/pdf"].includes(brand.mimeType))return response(400,{error:"História deve ser uma apresentação/PDF e manual um documento/PDF."},origin);
   const enabled=data.pilot_enabled===true;
   if(enabled&&!dirs.length)return response(400,{error:"Adicione pelo menos um diretório de mídia para o piloto."},origin);
-  const next={inventory_folder:data.inventory_folder,marketing_folder:data.marketing_folder,history_file:data.history_file,brand_file:data.brand_file,media_directories:dirs,pilot_enabled:enabled,pilot_time:validPilotSchedule(schedule)?schedule.pilot_time:"",pilot_days:validPilotSchedule(schedule)?schedule.pilot_days:[],pilot_min_credits:minimum,pilot_brief:brief};
+  const focus=data.pilot_focus??"auto",tasks=data.pilot_tasks??["design","video","strategy","copy","analytics"];
+  if(!["auto","growth","dsb","engineering","backstage","institutional","sustainability","sponsors","store"].includes(focus)||!Array.isArray(tasks)||!tasks.length||tasks.some((t:any)=>!["design","video","strategy","copy","analytics"].includes(t)))return response(400,{error:"Selecione foco e atividades do piloto."},origin);
+  const next={pilot_focus:focus,pilot_tasks:[...new Set(tasks)],inventory_folder:data.inventory_folder,marketing_folder:data.marketing_folder,history_file:data.history_file,brand_file:data.brand_file,media_directories:dirs,pilot_enabled:enabled,pilot_time:validPilotSchedule(schedule)?schedule.pilot_time:"",pilot_days:validPilotSchedule(schedule)?schedule.pilot_days:[],pilot_min_credits:minimum,pilot_brief:brief};
   const saved=await workflowUpdate(admin,row,{config:next,pilot_owner:enabled?userId:row.pilot_owner,next_run_at:enabled?nextPilotRun(next,now):null});
   return saved?response(200,workflowPublic(saved,true,userId),origin):response(409,{error:"Configuração alterada em outra sessão. Recarregue."},origin);
  }
@@ -238,22 +240,31 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   if(!machine)return response(403,{error:"Agendador não autorizado."},origin);
   if(row.lease_until&&Date.parse(row.lease_until)>now)return response(200,{skip:true},origin);
   const pending=row.pilot_status==="pending"&&typeof row.job_token==="string"&&row.run_id;
-  if(row.pilot_status==="starting"&&!row.job_token){
-   await workflowUpdate(admin,row,{pilot_status:"error",lease_until:null,last_error:"A inicialização anterior não foi confirmada; não houve repetição automática.",job_token:null});
-   return response(200,{skip:true},origin);
+  const scanning=row.pilot_status==="starting"&&row.pilot_scan&&row.run_id;
+  if(row.pilot_status==="starting"&&!pending){
+   if(!scanning||row.pilot_scan.inflight){await workflowUpdate(admin,row,{pilot_status:"error",lease_until:null,pilot_scan:null,last_error:"Execução anterior interrompida; não repetida para evitar consumo duplicado."});return response(200,{skip:true},origin);}
+   if(!cfg.pilot_enabled){await workflowUpdate(admin,row,{pilot_status:"idle",lease_until:null,pilot_scan:null});return response(200,{skip:true},origin);}
+   if(Date.parse(row.pilot_scan.next_at)>now)return response(200,{skip:true},origin);
   }
-  if(!pending&&(!cfg.pilot_enabled||!pilotMatches(cfg,now)||!row.next_run_at||Date.parse(row.next_run_at)>now))return response(200,{skip:true},origin);
+  if(!pending&&!scanning&&(!cfg.pilot_enabled||!pilotMatches(cfg,now)||!row.next_run_at||Date.parse(row.next_run_at)>now))return response(200,{skip:true},origin);
   const patch:Record<string,unknown>={lease_until:new Date(now+12*60000).toISOString()};
-  if(!pending)Object.assign(patch,{run_id:crypto.randomUUID(),job_token:null,pilot_status:"starting",next_run_at:nextPilotRun(cfg,now),last_error:null});
+  if(!pending&&!scanning)Object.assign(patch,{run_id:crypto.randomUUID(),job_token:null,pilot_status:"starting",next_run_at:nextPilotRun(cfg,now),last_error:null,pilot_scan:{started_at:new Date(now).toISOString(),ends_at:new Date(now+30*60000).toISOString(),next_at:new Date(now).toISOString(),round:0,files:[],warnings:[],inflight:true}});
+  else if(scanning)patch.pilot_scan={...row.pilot_scan,inflight:true};
   const claimed=await workflowUpdate(admin,row,patch);
-  return claimed?response(200,{run_id:claimed.run_id,revision:claimed.revision,user_id:userId,job_token:claimed.job_token,config:claimed.config},origin):response(200,{skip:true},origin);
+  return claimed?response(200,{run_id:claimed.run_id,revision:claimed.revision,user_id:userId,job_token:claimed.job_token,config:claimed.config,pilot_scan:claimed.pilot_scan},origin):response(200,{skip:true},origin);
  }
  if(machine&&(row.run_id!==body.run_id||Number(row.revision)!==Number(body.revision)||!["starting","pending"].includes(row.pilot_status)))return response(409,{error:"Execução do piloto não está mais autorizada."},origin);
  if(action==="pilot_update"){
   if(!machine)return response(403,{error:"Agendador não autorizado."},origin);
   const state=body.state;
+  if(state==="scanning"){
+   if(row.pilot_status!=="starting"||!row.pilot_scan||!row.pilot_scan.inflight)return response(409,{error:"Varredura não autorizada."},origin);
+   const scan=body.scan as any;
+   if(!scan||!Array.isArray(scan.files)||scan.files.length>1200||!Array.isArray(scan.warnings)||scan.warnings.length>100||JSON.stringify(scan).length>900000||!Number.isFinite(Date.parse(scan.next_at))||!Number.isInteger(scan.round)||scan.round<0||scan.round>12)return response(400,{error:"Estado da varredura inválido."},origin);
+   const saved=await workflowUpdate(admin,row,{pilot_scan:{...scan,started_at:row.pilot_scan.started_at,ends_at:row.pilot_scan.ends_at,inflight:false},lease_until:null});return saved?response(200,{ok:true},origin):response(409,{error:"Varredura alterada."},origin);
+  }
   if(!["pending","ready","error"].includes(String(state)))return response(400,{error:"Estado inválido."},origin);
-  const patch:Record<string,unknown>={pilot_status:state,lease_until:null};
+  const patch:Record<string,unknown>={pilot_status:state,lease_until:null,pilot_scan:null};
   if(state==="pending"){
    if(typeof body.job_token!=="string"||body.job_token.length>12000)return response(400,{error:"Identificador inválido."},origin);
    patch.job_token=body.job_token;
@@ -272,7 +283,7 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   }
   const saved=await workflowUpdate(admin,row,patch);
   if(!saved)return response(409,{error:"Execução do piloto alterada."},origin);
-  const push=state==="ready"?await workflowPush(userId,String(row.run_id)):false;
+  const push=state==="ready"?await workflowPush(userId,String(row.run_id),(body.result as any)?.marketingMedia===true):false;
   return response(200,{ok:true,push_sent:push},origin);
  }
  const token=await getToken(admin);
