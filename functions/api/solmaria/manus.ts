@@ -28,8 +28,10 @@ async function verify(secret:string,token:unknown,user:string):Promise<Job>{
  return job;
 }
 export class ManusRateLimitError extends Error {}
+export class ManusConnectionError extends Error {}
 async function api(secret:string,path:string,body?:unknown){
- const response=await fetch("https://api.manus.ai/v2/"+path,{method:body===undefined?"GET":"POST",headers:{"x-manus-api-key":secret,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"manual"});
+ let response:Response;
+ try{response=await fetch("https://api.manus.ai/v2/"+path,{method:body===undefined?"GET":"POST",headers:{"x-manus-api-key":secret,"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"manual"});}catch{throw new ManusConnectionError("Falha temporária na comunicação com Manus ("+path.split("?")[0]+"). "+(body===undefined?"A consulta pode ser repetida.":"Não reenvie a operação antes de verificar a conta Manus."));}
  if(response.status>=300&&response.status<400)throw Error("A API Manus retornou um redirecionamento inesperado. Nenhuma credencial foi encaminhada.");
  const data=await response.json().catch(()=>({}));
  if(!response.ok||data.ok!==true){
@@ -96,7 +98,8 @@ export async function proxyManusUpload(secret:string,user:string,request:Pick<Re
  // Start PUT and pipe concurrently. FixedLengthStream enforces the exact byte count.
  const transfer=request.body.pipeTo(stream.writable);
  const send=fetch(upload.upload_url,{method:"PUT",body:stream.readable,redirect:"manual",credentials:"omit"});
- const [response]=await Promise.all([send,transfer]);
+ let response:Response;
+ try{[response]=await Promise.all([send,transfer]);}catch{throw new ManusConnectionError("Transferência interrompida ao enviar "+filename+" ("+(size/1048576).toFixed(1)+" MiB) para Manus. Verifique a conexão entre Drive, Cloudflare e Manus.");}
  if(!response.ok){await response.body?.cancel();throw Error("A Manus recusou o upload de "+filename+" (HTTP "+response.status+").");}
  await response.body?.cancel();
  await uploadedPart(secret,user,upload.upload_token);

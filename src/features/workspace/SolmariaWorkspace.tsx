@@ -312,21 +312,32 @@ export default function SolmariaWorkspace({
     const { data: { session } } = await client.auth.getSession();
     if (!session?.access_token) throw new Error("Sua sessão expirou. Entre novamente no Team Celeris.");
     const send = async (data: Record<string, unknown>) => {
-    const response = await fetch("/api/solmaria/agent", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + session.access_token,
-        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-        "x-supabase-url": import.meta.env.VITE_SUPABASE_URL,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(data),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(result.error || "A SolMar.IA não conseguiu preparar a tarefa."), { status: response.status });
-    return result;
+      const action=String(data.action||"");
+      const {data:{session:latest}}=await client.auth.getSession();
+      if(!latest?.access_token)throw Object.assign(new Error("Sua sessão expirou. Entre novamente no Team Celeris."),{status:401});
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),action==="manus_poll"?120000:240000);
+      let response:Response;
+      try {
+        response=await fetch("/api/solmaria/agent", {
+          method:"POST",headers:{Authorization:"Bearer "+latest.access_token,apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,"x-supabase-url":import.meta.env.VITE_SUPABASE_URL,"Content-Type":"application/json"},
+          body:JSON.stringify(data),signal:controller.signal
+        });
+        const result=await response.json().catch(()=>null);
+        if(!response.ok)throw Object.assign(new Error(result?.error||"Servidor SolMar.IA retornou HTTP "+response.status+" ("+action+")."),{status:response.status});
+        if(!result||typeof result!=="object")throw Object.assign(new Error("Resposta inválida do servidor SolMar.IA ("+action+")."),{status:502});
+        return result;
+      }catch(error){
+        if(typeof (error as {status?:number})?.status==="number")throw error;
+        throw Object.assign(new Error(action==="manus_poll"?"Conexão interrompida ao consultar a tarefa Manus.": "Falha de comunicação com a SolMar.IA ("+action+"). A solicitação pode ter chegado ao servidor; confira a tarefa na Manus antes de reenviar."),{status:503});
+      }finally{clearTimeout(timer);}
     };
-    const initial = await send(payload);
+    let initial;
+    try{initial=await send(payload);}catch(error){
+      // Never replay a task creation, approval or mutation when the result is uncertain.
+      if(!["workflow_settings","list_connectors","manus_usage","chat_files","status"].includes(String(payload.action))||![408,425,429,500,502,503,504,520,522,523,524].includes(Number((error as {status?:number})?.status)))throw error;
+      await new Promise(resolve=>setTimeout(resolve,1800));initial=await send(payload);
+    }
     if (!initial.pending) return initial;
     const run=++usageRun.current;
     setLastManusUsage({credits:null,status:"running"});
@@ -334,18 +345,20 @@ export default function SolmariaWorkspace({
     if (typeof token !== "string") throw new Error("Tarefa Manus inválida.");
     // Detect short completions sooner; reduce polling load for long-running jobs.
     const started = Date.now();
-    let backoff = 0;
-    while (Date.now() - started < 30 * 60 * 1000) {
+    let backoff = 0,failures=0;
+    while (Date.now() - started < 55 * 60 * 1000) {
       const elapsed = Date.now() - started;
       const interval = elapsed < 30000 ? 3000 : elapsed < 120000 ? 5000 : 8000;
       await new Promise(resolve => setTimeout(resolve, Math.max(interval, backoff) + Math.floor(Math.random() * 400)));
       let result;
       try {
         result = await send({ action: "manus_poll", job_token: token });
-        backoff = 0;
+        backoff = 0;failures=0;
       } catch (cause) {
-        if ((cause as {status?:number})?.status !== 429) throw cause;
-        // Retry only the read-only status request, never task creation or publishing.
+        const status=Number((cause as {status?:number})?.status);
+        if(![408,425,429,500,502,503,504,520,522,523,524].includes(status))throw cause;
+        // Poll the SAME signed job token. No repeated task creation or Instagram approval.
+        failures++;if(failures>8)throw Error("Não foi possível restabelecer a consulta à tarefa Manus após várias tentativas. Ela pode continuar em execução. Confira a conta Manus antes de reenviar.");
         backoff = Math.min(60000, Math.max(5000, backoff * 2));
         continue;
       }

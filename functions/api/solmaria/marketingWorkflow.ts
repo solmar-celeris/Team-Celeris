@@ -13,7 +13,7 @@ export async function officialMarketingLogo(){
  return {name:"Logo oficial SolMar Celeris.png",mime_type:"image/png",base64:btoa(binary)};
 }
 async function sourceAttachment(secret:string,user:string,source:Source,id:string,name:string){
- const r=await source(id);
+ let r:Response;try{r=await source(id);}catch{throw Error("Conexão interrompida ao ler "+name+" do Google Drive.");}
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(name+": "+(d.error||"Não foi possível ler a fonte (HTTP "+r.status+")."));}
  const mime=r.headers.get("content-type")?.split(";")[0]||"application/octet-stream",size=Number(r.headers.get("x-source-size"));
  if(!Number.isSafeInteger(size)||size<=0||size>MAX_UPLOAD||!r.body){await r.body?.cancel();throw Error("Tamanho inválido ou superior a 512 MiB: "+name);}
@@ -21,7 +21,8 @@ async function sourceAttachment(secret:string,user:string,source:Source,id:strin
  let originalName=name;
  try{const value=r.headers.get("x-source-name");if(value)originalName=decodeURIComponent(value);}catch{}
  const outputName=extension?cleanName(originalName.replace(/\.(?:pdf|pptx|docx)$/i,"")).slice(0,175)+extension:cleanName(originalName);
- const upload=await proxyManusUpload(secret,user,{body:r.body,headers:new Headers()},outputName,size,"drive");
+ let upload:Awaited<ReturnType<typeof proxyManusUpload>>;
+ try{upload=await proxyManusUpload(secret,user,{body:r.body,headers:new Headers()},outputName,size,"drive");}catch(e){throw Error("Falha na transferência de "+outputName+" ("+(size/1048576).toFixed(1)+" MiB): "+(e instanceof Error?e.message:"conexão interrompida"));}
  return {name:outputName,mime_type:mime,upload_token:upload.upload_token};
 }
 export async function prepareMarketingInputs(secret:string,user:string,call:Call,source:Source,mode:unknown,requested:unknown,attachments:unknown,message:string,options:{pilot?:boolean;previousSources?:string[];focus?:string;catalogSnapshot?:any}={}){

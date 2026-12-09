@@ -1,5 +1,5 @@
 import { archiveMarketingOutputs, prepareMarketingInputs } from "./marketingWorkflow";
-import { isPilotDraft, getMarketingMedia, ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, proxyManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { isPilotDraft, getMarketingMedia, ManusRateLimitError, ManusConnectionError, getManusBalance, getManusUsage, createManusUpload, proxyManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const BRAND_MANUAL="1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1";
@@ -572,7 +572,7 @@ export async function onRequestPost({request,env}:Ctx){
   return out({error:"Ação não suportada. Use uma tarefa automatizada."},400);
  }catch(e){
   const raw=e instanceof Error?e.message:"Falha ao processar.";
-  const status=e instanceof ManusRateLimitError?429:raw==="google_drive_not_connected"?409:raw==="google_reauthorization_required"?401:500;
-  return out({error:raw},status);
+  const status=e instanceof ManusRateLimitError?429:e instanceof ManusConnectionError?503:raw==="google_drive_not_connected"?409:raw==="google_reauthorization_required"?401:500;
+  return out({error:/^(failed to fetch|fetch failed|network error|network connection lost)$/i.test(raw)?"Falha de comunicação entre os serviços da SolMar.IA. Confira a conexão e a tarefa existente antes de reenviar.":raw},status);
  }
 }
