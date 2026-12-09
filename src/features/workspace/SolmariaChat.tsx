@@ -347,6 +347,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(!list)return;
   const incoming=Array.from(list);
   if(incoming.some(f=>f.size>512*1024*1024)){setError("A Manus aceita arquivos de até 512 MB.");return;}
+  if(selected?.documentType==="Ata de reunião"&&[...files,...incoming].filter(f=>["image/png","image/jpeg"].includes(f.type)).length>4){setError("O modelo Word da ata permite incorporar quatro fotos; envie imagens adicionais como ZIP para análise.");return;}
   if(selected?.documentType==="Ata de reunião"&&incoming.some(f=>["image/png","image/jpeg"].includes(f.type)&&f.size>5*1024*1024)){setError("Fotos incorporadas à ata Word ainda precisam ter até 5 MB. Outros anexos aceitam até 512 MB.");return;}
   if(files.length+incoming.length>MAX_ATTACHMENTS){setError("Anexe até "+MAX_ATTACHMENTS+" arquivos ou use um ZIP.");return;}
   setFiles(old=>[...old,...incoming]);if(instagramPromptReady&&incoming.some(f=>/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(f.name)))setDraft(old=>old.replace(/^Formato \(post, carrossel, story ou Reel\):[^\r\n]*/mi,"Formato (post, carrossel, story ou Reel): Reel"));setError("");if(attach.current)attach.current.value="";
@@ -357,6 +358,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(!text||voicePhaseRef.current!=="idle"||busyRef.current||locked||(selected&&!connected))return;
   if(text.length>50000){setError("A mensagem excede 50.000 caracteres. Revise o texto ou envie o material adicional como anexo.");return;}
   const chosen=selected;
+  if(chosen?.documentType==="Ata de reunião"&&files.filter(f=>["image/png","image/jpeg"].includes(f.type)).length>4){setError("O modelo Word da ata aceita quatro fotos incorporadas. Reúna as demais em ZIP como referência.");return;}
   const inventoryFiles=!marketingMode&&!chosen&&text.includes("1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi")&&/planilha|google sheets/i.test(text)&&/html/i.test(text);
   if(inventoryFiles&&(!isAdmin||!connected)){setError("Conecte o Drive institucional e utilize uma conta administradora para preparar os arquivos de inventário.");return;}
   if(inventoryFiles&&!window.confirm("Autoriza a consulta da pasta Financeiro / Inventário e do Manual de Identidade Visual para gerar os dois arquivos? O salvamento exigirá uma confirmação separada. Nenhuma publicação da planilha será feita."))return;

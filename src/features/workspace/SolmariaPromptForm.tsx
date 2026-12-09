@@ -15,7 +15,7 @@ const docx="application/vnd.openxmlformats-officedocument.wordprocessingml.docum
 const pptx="application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const auto="[identificar pelo material ou informar]";
 const instagramFormats=["Post","Carrossel","Story","Reel"];
-const hasVideo=(files:File[])=>files.some(f=>isArchive(f)||/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv|mpeg|mpg|3gp)$/i.test(f.name));
+const hasVideo=(files:File[])=>files.some(f=>/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv|mpeg|mpg|3gp)$/i.test(f.name));
 const FORMAT_LABEL="Formato (post, carrossel, story ou Reel)";
 const isLong=(label:string)=>label.startsWith("Campo do modelo — ")||["OBJETIVO","PROCEDIMENTOS","Destaques","Motivação","Informações adicionais","Alterações solicitadas","Tema ou cena","Estilo visual","Áudio ou narração","Material de referência","Legenda e hashtags","Mensagem principal","Orientações para a arte","Objetivo da edição","Cortes e ordem dos trechos","Legendas e textos","Transições e efeitos"].includes(label);
 const isDrive=(label:string)=>["Template (link)","Pasta de destino (link)","Documento a atualizar (link)"].includes(label);
@@ -161,6 +161,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
   if(!list)return;
   const next=Array.from(list);
   if(next.some(f=>f.size>512*1024*1024)){setError("A Manus aceita até 512 MB por arquivo.");return;}
+  if(ata&&[...activeFiles.current,...next].filter(f=>["image/png","image/jpeg"].includes(f.type)).length>4){setError("O modelo Word da ata permite incorporar quatro fotos. Para análise de outras imagens, envie um ZIP.");return;}
   if(ata&&next.some(f=>["image/png","image/jpeg"].includes(f.type)&&f.size>5*1024*1024)){setError("Fotos incorporadas à ata Word devem ter até 5 MB. Outros anexos aceitam até 512 MB.");return;}
   if(activeFiles.current.length+next.length>MAX_ATTACHMENTS){setError("Anexe até "+MAX_ATTACHMENTS+" arquivos ou use um ZIP.");return;}
   changeAttachments([...activeFiles.current,...next]);
@@ -209,7 +210,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    if(pop&&!/^\d{1,3}$/.test(versionDigits)){setError("Informe uma versão válida, por exemplo v01.");return;}
   }
   if(instagram){if(!connected){setError("Conecte o Drive para consultar o manual institucional.");return;}if(!instagramFormats.includes(fieldValue("Formato (post, carrossel, story ou Reel)"))||!fieldValue("Tema")){setError("Selecione o formato e informe o tema da publicação.");return;}}
-  if(videoEdit&&!hasVideo(attachments)){setError("Anexe pelo menos um vídeo original para editar.");return;}
+  if(videoEdit&&!hasVideo(attachments)&&!attachments.some(isArchive)){setError("Anexe um vídeo original ou um ZIP contendo vídeos para editar.");return;}
   if(videoEdit&&!fieldValue("Objetivo da edição")){setError("Informe o objetivo da edição.");return;}
   if(!instructions.trim()){setError("Informe as instruções da tarefa.");return;}
   const invalid=fields.find(f=>isDrive(f.label)&&f.value.trim()&&!validLink(f.value.trim()));
@@ -231,7 +232,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
     <small>Anexe até 30 arquivos, inclusive ZIP. Limite de 512 MB por arquivo no envio direto. {analyzesAttachments?"A IA analisa automaticamente os anexos para sugerir valores.":"O material será usado ao confirmar o envio no chat."}</small>
     <input ref={fileInput} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} onChange={e=>addFiles(e.target.files)}/>
     <button type="button" className="solmaria-task-secondary" disabled={attachments.length>=MAX_ATTACHMENTS} onClick={()=>fileInput.current?.click()}><Paperclip size={16}/> Adicionar arquivos</button>
-    {ata&&<><input ref={photoInput} type="file" hidden multiple accept="image/jpeg,image/png" onChange={e=>{const chosen=e.target.files;if(chosen&&Array.from(chosen).some(f=>!["image/jpeg","image/png"].includes(f.type))){setError("Selecione apenas imagens JPEG ou PNG.");return;}addFiles(chosen);e.target.value="";}}/><button type="button" className="solmaria-task-secondary" disabled={attachments.length>=MAX_ATTACHMENTS} onClick={()=>photoInput.current?.click()}><Paperclip size={16}/> Adicionar imagens à ata (opcional)</button><small>Imagens JPEG/PNG anexadas serão incluídas no Word como registro fotográfico; o limite de 30 anexos é compartilhado.</small></>}
+    {ata&&<><input ref={photoInput} type="file" hidden multiple accept="image/jpeg,image/png" onChange={e=>{const chosen=e.target.files;if(chosen&&Array.from(chosen).some(f=>!["image/jpeg","image/png"].includes(f.type))){setError("Selecione apenas imagens JPEG ou PNG.");return;}addFiles(chosen);e.target.value="";}}/><button type="button" className="solmaria-task-secondary" disabled={attachments.length>=MAX_ATTACHMENTS} onClick={()=>photoInput.current?.click()}><Paperclip size={16}/> Adicionar imagens à ata (opcional)</button><small>Imagens JPEG/PNG anexadas serão incluídas no Word como registro fotográfico; O modelo Word aceita até quatro fotos incorporadas; outros arquivos ou ZIP podem servir como referência dentro do limite de 30 anexos.</small></>}
     {attachments.map((f,i)=><div className="solmaria-task-attachment" key={f.name+i}><LocalAttachmentPreview file={f}/><small>{(f.size/1024/1024).toFixed(2)} MB</small><button type="button" aria-label={"Remover "+f.name} onClick={()=>changeAttachments(activeFiles.current.filter((_,j)=>i!==j))}><X size={15}/></button></div>)}
     {analyzesAttachments&&analysisMessage&&<div className="solmaria-prompt-analysis" role="status">{analysisState==="running"&&<LoaderCircle size={16} className="solmaria-task-spin"/>}<span>{analysisMessage}</span>{analysisState==="running"?<button type="button" className="solmaria-task-secondary" onClick={()=>{analysisVersion.current++;setAnalysisState("idle");setAnalysisMessage("Preenchimento automático interrompido. Você pode preencher manualmente.");}}>Ignorar análise</button>:analysisState==="error"&&attachments.length>0?<button type="button" className="solmaria-task-secondary" onClick={()=>void analyze(activeFiles.current)}>Tentar novamente</button>:null}</div>}
    </section>
