@@ -199,7 +199,7 @@ function publicPilot(job:any,userId:string){
  return {id:job.id,name:job.name,revision:job.revision,config:job.config,pilot_status:job.pilot_status,next_run_at:job.next_run_at,last_error:job.last_error,last_result:job.pilot_owner===userId?job.last_result:undefined,pilot_scan:job.pilot_status==="starting"&&job.pilot_scan?{started_at:job.pilot_scan.started_at,ends_at:job.pilot_scan.ends_at,round:job.pilot_scan.round,files:job.pilot_scan.files?.length||0,instagram_ready:!!job.pilot_scan.report}:undefined};
 }
 async function pilotList(admin:any,userId:string){
- const {data,error}=await admin.from(pilotTable).select("id,name,revision,config,pilot_owner,next_run_at,pilot_status,last_error,last_result,pilot_scan,updated_at").order("updated_at",{ascending:false});
+ const {data,error}=await admin.from(pilotTable).select("id,name,revision,config,pilot_owner,next_run_at,pilot_status,last_error,last_result,pilot_scan,updated_at").eq("legacy",false).order("updated_at",{ascending:false});
  if(error)throw Error("Não foi possível consultar os pilotos.");
  return (data||[]).map((job:any)=>publicPilot(job,userId));
 }
@@ -209,7 +209,7 @@ async function managePilots(admin:any,global:any,userId:string,body:Record<strin
  if(body.confirm!==true)return response(400,{error:"Confirme a alteração da programação."},origin);
  if(id&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))return response(400,{error:"Piloto inválido."},origin);
  let previous:any=null;
- if(id){const {data,error}=await admin.from(pilotTable).select("*").eq("id",id).maybeSingle();if(error||!data)return response(404,{error:"Piloto não encontrado."},origin);previous=data;if(Number(body.revision)!==Number(previous.revision))return response(409,{error:"O piloto mudou. Atualize o status antes de editar."},origin);}
+ if(id){const {data,error}=await admin.from(pilotTable).select("*").eq("id",id).eq("legacy",false).maybeSingle();if(error||!data)return response(404,{error:"Piloto não encontrado."},origin);previous=data;if(Number(body.revision)!==Number(previous.revision))return response(409,{error:"O piloto mudou. Atualize o status antes de editar."},origin);}
  const running=previous&&["starting","pending"].includes(previous.pilot_status);
  if(action==="pilot_delete"){
   if(!previous||running||previous.config.pilot_enabled===true)return response(409,{error:"Pause o piloto e aguarde a execução terminar antes de excluir."},origin);
@@ -239,7 +239,7 @@ async function managePilots(admin:any,global:any,userId:string,body:Record<strin
  const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  if(focus==="tbt"&&!sources.some((d:any)=>/eventos.*competic/.test(norm(d.label)))||focus==="history"&&!sources.some((d:any)=>/acervo historico/.test(norm(d.label))))return response(400,{error:"Selecione Eventos e Competições para TBT ou Acervo histórico para História."},origin);
  if(enabled&&body.confirm_pilot!==true)return response(400,{error:"Autorize o consumo recorrente de Célis e consulta ao Instagram e Drive."},origin);
- if(!previous){const {count,error}=await admin.from(pilotTable).select("id",{count:"exact",head:true});if(error||Number(count)>=30)return response(409,{error:"Limite de 30 pilotos atingido."},origin);}
+ if(!previous){const {count,error}=await admin.from(pilotTable).select("id",{count:"exact",head:true}).eq("legacy",false);if(error||Number(count)>=30)return response(409,{error:"Limite de 30 pilotos atingido."},origin);}
  const config={...schedule,pilot_enabled:enabled,pilot_focus:focus,pilot_tasks:tasks,pilot_format:format,pilot_min_credits:minimum,pilot_brief:brief,directory_ids:dirs};
  const patch={name,config,next_run_at:enabled?nextPilotRun(config,Date.now()):null,updated_at:new Date().toISOString()};
  const query=previous?admin.from(pilotTable).update({...patch,revision:Number(previous.revision)+1,pilot_owner:enabled?userId:previous.pilot_owner}).eq("id",id).eq("revision",previous.revision):admin.from(pilotTable).insert({...patch,pilot_owner:userId});
