@@ -198,7 +198,7 @@ async function workflowPush(userId:string,runId:string,media:boolean){
 }
 async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:boolean,body:Record<string,unknown>,origin:string):Promise<Response|null>{
  const action=String(body.action||"");
- if(!["workflow_settings","save_workflow_settings","pilot_run_now","pilot_claim","pilot_update","marketing_catalog","marketing_source","marketing_upload_session"].includes(action))return null;
+ if(!["workflow_settings","save_workflow_settings","pilot_run_now","pilot_claim","pilot_update","marketing_catalog","marketing_source","marketing_upload_session","marketing_find_events"].includes(action))return null;
  const row=await workflowRow(admin),cfg=row.config,now=Date.now();
  if(action==="workflow_settings")return response(200,workflowPublic(row,isAdmin,userId),origin);
  if(action==="save_workflow_settings"){
@@ -230,7 +230,7 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   const enabled=data.pilot_enabled===true;
   if(enabled&&!dirs.length)return response(400,{error:"Adicione pelo menos um diretório de mídia para o piloto."},origin);
   const focus=data.pilot_focus??"auto",tasks=data.pilot_tasks??["design","video","strategy","copy","analytics"];
-  if(!["auto","growth","dsb","engineering","backstage","institutional","sustainability","sponsors","store"].includes(focus)||!Array.isArray(tasks)||!tasks.length||tasks.some((t:any)=>!["design","video","strategy","copy","analytics"].includes(t)))return response(400,{error:"Selecione foco e atividades do piloto."},origin);
+  if(!["auto","growth","dsb","engineering","backstage","institutional","history","tbt","sustainability","sponsors","store"].includes(focus)||!Array.isArray(tasks)||!tasks.length||tasks.some((t:any)=>!["design","video","strategy","copy","analytics"].includes(t)))return response(400,{error:"Selecione foco e atividades do piloto."},origin);
   const next={pilot_focus:focus,pilot_tasks:[...new Set(tasks)],inventory_folder:data.inventory_folder,marketing_folder:data.marketing_folder,history_file:data.history_file,brand_file:data.brand_file,media_directories:dirs,pilot_enabled:enabled,pilot_time:validPilotSchedule(schedule)?schedule.pilot_time:"",pilot_days:validPilotSchedule(schedule)?schedule.pilot_days:[],pilot_min_credits:minimum,pilot_brief:brief};
   const saved=await workflowUpdate(admin,row,{config:next,pilot_owner:enabled?userId:row.pilot_owner,next_run_at:enabled?nextPilotRun(next,now):null});
   return saved?response(200,workflowPublic(saved,true,userId),origin):response(409,{error:"Configuração alterada em outra sessão. Recarregue."},origin);
@@ -287,26 +287,49 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   return response(200,{ok:true,push_sent:push},origin);
  }
  const token=await getToken(admin);
+ const normalized=(v:unknown)=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const isEvents=(v:unknown)=>/eventos.*competic/.test(normalized(v));
+ if(action==="marketing_find_events"){
+  if(!isAdmin||machine)return response(403,{error:"Somente administradores podem localizar novas fontes."},origin);
+  const q="trashed=false and mimeType='application/vnd.google-apps.folder' and (name contains 'Eventos' or name contains 'eventos')";
+  let page="",matches:any[]=[];
+  for(let i=0;i<5;i++){
+   const result=await (await google(token,"https://www.googleapis.com/drive/v3/files?"+new URLSearchParams({q,fields:"nextPageToken,files(id,name,webViewLink)",pageSize:"100",supportsAllDrives:"true",includeItemsFromAllDrives:"true",...(page?{pageToken:page}:{})}))).json();
+   matches.push(...(result.files||[]).filter((f:any)=>isEvents(f.name)&&workflowId(f.id)).map((f:any)=>({id:f.id,label:f.name,url:f.webViewLink||"https://drive.google.com/drive/folders/"+f.id})));
+   page=result.nextPageToken||"";if(!page)break;
+  }
+  return response(200,{folders:matches.slice(0,30),partial:!!page},origin);
+ }
  if(action==="marketing_catalog"){
   const allowed=Array.isArray(cfg.media_directories)?cfg.media_directories:[];
-  const ids=Array.isArray(body.directory_ids)?body.directory_ids:allowed.map((d:any)=>d.id);
+  const theme=body.theme==="tbt"?"tbt":body.theme==="history"?"history":"";
+  const themed=theme==="tbt"?allowed.filter((d:any)=>isEvents(d.label)):theme==="history"?allowed.filter((d:any)=>/acervo historico/.test(normalized(d.label))):allowed;
+  if(theme&&!themed.length)return response(409,{error:theme==="tbt"?"Cadastre Eventos e Competições nas Configurações de Marketing antes de criar um TBT.":"Cadastre o Acervo histórico."},origin);
+  const ids=theme?themed.map((d:any)=>d.id):Array.isArray(body.directory_ids)?body.directory_ids:allowed.map((d:any)=>d.id);
   if(ids.length>12||ids.some(id=>!allowed.some((d:any)=>d.id===id)))return response(400,{error:"Diretório de mídia não autorizado."},origin);
   const directories=allowed.filter((d:any)=>ids.includes(d.id)),files:any[]=[],warnings:string[]=[];
   let visited=0;
   for(const directory of directories){
-   const queue=[{id:directory.id,depth:0}];let count=0;
-   while(queue.length&&visited<30&&count<50){
+   const queue=[{id:directory.id,depth:0,path:directory.label}];let count=0;
+   const maxFolders=theme?48:30,maxFiles=theme?300:50;
+   while(queue.length&&visited<maxFolders&&count<maxFiles){
     const folder=queue.shift()!;visited++;
     try{
      const q="'"+folder.id+"' in parents and trashed=false";
-     const result=await (await google(token,"https://www.googleapis.com/drive/v3/files?"+new URLSearchParams({q,fields:"nextPageToken,files(id,name,mimeType,size,modifiedTime,parents)",orderBy:"modifiedTime desc",pageSize:"100",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json();
-     for(const f of result.files||[]){
-      if(f.mimeType==="application/vnd.google-apps.folder"&&folder.depth<2&&queue.length<8)queue.push({id:f.id,depth:folder.depth+1});
-      if(/^(image|video)\//.test(f.mimeType)&&count<50){files.push({...f,source_id:directory.id,source_label:directory.label});count++;}
+     let page="";
+     for(let p=0;p<(theme?4:1)&&count<maxFiles;p++){
+      const params=new URLSearchParams({q,fields:"nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,imageMediaMetadata(time),parents)",orderBy:theme?"folder,createdTime asc":"modifiedTime desc",pageSize:"100",supportsAllDrives:"true",includeItemsFromAllDrives:"true",...(page?{pageToken:page}:{})});
+      const result=await (await google(token,"https://www.googleapis.com/drive/v3/files?"+params)).json();
+      for(const f of result.files||[]){
+       if(f.mimeType==="application/vnd.google-apps.folder"&&folder.depth<(theme?5:2)&&queue.length<(theme?48:8))queue.push({id:f.id,depth:folder.depth+1,path:(folder.path+"/"+f.name).slice(0,600)});
+       if(/^(image|video)\//.test(f.mimeType)&&count<maxFiles){files.push({...f,source_id:directory.id,source_label:directory.label,folder_path:folder.path});count++;}
+      }
+      page=result.nextPageToken||"";if(!page)break;
      }
-     if(result.nextPageToken)warnings.push(directory.label+": catálogo limitado às primeiras páginas.");
+     if(page)warnings.push(directory.label+": catálogo parcial; limite de páginas.");
     }catch{warnings.push(directory.label+": parte do diretório não pôde ser consultada.");}
    }
+   if(queue.length)warnings.push(directory.label+": catálogo parcial; limite de subpastas ou mídias.");
   }
   return response(200,{files,history_file:cfg.history_file,brand_file:cfg.brand_file,warnings},origin);
  }

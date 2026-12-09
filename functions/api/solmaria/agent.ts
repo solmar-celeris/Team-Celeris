@@ -193,6 +193,7 @@ export async function onRequestPost({request,env}:Ctx){
    return out(await proxyManusUpload(env.MANUS_API_KEY,identity.id,request,filename,size));
   }
   if(body.action==="workflow_settings")return out(await callDrive(base,auth,key,"workflow_settings"));
+  if(body.action==="marketing_find_events"){if(status.can_manage!==true)return out({error:"Somente administradores podem localizar pastas."},403);return out(await callDrive(base,auth,key,"marketing_find_events"));}
   if(body.action==="save_workflow_settings"||body.action==="pilot_run_now"){
    if(status.can_manage!==true)return out({error:"Somente administradores podem alterar as configurações."},403);
    return out(await callDrive(base,auth,key,body.action,{config:body.config,confirm:body.confirm===true,confirm_pilot:body.confirm_pilot===true}));

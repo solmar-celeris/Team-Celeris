@@ -30,8 +30,8 @@ export async function prepareMarketingInputs(secret:string,user:string,call:Call
  if(supplied.length>30)throw Error("Envie até 30 anexos por tarefa.");
  const directoryIds=Array.isArray(requested)?requested:undefined;
  const brief=(message.match(/(?:^|\n)Briefing:\s*([^\n]+)/i)?.[1]||message.split(/\nFoco:/i)[0]).slice(0,5000);
- const tbt=/\b(tbt|throwback|retrospectiva)\b/i.test(brief)||/\nFoco:\s*TBT\b/i.test(message);
- const history=!tbt&&(/\b(hist[oó]ria|trajet[oó]ria|acervo hist[oó]rico)\b/i.test(brief)||/\nFoco:\s*Hist[oó]ria\b/i.test(message));
+ const tbt=options.focus==="tbt"||/\b(tbt|throwback|retrospectiva)\b/i.test(brief)||/\nFoco:\s*TBT\b/i.test(message);
+ const history=!tbt&&(options.focus==="history"||/\b(hist[oó]ria|trajet[oó]ria|acervo hist[oó]rico)\b/i.test(brief)||/\nFoco:\s*Hist[oó]ria\b/i.test(message));
  const theme=tbt?"tbt":history?"history":"";
  const fast=!options.pilot&&/\nVelocidade de produ[cç][aã]o:\s*R[aá]pido/i.test(message);
  const data=theme?await call("marketing_catalog",{theme}):options.catalogSnapshot??await call("marketing_catalog",directoryIds?{directory_ids:directoryIds}:{});
