@@ -150,6 +150,189 @@ async function handleCallback(request: Request, admin: ReturnType<typeof createC
   }
 }
 
+
+const workflowId=(value:unknown):value is string=>typeof value==="string"&&/^[A-Za-z0-9_-]{20,200}$/.test(value);
+const workflowTable="solmaria_workflow_settings";
+const workflowMachineActions=new Set(["pilot_claim","pilot_update","marketing_catalog","marketing_source","marketing_upload_session"]);
+async function workflowRow(admin:any){
+ const {data,error}=await admin.from(workflowTable).select("*").eq("id",1).single();
+ if(error||!data)throw Error("Configurações da SolMar.IA indisponíveis.");
+ return data;
+}
+async function workflowMeta(token:string,id:string){
+ if(!workflowId(id))throw Error("Identificador de Drive inválido.");
+ const meta=await (await google(token,"https://www.googleapis.com/drive/v3/files/"+id+"?fields=id,name,mimeType,parents,size,modifiedTime,trashed,webViewLink&supportsAllDrives=true")).json();
+ if(meta.trashed)throw Error("Item do Drive está na lixeira.");
+ return meta;
+}
+function workflowPublic(row:any,isAdmin:boolean,userId:string){
+ return {config:row.config,pilot_status:isAdmin?row.pilot_status:undefined,next_run_at:isAdmin?row.next_run_at:undefined,last_error:isAdmin?row.last_error:undefined,last_result:isAdmin&&row.pilot_owner===userId?row.last_result:undefined};
+}
+async function workflowUpdate(admin:any,row:any,patch:Record<string,unknown>){
+ const {data,error}=await admin.from(workflowTable).update({...patch,revision:Number(row.revision)+1,updated_at:new Date().toISOString()}).eq("id",1).eq("revision",row.revision).select("*").maybeSingle();
+ if(error)throw Error("Não foi possível atualizar a configuração.");
+ return data;
+}
+async function workflowPush(userId:string,runId:string){
+ const appId=Deno.env.get("ONESIGNAL_APP_ID"),key=Deno.env.get("ONESIGNAL_REST_API_KEY");
+ if(!appId||!key)return false;
+ const url=new URL("/",Deno.env.get("APP_LOGIN_URL")||FALLBACK_ORIGIN);url.searchParams.set("tab","solmaria");
+ try{const r=await fetch("https://api.onesignal.com/notifications",{method:"POST",headers:{Authorization:"Key "+key,"Content-Type":"application/json"},body:JSON.stringify({app_id:appId,target_channel:"push",include_aliases:{external_id:[userId]},headings:{en:"SolMar.IA: content ready",pt:"SolMar.IA: conteúdo pronto"},contents:{en:"Review the draft before posting.",pt:"O piloto automático criou conteúdo. Deseja publicar no Instagram? Confira a prévia."},web_url:url.toString(),data:{targetUrl:url.toString(),item_id:runId},idempotency_key:runId})});return r.ok;}catch{return false;}
+}
+async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:boolean,body:Record<string,unknown>,origin:string):Promise<Response|null>{
+ const action=String(body.action||"");
+ if(!["workflow_settings","save_workflow_settings","pilot_run_now","pilot_claim","pilot_update","marketing_catalog","marketing_source","marketing_upload_session"].includes(action))return null;
+ const row=await workflowRow(admin),cfg=row.config,now=Date.now();
+ if(action==="workflow_settings")return response(200,workflowPublic(row,isAdmin,userId),origin);
+ if(action==="save_workflow_settings"){
+  if(!isAdmin||machine)return response(403,{error:"Somente administradores podem alterar as configurações."},origin);
+  if(body.confirm!==true)return response(400,{error:"Confirme as alterações."},origin);
+  const data=body.config as any;
+  if(!data||!workflowId(data.inventory_folder)||!workflowId(data.marketing_folder)||!workflowId(data.history_file)||!workflowId(data.brand_file)||!Array.isArray(data.media_directories)||data.media_directories.length>12)return response(400,{error:"Informe links válidos de pastas e documentos."},origin);
+  const dirs=data.media_directories.map((d:any)=>({id:d?.id,label:typeof d?.label==="string"?d.label.trim().slice(0,100):""}));
+  if(dirs.some((d:any)=>!workflowId(d.id)||!d.label)||new Set(dirs.map((d:any)=>d.id)).size!==dirs.length||new Set([data.inventory_folder,data.marketing_folder,...dirs.map((d:any)=>d.id)]).size!==dirs.length+2)return response(400,{error:"Os diretórios de mídia devem ser únicos e diferentes das pastas de saída."},origin);
+  const interval=Number(data.pilot_interval_hours),minimum=Number(data.pilot_min_credits),brief=typeof data.pilot_brief==="string"?data.pilot_brief.trim().slice(0,4000):"";
+  if(![24,48,72,168].includes(interval)||!Number.isSafeInteger(minimum)||minimum<0||minimum>100000||!brief)return response(400,{error:"Configure intervalo, saldo mínimo e instruções válidos."},origin);
+  if(["starting","pending"].includes(row.pilot_status)){
+   // Allow emergency pause without altering the active job's sources or lease.
+   if(data.pilot_enabled===false&&cfg.pilot_enabled===true){
+    const {error}=await admin.from(workflowTable).update({config:{...cfg,pilot_enabled:false},updated_at:new Date().toISOString()}).eq("id",1).eq("revision",row.revision);
+    if(error)throw Error("Não foi possível pausar o piloto.");
+    return response(200,{...workflowPublic(row,true,userId),config:{...cfg,pilot_enabled:false},message:"Piloto pausado; a tarefa em andamento ainda poderá terminar."},origin);
+   }
+   return response(409,{error:"Aguarde a tarefa do piloto terminar antes de alterar as fontes."},origin);
+  }
+  if(data.pilot_enabled===true&&body.confirm_pilot!==true&&!cfg.pilot_enabled)return response(400,{error:"Autorize o consumo recorrente de Célis antes de ativar."},origin);
+  const token=await getToken(admin);
+  for(const id of [data.inventory_folder,data.marketing_folder,...dirs.map((d:any)=>d.id)]){
+   const meta=await workflowMeta(token,id);if(meta.mimeType!=="application/vnd.google-apps.folder")return response(400,{error:"O item "+meta.name+" não é uma pasta."},origin);
+  }
+  const history=await workflowMeta(token,data.history_file),brand=await workflowMeta(token,data.brand_file);
+  if(!["application/vnd.google-apps.presentation","application/vnd.openxmlformats-officedocument.presentationml.presentation","application/pdf"].includes(history.mimeType)||!["application/vnd.google-apps.document","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/pdf"].includes(brand.mimeType))return response(400,{error:"História deve ser uma apresentação/PDF e manual um documento/PDF."},origin);
+  const enabled=data.pilot_enabled===true;
+  if(enabled&&!dirs.length)return response(400,{error:"Adicione pelo menos um diretório de mídia para o piloto."},origin);
+  const next={inventory_folder:data.inventory_folder,marketing_folder:data.marketing_folder,history_file:data.history_file,brand_file:data.brand_file,media_directories:dirs,pilot_enabled:enabled,pilot_interval_hours:interval,pilot_min_credits:minimum,pilot_brief:brief};
+  const saved=await workflowUpdate(admin,row,{config:next,pilot_owner:enabled?userId:row.pilot_owner,next_run_at:enabled?(!cfg.pilot_enabled?new Date(now+interval*3600000).toISOString():row.next_run_at||new Date(now+interval*3600000).toISOString()):null});
+  return saved?response(200,workflowPublic(saved,true,userId),origin):response(409,{error:"Configuração alterada em outra sessão. Recarregue."},origin);
+ }
+ if(action==="pilot_run_now"){
+  if(machine||!isAdmin||row.pilot_owner!==userId||!cfg.pilot_enabled||body.confirm!==true)return response(403,{error:"Ative o piloto nesta conta e confirme a geração."},origin);
+  if(["starting","pending"].includes(row.pilot_status))return response(409,{error:"Já existe uma tarefa em andamento."},origin);
+  // Manual trigger is still subject to scheduler lease and minimum balance.
+  const saved=await workflowUpdate(admin,row,{next_run_at:new Date().toISOString()});
+  return saved?response(200,{queued:true},origin):response(409,{error:"Outra sessão alterou o piloto."},origin);
+ }
+ if(action==="pilot_claim"){
+  if(!machine)return response(403,{error:"Agendador não autorizado."},origin);
+  if(row.lease_until&&Date.parse(row.lease_until)>now)return response(200,{skip:true},origin);
+  const pending=row.pilot_status==="pending"&&typeof row.job_token==="string"&&row.run_id;
+  if(row.pilot_status==="starting"&&!row.job_token){
+   await workflowUpdate(admin,row,{pilot_status:"error",lease_until:null,last_error:"A inicialização anterior não foi confirmada; não houve repetição automática.",job_token:null});
+   return response(200,{skip:true},origin);
+  }
+  if(!pending&&(!cfg.pilot_enabled||!row.next_run_at||Date.parse(row.next_run_at)>now))return response(200,{skip:true},origin);
+  const patch:Record<string,unknown>={lease_until:new Date(now+12*60000).toISOString()};
+  if(!pending)Object.assign(patch,{run_id:crypto.randomUUID(),job_token:null,pilot_status:"starting",next_run_at:new Date(now+Number(cfg.pilot_interval_hours)*3600000).toISOString(),last_error:null});
+  const claimed=await workflowUpdate(admin,row,patch);
+  return claimed?response(200,{run_id:claimed.run_id,revision:claimed.revision,user_id:userId,job_token:claimed.job_token,config:claimed.config},origin):response(200,{skip:true},origin);
+ }
+ if(machine&&(row.run_id!==body.run_id||Number(row.revision)!==Number(body.revision)||!["starting","pending"].includes(row.pilot_status)))return response(409,{error:"Execução do piloto não está mais autorizada."},origin);
+ if(action==="pilot_update"){
+  if(!machine)return response(403,{error:"Agendador não autorizado."},origin);
+  const state=body.state;
+  if(!["pending","ready","error"].includes(String(state)))return response(400,{error:"Estado inválido."},origin);
+  const patch:Record<string,unknown>={pilot_status:state,lease_until:null};
+  if(state==="pending"){
+   if(typeof body.job_token!=="string"||body.job_token.length>12000)return response(400,{error:"Identificador inválido."},origin);
+   patch.job_token=body.job_token;
+  }else{
+   patch.job_token=null;
+   if(state==="error")patch.last_error=String(body.message||"Falha no piloto.").slice(0,500);
+   if(state==="ready"){
+    const result=body.result as any;
+    if(!result||typeof result.reply!=="string"||typeof result.artifact_token!=="string"||!Array.isArray(result.saved)||!result.saved.length)return response(400,{error:"Conteúdo ou arquivamento incompleto."},origin);
+    const conversation={id:row.run_id,user_id:userId,title:"Piloto automático · "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo"}).format(new Date()),workflow_type:"marketing",messages:[{role:"user",content:"Piloto automático — criar conteúdo com o acervo institucional."},{role:"assistant",content:result.reply.slice(0,30000),artifactToken:result.artifact_token,marketingMedia:result.marketingMedia===true,marketingOutput:true,marketingSaved:result.saved,credits:typeof result.credits==="number"?result.credits:null}],updated_at:new Date().toISOString()};
+    const {error}=await admin.from("solmaria_conversations").upsert(conversation,{onConflict:"id",ignoreDuplicates:true});
+    if(error)throw Error("Não foi possível registrar o conteúdo do piloto no histórico.");
+    patch.last_result={conversation_id:row.run_id,created_at:new Date().toISOString(),saved_count:result.saved.length};
+    patch.last_error=null;
+   }
+  }
+  const saved=await workflowUpdate(admin,row,patch);
+  if(!saved)return response(409,{error:"Execução do piloto alterada."},origin);
+  const push=state==="ready"?await workflowPush(userId,String(row.run_id)):false;
+  return response(200,{ok:true,push_sent:push},origin);
+ }
+ const token=await getToken(admin);
+ if(action==="marketing_catalog"){
+  const allowed=Array.isArray(cfg.media_directories)?cfg.media_directories:[];
+  const ids=Array.isArray(body.directory_ids)?body.directory_ids:allowed.map((d:any)=>d.id);
+  if(ids.length>12||ids.some(id=>!allowed.some((d:any)=>d.id===id)))return response(400,{error:"Diretório de mídia não autorizado."},origin);
+  const directories=allowed.filter((d:any)=>ids.includes(d.id)),files:any[]=[],warnings:string[]=[];
+  let visited=0;
+  for(const directory of directories){
+   const queue=[{id:directory.id,depth:0}];let count=0;
+   while(queue.length&&visited<30&&count<50){
+    const folder=queue.shift()!;visited++;
+    try{
+     const q="'"+folder.id+"' in parents and trashed=false";
+     const result=await (await google(token,"https://www.googleapis.com/drive/v3/files?"+new URLSearchParams({q,fields:"nextPageToken,files(id,name,mimeType,size,modifiedTime,parents)",orderBy:"modifiedTime desc",pageSize:"100",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json();
+     for(const f of result.files||[]){
+      if(f.mimeType==="application/vnd.google-apps.folder"&&folder.depth<2&&queue.length<8)queue.push({id:f.id,depth:folder.depth+1});
+      if(/^(image|video)\//.test(f.mimeType)&&count<50){files.push({...f,source_id:directory.id,source_label:directory.label});count++;}
+     }
+     if(result.nextPageToken)warnings.push(directory.label+": catálogo limitado às primeiras páginas.");
+    }catch{warnings.push(directory.label+": parte do diretório não pôde ser consultada.");}
+   }
+  }
+  return response(200,{files,history_file:cfg.history_file,brand_file:cfg.brand_file,warnings},origin);
+ }
+ if(action==="marketing_source"){
+  const id=body.file_id;if(!workflowId(id))return response(400,{error:"Referência inválida."},origin);
+  const meta=await workflowMeta(token,id),reference=id===cfg.history_file||id===cfg.brand_file;
+  if(!reference){
+   if(!/^(image|video)\//.test(meta.mimeType))return response(415,{error:"Formato de mídia não autorizado."},origin);
+   const roots=new Set<string>((cfg.media_directories||[]).map((d:any)=>d.id));
+   let parents:string[]=meta.parents||[],allowed=false;const visited=new Set<string>();
+   for(let depth=0;depth<6&&!allowed&&parents.length;depth++){
+    if(parents.some(p=>roots.has(p))){allowed=true;break;}
+    const next:string[]=[];for(const parent of parents.slice(0,6)){if(visited.has(parent))continue;visited.add(parent);const p=await workflowMeta(token,parent);next.push(...(p.parents||[]));}parents=next;
+   }
+   if(!allowed)return response(403,{error:"Mídia fora dos diretórios cadastrados."},origin);
+  }
+  const exported=["application/vnd.google-apps.presentation","application/vnd.google-apps.document"].includes(meta.mimeType);
+  const mime=exported?"application/pdf":meta.mimeType;
+  const url="https://www.googleapis.com/drive/v3/files/"+id+(exported?"/export?mimeType=application%2Fpdf":"?alt=media&supportsAllDrives=true");
+  const limit=reference?10*1024*1024:90*1024*1024;
+  if(!exported&&Number(meta.size)>limit)return response(413,{error:"Arquivo de referência excede o limite de transferência."},origin);
+  const raw=await google(token,url);
+  if(exported||!Number(meta.size)){
+   const reader=raw.body?.getReader();if(!reader)throw Error("Fonte vazia.");
+   const chunks:Uint8Array[]=[];let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error("Fonte excede o limite de leitura.");}chunks.push(value);}
+   if(!total)throw Error("Fonte vazia.");
+   return new Response(new Blob(chunks.map(x=>new Uint8Array(x))),{headers:{"Content-Type":mime,"X-Source-Size":String(total),"Cache-Control":"no-store"}});
+  }
+  if(!raw.body||Number(meta.size)<1)throw Error("Fonte vazia.");
+  return new Response(raw.body,{headers:{"Content-Type":mime,"X-Source-Size":String(meta.size),"Cache-Control":"no-store"}});
+ }
+ if(action==="marketing_upload_session"){
+  const name=typeof body.name==="string"?body.name.trim().replace(/[\\/\x00-\x1f]/g,"_").slice(0,180):"";
+  const mime=typeof body.mime==="string"?body.mime:"",size=Number(body.size),key=typeof body.file_key==="string"?body.file_key:"";
+  if(!name||!/\.(?:png|jpe?g|webp|gif|mp4|mov|m4v|webm|mp3|wav|srt|vtt|txt|md|csv|pdf|docx|pptx|xlsx|zip|svg|html)$/i.test(name)||!/^[\w.+-]+\/[\w.+-]+$/.test(mime)||!Number.isSafeInteger(size)||size<1||size>512*1024*1024||!key||key.length>400)return response(400,{error:"Arquivo de saída inválido ou não suportado."},origin);
+  const folderId=cfg.marketing_folder;if(!workflowId(folderId))throw Error("Pasta de saída inválida.");
+  const meta=await workflowMeta(token,folderId);if(meta.mimeType!=="application/vnd.google-apps.folder")throw Error("Destino de Marketing não é uma pasta.");
+  const digest=await hash(userId+":"+key);
+  const q="'"+folderId+"' in parents and trashed=false and appProperties has { key='solmaria_key' and value='"+digest+"' }";
+  const existing=await (await google(token,"https://www.googleapis.com/drive/v3/files?"+new URLSearchParams({q,fields:"files(id,name,webViewLink),nextPageToken",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json();
+  if(existing.files?.length)return response(200,{file:existing.files[0],existing:true},origin);
+  const r=await google(token,"https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink",{method:"POST",headers:{"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mime,"X-Upload-Content-Length":String(size)},body:JSON.stringify({name,parents:[folderId],mimeType:mime,appProperties:{solmaria_key:digest}})});
+  const location=r.headers.get("Location");if(!location)throw Error("Drive não retornou sessão de upload.");
+  const parsed=new URL(location);if(parsed.protocol!=="https:"||!["www.googleapis.com","upload.googleapis.com"].includes(parsed.hostname))throw Error("Sessão de upload inválida.");
+  return response(200,{upload_url:location},origin);
+ }
+ return null;
+}
+
 Deno.serve(async (request) => {
   const projectUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -169,15 +352,29 @@ Deno.serve(async (request) => {
   if (!authorization?.startsWith("Bearer ")) return response(401, { error: "unauthorized" }, origin);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return response(400, { error: "invalid_json" }, origin); }
-  const userClient = createClient(projectUrl, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
-  const { data: { user } } = await userClient.auth.getUser();
-  if (!user) return response(401, { error: "unauthorized" }, origin);
   const admin = createClient(projectUrl, serviceKey, { auth: { persistSession: false } });
-  const { data: profile } = await admin.from("profiles").select("status,role").eq("user_id", user.id).maybeSingle();
-  if (profile?.status !== "active") return response(403, { error: "active_member_required" }, origin);
-  const isAdmin = profile.role === "admin";
+  const machine=body.scheduler===true;
+  let user:{id:string};
+  if(machine){
+    if(!workflowMachineActions.has(String(body.action))||!/^Bearer [a-f0-9]{64}$/.test(authorization))return response(403,{error:"scheduler_unauthorized"},origin);
+    const {data:row,error}=await admin.from(workflowTable).select("pilot_owner").eq("id",1).eq("scheduler_secret",authorization.slice(7)).maybeSingle();
+    if(error||!row)return response(403,{error:"scheduler_unauthorized"},origin);
+    if(!row.pilot_owner)return response(200,{skip:true},origin);
+    user={id:row.pilot_owner};
+  }else{
+    const userClient=createClient(projectUrl,anonKey,{global:{headers:{Authorization:authorization}},auth:{persistSession:false}});
+    const {data:{user:authenticated}}=await userClient.auth.getUser();
+    if(!authenticated)return response(401,{error:"unauthorized"},origin);
+    user=authenticated;
+  }
+  const {data:profile}=await admin.from("profiles").select("status,role").eq("user_id",user.id).maybeSingle();
+  if(profile?.status!=="active")return response(403,{error:"active_member_required"},origin);
+  const isAdmin=profile.role==="admin";
+  if(machine&&!isAdmin)return response(403,{error:"scheduler_owner_no_longer_admin"},origin);
 
   try {
+    const workflow=await handleWorkflow(admin,user.id,isAdmin,machine,body,origin);if(workflow)return workflow;
+    if(machine)return response(403,{error:"scheduler_unauthorized"},origin);
     if (body.action === "start") {
       if (!isAdmin) return response(403, { error: "admin_required_to_connect_drive" }, origin);
       const stateBytes = crypto.getRandomValues(new Uint8Array(32));
@@ -208,7 +405,7 @@ Deno.serve(async (request) => {
 
     if (body.action === "save_inventory_files") {
       if (!isAdmin || body.confirm_inventory_save !== true) return response(403,{error:"Confirmação de administrador obrigatória."},origin);
-      const folderId="1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi",sheetName="Inventário Geral — SolMar Celeris",htmlName="BSC Sustentável.html";
+      const folderId=(await workflowRow(admin)).config.inventory_folder,sheetName="Inventário Geral — SolMar Celeris",htmlName="BSC Sustentável.html";
       const officeMime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",sheetMime="application/vnd.google-apps.spreadsheet";
       const decode=(value:unknown)=>{
         if(typeof value!=="string"||!value||value.length>2796204||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error("Arquivo inválido ou superior a 2 MB.");
