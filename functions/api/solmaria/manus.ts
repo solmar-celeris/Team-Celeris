@@ -84,7 +84,7 @@ export async function createManusUpload(secret:string,user:string,filename:unkno
  return {upload_url:url,upload_token:await sign(secret,{id,user,kind:"upload",uploadName:name,uploadSize:size,expires:Date.now()+47*3600000})};
 }
 // Only server-issued URLs are used. No arbitrary URL or credentials from the browser.
-export async function proxyManusUpload(secret:string,user:string,request:Request,filename:string,size:number){
+export async function proxyManusUpload(secret:string,user:string,request:Pick<Request,"body"|"headers">,filename:string,size:number){
  if(!Number.isSafeInteger(size)||size<1||size>90*1024*1024||!request.body)throw Error("Envio pelo servidor aceita arquivos de até 90 MiB.");
  const declared=request.headers.get("content-length");
  if(declared!==null&&Number(declared)!==size)throw Error("Tamanho do arquivo divergente.");
@@ -111,7 +111,7 @@ async function uploadedPart(secret:string,user:string,token:unknown){
 }
 async function fileParts(secret:string,user:string,items:unknown,reference=false){
  if(!Array.isArray(items))return [];
- if(items.length>(reference?2:30))throw Error("Limite de 30 anexos por tarefa. Reúna arquivos adicionais em ZIP.");
+ if(items.length>(reference?2:36))throw Error("Limite de anexos por tarefa. Reúna arquivos adicionais em ZIP.");
  const parts=[];
  for(const a of items){
   if(!reference&&typeof a?.upload_token==="string"){parts.push(await uploadedPart(secret,user,a.upload_token));continue;}
@@ -221,6 +221,11 @@ async function chatResult(secret:string,id:string){
  const selected=final.length?final:fallback.length?fallback:responses.filter(m=>clean(m.content,30000)).slice(0,1);
  const reply=readableContent(selected.reverse().map(m=>clean(m.content,30000)).join("\n\n")).slice(0,30000);
  return {reply:reply||(artifacts.length?"Arquivos preparados. Confira os resultados abaixo.":""),artifacts:artifacts.slice(0,40)};
+}
+export async function getMarketingOutputs(secret:string,user:string,token:unknown){
+ const job=await verify(secret,token,user);if(job.kind!=="chat")throw Error("Referência de arquivo inválida.");
+ const detail=await api(secret,"task.detail?task_id="+encodeURIComponent(job.id));if(detail.task?.status!=="stopped"||detail.task?.has_running_background_jobs)throw Error("A tarefa de origem ainda não foi concluída.");
+ const result=await chatResult(secret,job.id);return {taskId:job.id,artifacts:result.artifacts};
 }
 export async function getMarketingMedia(secret:string,user:string,token:unknown){
  const job=await verify(secret,token,user);if(job.kind!=="chat")throw Error("Referência de mídia inválida.");

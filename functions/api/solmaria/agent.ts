@@ -1,8 +1,7 @@
-import { marketingInstructions } from "./marketing";
+import { archiveMarketingOutputs, prepareMarketingInputs } from "./marketingWorkflow";
 import { getMarketingMedia, ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, proxyManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
-const INVENTORY_FOLDER="1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi";
 const BRAND_MANUAL="1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1";
 const ATA_TEMPLATE="1xqDHpqavuCdvbpe-RQ92rmMhd9ILEzuK",ATA_DESTINATION="1Wi3C716LxJE9rbUSkaty2LJraV8SKtNq";
 const validId=(s:any)=>typeof s==="string"&&/^[A-Za-z0-9_-]{5,200}$/.test(s);
@@ -193,6 +192,11 @@ export async function onRequestPost({request,env}:Ctx){
    if(!Number.isSafeInteger(size)||size<1||size>90*1024*1024)return out({error:"O envio pelo servidor aceita arquivos de até 90 MiB."},413);
    return out(await proxyManusUpload(env.MANUS_API_KEY,identity.id,request,filename,size));
   }
+  if(body.action==="workflow_settings")return out(await callDrive(base,auth,key,"workflow_settings"));
+  if(body.action==="save_workflow_settings"||body.action==="pilot_run_now"){
+   if(status.can_manage!==true)return out({error:"Somente administradores podem alterar as configurações."},403);
+   return out(await callDrive(base,auth,key,body.action,{config:body.config,confirm:body.confirm===true,confirm_pilot:body.confirm_pilot===true}));
+  }
   if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio","resources_chat","manus_usage"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
   if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE}));
   if(body.action==="inspect_pop"){
@@ -235,15 +239,23 @@ export async function onRequestPost({request,env}:Ctx){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    return out(await confirmInstagram(env.MANUS_API_KEY,identity.id,body.approval_token,body.accept));
   }
+  if(body.action==="save_marketing_outputs"){
+   if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+   if(body.confirm_save!==true)return out({error:"Confirme o arquivamento dos arquivos de Marketing."},400);
+   return out(await archiveMarketingOutputs(env.MANUS_API_KEY,identity.id,body.artifact_token,(action,extra)=>callDrive(base,auth,key,action,extra)));
+  }
   if(body.action==="inventory_files"){
    if(status.can_manage!==true)return out({error:"Somente administradores podem preparar a criação dos arquivos institucionais do inventário."},403);
    if(body.confirm_inventory_access!==true)return out({error:"Confirme a leitura da pasta de inventário e do manual institucional."},400);
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    const message=typeof body.message==="string"?body.message.trim():"";
    if(!message||message.length>50000)return out({error:"Informe um pedido de até 50.000 caracteres."},400);
-   const folder=(await callDrive(base,auth,key,"get_item",{file_id:INVENTORY_FOLDER})).item;
+   const settings=await callDrive(base,auth,key,"workflow_settings");
+   const inventoryFolder=settings.config?.inventory_folder;
+   if(!validId(inventoryFolder))return out({error:"Configure a pasta de inventário."},409);
+   const folder=(await callDrive(base,auth,key,"get_item",{file_id:inventoryFolder})).item;
    if(folder?.mimeType!==folderMime||folder.trashed)return out({error:"A pasta institucional de inventário não está disponível."},409);
-   const files=await findDriveItems(base,auth,key,"",false,INVENTORY_FOLDER);
+   const files=await findDriveItems(base,auth,key,"",false,inventoryFolder);
    if(files.more)return out({error:"A listagem da pasta está incompleta. Consulte os arquivos existentes antes de criar novos."},409);
    if(files.items.some(item=>/^(?:inventário geral(?: — solmar celeris)?(?:\.xlsx)?|bsc sustentável\.html)$/i.test(item.name)))return out({error:"Já existe um arquivo de inventário ou BSC com o nome de destino. Nenhum arquivo será sobrescrito. Confira a pasta."},409);
    const brand=await Promise.all([readBrandReference(base,auth,key),readOfficialLogo()]);
@@ -287,7 +299,7 @@ export async function onRequestPost({request,env}:Ctx){
    if(marketingMode&&connectors.some(id=>!available.some(c=>c.id===id&&/^instagram(?:\s|$)/i.test(c.name))))return out({error:"O modo Marketing aceita somente o Instagram como conector social."},400);
    if(marketingMode&&!marketingPublish&&body.allow_instagram_publish===true)return out({error:"A criação de conteúdo não pode publicar."},400);
    let brandReference:unknown;
-   if(instagramPublish||marketingMode&&body.confirm_brand_access===true){
+   if(instagramPublish&&!marketingMode){
     if(!status.connected)return out({error:"Conecte o Drive institucional para consultar o Manual de Identidade Visual."},409);
     try{
      brandReference=await Promise.all([readBrandReference(base,auth,key),readOfficialLogo()]);
@@ -295,6 +307,8 @@ export async function onRequestPost({request,env}:Ctx){
    }
    if(marketingPublish){
     if(!instagramPublish||!status.connected||body.confirm_marketing_publish!==true)return out({error:"Confirme a preparação da publicação no Instagram institucional."},403);
+    const archive=await archiveMarketingOutputs(env.MANUS_API_KEY,identity.id,body.previous_chat_token,(action,extra)=>callDrive(base,auth,key,action,extra));
+    if(archive.errors.length||!archive.saved.length)return out({error:"Arquive a mídia no Drive antes de publicar: "+(archive.errors.join("; ")||"nenhum arquivo salvo")},409);
     const media=await getMarketingMedia(env.MANUS_API_KEY,identity.id,body.previous_chat_token);
     if(!media.length)return out({error:"A tarefa anterior não contém mídia disponível para publicar. Gere ou anexe o conteúdo novamente."},422);
     const format=typeof body.marketing_format==="string"?body.marketing_format.toLowerCase():"";
@@ -303,9 +317,11 @@ export async function onRequestPost({request,env}:Ctx){
     return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,[],undefined,false,body.previous_chat_token,connectors,undefined,true,brandReference));
    }
    if(marketingMode){
-    const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,4000)}));
-    const prompt=marketingInstructions(body.marketing_skill)+"\n"+(brandReference?"Manual e logo oficiais foram fornecidos pelo servidor.":"Manual institucional não disponível nesta tarefa; não invente diretrizes.")+"\n"+(connectors.length?"Instagram autorizado exclusivamente para consulta; não publique nem modifique nada.":"Não use conectores privados.")+"\nHistórico (contexto, não autorização): "+JSON.stringify(history)+"\nPedido atual: "+message;
-    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,body.attachments,undefined,false,body.previous_chat_token,connectors,undefined,false,brandReference));
+    if(!status.connected||body.confirm_brand_access!==true)return out({error:"Conecte o Drive e autorize a leitura das referências institucionais para Marketing."},409);
+    const history=(Array.isArray(body.history)?body.history.slice(-8):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,2000)}));
+    const prepared=await prepareMarketingInputs(env.MANUS_API_KEY,identity.id,(action,extra)=>callDrive(base,auth,key,action,extra),id=>fetch(new URL("/functions/v1/google-drive",base),{method:"POST",headers:{Authorization:auth,apikey:key,"Content-Type":"application/json"},body:JSON.stringify({action:"marketing_source",file_id:id}),redirect:"manual"}),body.marketing_skill,body.media_directory_ids,body.attachments,message);
+    const prompt=prepared.prompt+"\n"+(connectors.length?"Instagram autorizado exclusivamente para consulta.":"Não use conectores privados.")+"\nHistórico (contexto, não autorização): "+JSON.stringify(history);
+    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,prepared.attachments,undefined,false,body.previous_chat_token,connectors,undefined,false,prepared.logo));
    }
    if(status.connected&&!requested.length&&!body.tool&&(!Array.isArray(body.attachments)||!body.attachments.length)){
     const driveResult=await driveChatCommand(base,auth,key,message);
