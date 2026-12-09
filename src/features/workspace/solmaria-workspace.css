@@ -644,7 +644,10 @@
 .solmaria-chat-icon{display:inline-grid;place-items:center;flex:0 0 auto;width:34px;height:34px;border:0;border-radius:8px;background:transparent}
 .solmaria-chat-icon:hover,.solmaria-chat-history button:hover{background:var(--line,#e4e9f0)}
 .solmaria-chat-history-label{display:flex;align-items:center;gap:7px;padding:4px 8px;color:var(--muted,#64748b);font-size:11px;font-weight:700}
-.solmaria-chat-history-items{display:flex;flex:1;min-height:0;flex-direction:column;gap:3px;overflow:auto}
+.solmaria-chat-sidebar-scroll{display:flex;flex:1 1 0;min-height:0;min-width:0;flex-direction:column;gap:9px;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-gutter:stable}
+.solmaria-chat-sidebar-scroll> *{flex-shrink:0;min-width:0}
+.solmaria-chat-history>.solmaria-manus-brand,.solmaria-chat-history>.solmaria-manus-search,.solmaria-chat-history>.solmaria-chat-history-top,.solmaria-chat-history>.solmaria-manus-sidebar-footer{flex-shrink:0}
+.solmaria-chat-history-items{display:flex;flex:0 0 auto;min-height:0;flex-direction:column;gap:3px;overflow:visible}
 .solmaria-chat-history-items>small,.solmaria-chat-history-error{padding:8px;color:var(--muted,#64748b);font-size:11px;line-height:1.5}
 .solmaria-chat-history-row{display:flex;align-items:center;border-radius:8px;min-width:0}
 .solmaria-chat-history-row.is-active{background:var(--line,#e1e7ee)}
@@ -866,7 +869,7 @@
  .solmaria-manus-layout .solmaria-credit-button{font-size:10px;padding:6px}
  .solmaria-manus-layout .solmaria-manus-more-tools{grid-template-columns:1fr}
 }
-@media(max-height:550px){.solmaria-manus-layout .solmaria-chat-welcome{padding-bottom:14px}.solmaria-manus-layout .solmaria-chat-welcome h2{margin-bottom:16px}.solmaria-manus-layout .solmaria-chat-suggestions button{min-height:85px}.solmaria-manus-layout .solmaria-chat-history{overflow-y:auto}.solmaria-manus-layout .solmaria-chat-history-items{min-height:36px}.solmaria-manus-layout .is-welcome .solmaria-chat-bottom{padding-bottom:6px}}
+@media(max-height:550px){.solmaria-manus-layout .solmaria-chat-welcome{padding-bottom:14px}.solmaria-manus-layout .solmaria-chat-welcome h2{margin-bottom:16px}.solmaria-manus-layout .solmaria-chat-suggestions button{min-height:85px}.solmaria-manus-layout .solmaria-chat-history{overflow:hidden}.solmaria-manus-layout .is-welcome .solmaria-chat-bottom{padding-bottom:6px}}
 
 /* Marca monocromática vetorizada a partir da referência aprovada.
    Menus com a paleta azul e laranja do Team Celeris, mantendo o layout Manus. */
