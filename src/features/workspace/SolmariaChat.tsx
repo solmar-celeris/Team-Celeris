@@ -2,15 +2,16 @@ import { MAX_ATTACHMENTS, ATTACHMENT_ACCEPT, mapAttachments, isArchive } from ".
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import SolmariaPromptForm from "./SolmariaPromptForm";
+import SolmariaMarketing, {type MarketingBrief} from "./SolmariaMarketing";
 import { prepareResourceWrite, type ResourceWrite } from "./resourceWrites";
 import SolmariaChatArtifacts, { ChatText, AttachmentPreview, LocalAttachmentPreview, type ChatArtifact } from "./SolmariaChatArtifacts";
-import { Plug, Video, ArrowUp, Bot, FileText, History, LoaderCircle, MessageSquare, Mic, Square, Package, PanelLeftClose, PanelLeftOpen, Plus, Trash2, X, Search, MoreHorizontal, Presentation, PenLine, Megaphone, CalendarDays, Image, ChartNoAxesCombined, Film, Clapperboard, Sparkles } from "lucide-react";
+import { Plug, Video, ArrowUp, Bot, FileText, History, LoaderCircle, MessageSquare, Mic, Square, Package, PanelLeftClose, PanelLeftOpen, Plus, Trash2, X, Search, MoreHorizontal, Presentation, Megaphone } from "lucide-react";
 
 type TaskType = "create_document" | "update_document" | "create_folder" | "rename_file" | "move_file" | "trash_file";
-type Message = { role: "user" | "assistant"; content: string; files?: string[]; url?: string; artifactToken?:string; credits?:number|null; marketingMedia?:boolean };
+type Message = { role: "user" | "assistant"; content: string; files?: string[]; url?: string; artifactToken?:string; credits?:number|null; marketingMedia?:boolean; marketingOutput?:boolean; marketingSaved?:{name:string;url:string;id:string}[] };
 type Conversation = { id: string; title: string; messages: Message[] };
 type Suggestion = { title:string; documentType:string; prompt:string; task?:TaskType };
-type PromptForm = {kind:"document"|"video"|"video_edit"|"instagram";title:string;prompt:string;suggestion?:Suggestion};
+type PromptForm = {kind:"document"|"video"|"video_edit"|"instagram"|"resources"|"resource_write"|"inventory_files";title:string;prompt:string;suggestion?:Suggestion};
 type Completion = { id:string; message:string; name?:string; url?:string };
 type DocumentProposal = {operation:string;title:string;destination_folder_name?:string;template_file_name?:string;target_file_name?:string;fields?:{label:string;value:string}[];slides?:{title:string;body:string}[];content?:string;notes?:string[];[key:string]:unknown};
 const POP_TEMPLATE="https://docs.google.com/document/d/1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl/edit";
@@ -78,7 +79,7 @@ type Props = {
 };
 function parseMessages(value:unknown):Message[]{
  if(!Array.isArray(value))return [];
- return value.filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content,files:Array.isArray(m.files)?m.files.filter((x:unknown)=>typeof x==="string"):undefined,url:typeof m.url==="string"&&/^https:\/\/(?:drive|docs)\.google\.com\//.test(m.url)?m.url:undefined,artifactToken:typeof m.artifactToken==="string"?m.artifactToken:undefined,marketingMedia:m.marketingMedia===true,credits:typeof m.credits==="number"&&Number.isSafeInteger(m.credits)&&m.credits>=0?m.credits:m.credits===null?null:undefined}));
+ return value.filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content,files:Array.isArray(m.files)?m.files.filter((x:unknown)=>typeof x==="string"):undefined,url:typeof m.url==="string"&&/^https:\/\/(?:drive|docs)\.google\.com\//.test(m.url)?m.url:undefined,artifactToken:typeof m.artifactToken==="string"?m.artifactToken:undefined,marketingMedia:m.marketingMedia===true,marketingOutput:m.marketingOutput===true,marketingSaved:Array.isArray(m.marketingSaved)?m.marketingSaved.filter((f:any)=>typeof f?.name==="string"&&typeof f?.id==="string"&&typeof f?.url==="string"&&/^https:\/\/drive\.google\.com\//.test(f.url)):undefined,credits:typeof m.credits==="number"&&Number.isSafeInteger(m.credits)&&m.credits>=0?m.credits:m.credits===null?null:undefined}));
 }
 export default function SolmariaChat({client,userId,connected,locked,isAdmin,request,encodeAttachment,encodeManusAttachment,suggestions,updatePrompt,onSwitchDrive,driveChecking,driveSwitching,completion,initialResources=false,manusUsage,headerActions,creditPanel}:Props){
  const [conversations,setConversations]=useState<Conversation[]>([]);
@@ -86,7 +87,9 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const [draft,setDraft]=useState(initialResources?"Analise a situação atual dos recursos e da sustentabilidade da equipe. Identifique prioridades de estoque, patrimônio, reaproveitamento, compras, perdas e capacitação, com base nos registros disponíveis.":"");
  const [resourcesMode,setResourcesMode]=useState(initialResources);
  const [marketingMode,setMarketingMode]=useState(false),[marketingSkill,setMarketingSkill]=useState("auto"),[marketingRead,setMarketingRead]=useState(false),[marketingSource,setMarketingSource]=useState<string|null>(null),[marketingFormat,setMarketingFormat]=useState("post");
- const marketingOptions=[{id:"auto",label:"Assistente de marketing",icon:Sparkles,prompt:""},{id:"strategy",label:"Planejamento e calendário",icon:CalendarDays,prompt:"Crie um planejamento de conteúdo para a SolMar Celeris. Considere objetivos, públicos, pilares, formatos, calendário, responsáveis e capacidade da equipe. "},{id:"copy",label:"Legendas e roteiros",icon:PenLine,prompt:"Crie legendas, ganchos e roteiros com base nas informações e referências a seguir: "},{id:"design",label:"Design e carrosséis",icon:Image,prompt:"Crie a arte final solicitada, seguindo a identidade visual da equipe, com legenda e hashtags. Entregue os arquivos de imagem. Tema: "},{id:"video",label:"Criação de Reels e vídeos",icon:Film,prompt:"Crie o roteiro e, quando solicitado, o vídeo final em arquivo MP4. Tema: "},{id:"edit",label:"Edição de vídeo",icon:Clapperboard,prompt:"Edite os vídeos originais conforme o briefing confirmado. Execute os cortes, montagem e ajustes necessários e entregue o MP4 final. Objetivo: "},{id:"analytics",label:"Análise de Instagram",icon:ChartNoAxesCombined,prompt:"Analise as métricas e conteúdos disponíveis do Instagram. Identifique pontos fortes, oportunidades e hipóteses de melhoria sem inventar dados. "}];
+ const [marketingOpen,setMarketingOpen]=useState(false),[marketingDirs,setMarketingDirs]=useState<string[]|undefined>(undefined);
+ const [inventoryFilesMode,setInventoryFilesMode]=useState(false);
+ const [pilotNotice,setPilotNotice]=useState<string|null>(null);
  const [resourceWriteMode,setResourceWriteMode]=useState(false);
  const [resourceApproval,setResourceApproval]=useState<ResourceWrite|null>(null);
  const [promptForm,setPromptForm]=useState<PromptForm|null>(null);
@@ -149,6 +152,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   })();
   return ()=>{alive=false;};
  },[client,userId]);
+ useEffect(()=>{if(!isAdmin)return;let alive=true;const check=async()=>{try{const r=await connectorRequestRef.current({action:"workflow_settings"});if(alive&&typeof r.last_result?.conversation_id==="string"&&r.last_result.conversation_id!==localStorage.getItem("solmaria-pilot-seen:"+userId))setPilotNotice(r.last_result.conversation_id);}catch{}};void check();const timer=window.setInterval(check,60000);return()=>{alive=false;window.clearInterval(timer);};},[isAdmin,userId]);
  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[active,messages.length,busy,proposal,instagramApproval]);
  async function persist(conversation:Conversation){
   try{
@@ -241,12 +245,12 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  }
  function newChat(){
   if(voicePhaseRef.current!=="idle"||busyRef.current||locked||proposal||instagramApproval||resourceApproval)return;
-  setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);setActive(null);setDraft("");setSelected(null);setFiles([]);setError("");setProposal(null);setConnectorIds([]);setVideoMode(false);setInstagramPromptReady(false);setResourcesMode(false);
+  setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);setInventoryFilesMode(false);setActive(null);setDraft("");setSelected(null);setFiles([]);setError("");setProposal(null);setConnectorIds([]);setVideoMode(false);setInstagramPromptReady(false);setResourcesMode(false);
   input.current?.focus();
  }
  function selectConversation(id:string){
   if(voicePhaseRef.current!=="idle"||busyRef.current||locked||proposal||instagramApproval||resourceApproval)return;
-  setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);setActive(id);setDraft("");setSelected(null);setFiles([]);setError("");setProposal(null);setConnectorIds([]);setVideoMode(false);setInstagramPromptReady(false);setResourcesMode(false);
+  setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);setInventoryFilesMode(false);setActive(id);setDraft("");setSelected(null);setFiles([]);setError("");setProposal(null);setConnectorIds([]);setVideoMode(false);setInstagramPromptReady(false);setResourcesMode(false);
   if(window.matchMedia("(max-width:760px)").matches)setHistoryOpen(false);
  }
  async function deleteConversation(id:string){
@@ -276,12 +280,18 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  },[isAdmin,userId]);
  function openIntegrations(){setIntegrationsOpen(true);void refreshConnectors();}
  const shortcutDisabled=voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval);
- function chooseMarketing(skill="auto"){
+ function chooseMarketing(){
   if(shortcutDisabled)return;
-  if((selected||instagramPromptReady||videoMode||resourcesMode||connectorIds.length||marketingSource)&&!window.confirm("Trocar para o modo Marketing? O texto e os anexos serão mantidos."))return;
-  setMarketingMode(true);setMarketingSource(null);setMarketingSkill(skill);setMarketingRead(false);setSelected(null);setInstagramPromptReady(false);setResourcesMode(false);setVideoMode(false);setConnectorIds([]);setIntegrationsOpen(false);setError("");
-  if(skill!=="auto")setDraft(old=>old.trim()?old:marketingOptions.find(x=>x.id===skill)?.prompt||"");
-  requestAnimationFrame(()=>input.current?.focus());
+  setIntegrationsOpen(false);setMarketingOpen(true);
+ }
+ function applyMarketingBrief(b:MarketingBrief){
+  setMarketingMode(true);setMarketingSource(null);setMarketingSkill(b.skill);setMarketingRead(b.readInstagram);setMarketingDirs(b.directoryIds);setSelected(null);setInstagramPromptReady(false);setResourcesMode(false);setInventoryFilesMode(false);setVideoMode(false);setConnectorIds([]);setDraft(b.prompt);setFiles(b.files);setMarketingOpen(false);setError("");requestAnimationFrame(()=>input.current?.focus());
+ }
+ async function openPilotConversation(id:string){
+  if(shortcutDisabled)return;
+  const {data,error}=await client.from("solmaria_conversations").select("id,title,messages").eq("id",id).eq("user_id",userId).maybeSingle();
+  if(error||!data){setError("Não foi possível abrir o conteúdo do piloto.");return;}
+  store({id:data.id,title:data.title,messages:parseMessages(data.messages)});setMarketingOpen(false);setPilotNotice(null);try{localStorage.setItem("solmaria-pilot-seen:"+userId,id);}catch{}selectConversation(id);
  }
  function chooseMarketingPublish(m:Message){
   if(shortcutDisabled||!isAdmin||!connected||!m.artifactToken)return;
@@ -291,10 +301,12 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  }
  function chooseResources(write=false){
   if(shortcutDisabled)return;
-  if((instagramPromptReady||selected||videoMode||connectorIds.length>0)&&!window.confirm("Trocar a ferramenta atual pela análise de recursos e sustentabilidade?"))return;
-  setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);setResourceWriteMode(write);setResourcesMode(true);setSelected(null);setInstagramPromptReady(false);setVideoMode(false);setConnectorIds([]);setError("");
-  setDraft(old=>old.trim()?old:write?"":"Analise os registros atuais de estoque, patrimônio e BSC Sustentável. Quais ações o Financeiro e os demais setores devem priorizar?");
-  requestAnimationFrame(()=>input.current?.focus());
+  setIntegrationsOpen(false);
+  setPromptForm({kind:write?"resource_write":"resources",title:write?"Registrar inventário e sustentabilidade":"Consultar inventário e sustentabilidade",prompt:(write?"Prepare o registro real de inventário ou sustentabilidade a partir do material fornecido. Identifique os campos e apresente a operação para confirmação antes de gravar.":"Consulte os registros atuais do inventário, patrimônio e BSC Sustentável. Entregue o resultado solicitado com base nos dados reais.")+"\n\nObjetivo: \nDescrição e dados: \nOrientações adicionais: "});
+ }
+ function chooseInventoryFiles(){
+  if(shortcutDisabled||!isAdmin)return;
+  setPromptForm({kind:"inventory_files",title:"Gerar planilha e BSC",prompt:"Gere efetivamente a planilha Inventário Geral e o arquivo BSC Sustentável.html. Use as fontes fornecidas. Entregue ambos para conferência e salvamento na pasta configurada.\n\nObjetivo: \nDados e requisitos: \nOrientações adicionais: "});
  }
  function useConnectorShortcut(c:Connector){
   if(shortcutDisabled||!isAdmin)return;
@@ -322,11 +334,13 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  function applyPromptForm(prompt:string,attachments:File[]){
   if(!promptForm)return;
   const form=promptForm;
+  setInventoryFilesMode(form.kind==="inventory_files");
   setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);setResourcesMode(false);setDraft(prompt);setFiles(attachments);setError("");
+  setResourcesMode(form.kind==="resources"||form.kind==="resource_write");setResourceWriteMode(form.kind==="resource_write");
   setSelected(form.suggestion||null);
   setInstagramPromptReady(form.kind==="instagram");
   setVideoMode(form.kind==="video"||form.kind==="video_edit"?form.kind:false);
-  if(form.kind==="document"||form.kind==="video"||form.kind==="video_edit")setConnectorIds([]);
+  if(form.kind!=="instagram")setConnectorIds([]);
   if(form.kind==="instagram"){
    const ig=connectors.find(c=>/^instagram(?:\s|$)/i.test(c.name));
    setConnectorIds(isAdmin&&ig?[ig.id]:[]);
@@ -350,7 +364,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(text.length>50000){setError("A mensagem excede 50.000 caracteres. Revise o texto ou envie o material adicional como anexo.");return;}
   const chosen=selected;
   if(chosen?.documentType==="Ata de reunião"&&files.filter(f=>["image/png","image/jpeg"].includes(f.type)).length>4){setError("O modelo Word da ata aceita quatro fotos incorporadas. Reúna as demais em ZIP como referência.");return;}
-  const inventoryFiles=!marketingMode&&!chosen&&text.includes("1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi")&&/planilha|google sheets/i.test(text)&&/html/i.test(text);
+  const inventoryFiles=!marketingMode&&!chosen&&(inventoryFilesMode||text.includes("1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi")&&/planilha|google sheets/i.test(text)&&/html/i.test(text));
   if(inventoryFiles&&(!isAdmin||!connected)){setError("Conecte o Drive institucional e utilize uma conta administradora para preparar os arquivos de inventário.");return;}
   if(inventoryFiles&&!window.confirm("Autoriza a consulta da pasta Financeiro / Inventário e do Manual de Identidade Visual para gerar os dois arquivos? O salvamento exigirá uma confirmação separada. Nenhuma publicação da planilha será feita."))return;
   const chosenResources=resourcesMode&&!chosen&&!inventoryFiles;
@@ -367,6 +381,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    }
   }
   const chosenMarketing=marketingMode&&!chosen&&!inventoryFiles;
+  if(chosenMarketing&&!connected){setError("Conecte o Drive institucional antes de executar Marketing.");return;}
   const publishSource=chosenMarketing?marketingSource:null;
   const ig=connectors.find(c=>/^instagram(?:\s|$)/i.test(c.name));
   if(publishSource&&(!isAdmin||!connected||!ig)){setError("Conecte o Drive e o Instagram institucional com uma conta administradora.");return;}
@@ -374,7 +389,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(publishSource&&files.length){setError("Para publicar esta mídia utilize somente o resultado selecionado, sem anexos adicionais.");return;}
   const chosenConnectors=chosenMarketing?(isAdmin&&ig&&(marketingRead||publishSource)?[ig.id]:[]):isAdmin&&!chosen&&!inventoryFiles?[...connectorIds]:[];
   const brandAccess=chosenMarketing&&connected&&window.confirm("Autoriza consultar o Manual de Identidade Visual e a logo institucional para esta tarefa de marketing?");
-  if(publishSource&&!brandAccess){setError("A preparação de publicação requer autorização de consulta ao manual.");return;}
+  if(chosenMarketing&&!brandAccess){setError("Autorize a consulta das referências institucionais para executar Marketing.");return;}
   const chosenVideo=!chosen&&!inventoryFiles&&videoMode;
   if(chosenVideo==="video_edit"&&!files.some(f=>isArchive(f)||/^video\//i.test(f.type)||/\.(mp4|mov|webm|m4v|avi|mkv|mpeg|mpg|3gp)$/i.test(f.name))){setError("Anexe pelo menos um vídeo original ou um ZIP contendo vídeos para editar.");return;}
   const instagramPublish=(instagramPromptReady||!!publishSource)&&chosenConnectors.length===1&&connectors.some(c=>c.id===chosenConnectors[0]&&/^instagram(?:\s|$)/i.test(c.name));
@@ -420,7 +435,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    }
    const encoded=await mapAttachments(attachments,encodeManusAttachment);
    const previous=[...messages].reverse().find(m=>m.role==="assistant"&&m.artifactToken)?.artifactToken;
-   const result=await request({action:inventoryFiles?"inventory_files":chosenResources?"resources_chat":"chat",confirm_inventory_access:inventoryFiles,message:text,history:messages.slice(-12).map(m=>({role:m.role,content:m.content})),attachments:encoded,previous_chat_token:publishSource||(chosenConnectors.length&&!chosenMarketing||chosenResources?undefined:previous),connector_ids:chosenConnectors,confirm_connector_access:chosenConnectors.length>0,allow_instagram_publish:instagramPublish,tool:publishSource?"marketing_publish":chosenMarketing?"marketing":chosenVideo||undefined,marketing_skill:marketingSkill,marketing_format:marketingFormat,confirm_brand_access:brandAccess,confirm_marketing_publish:!!publishSource,confirm_resources_access:chosenResources,resource_write:chosenResources&&resourceWriteMode});
+   const result=await request({action:inventoryFiles?"inventory_files":chosenResources?"resources_chat":"chat",confirm_inventory_access:inventoryFiles,message:text,history:messages.slice(-12).map(m=>({role:m.role,content:m.content})),attachments:encoded,previous_chat_token:publishSource||(chosenConnectors.length&&!chosenMarketing||chosenResources?undefined:previous),connector_ids:chosenConnectors,confirm_connector_access:chosenConnectors.length>0,allow_instagram_publish:instagramPublish,tool:publishSource?"marketing_publish":chosenMarketing?"marketing":chosenVideo||undefined,marketing_skill:marketingSkill,media_directory_ids:marketingDirs,marketing_format:marketingFormat,confirm_brand_access:brandAccess,confirm_marketing_publish:!!publishSource,confirm_resources_access:chosenResources,resource_write:chosenResources&&resourceWriteMode});
    if(chosenResources&&resourceWriteMode&&result.resource_plan){
     const plan=await prepareResourceWrite(client,userId,isAdmin,result.resource_plan);
     setResourceApproval(plan);
@@ -430,10 +445,18 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    if(typeof result.reply!=="string"||!result.reply.trim())throw Error("A Manus não retornou uma resposta.");
    const artifactToken=typeof result.artifact_token==="string"?result.artifact_token:undefined;
    if(artifactToken&&Array.isArray(result.artifacts))setArtifactCache(old=>({...old,[artifactToken]:result.artifacts}));
-   const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:result.reply,artifactToken,marketingMedia:chosenMarketing&&!publishSource&&Array.isArray(result.artifacts)&&result.artifacts.some((f:any)=>/^(image|video)\//i.test(String(f.mime||""))||/\.(png|jpe?g|webp|mp4|mov|m4v)$/i.test(String(f.name||""))),credits:result.drive_lookup?undefined:result.credits??null}]};
-   store(reply);await savingUserTurn;await persist(reply);
+   let archiveMessage="",marketingSaved:Message["marketingSaved"]=undefined;
+   const marketingOutput=chosenMarketing&&!publishSource&&!!artifactToken&&Array.isArray(result.artifacts)&&result.artifacts.length>0;
+   if(marketingOutput){try{const archive=await request({action:"save_marketing_outputs",artifact_token:artifactToken,confirm_save:true});marketingSaved=Array.isArray(archive.saved)?archive.saved:[];if(archive.errors?.length)archiveMessage="\n\nArquivamento incompleto: "+archive.errors.join("; ");}catch(e){archiveMessage="\n\nArquivamento não confirmado. Use o botão de salvar novamente. "+(e instanceof Error?e.message:"");}}
+   const reply:Conversation={...next,messages:[...next.messages,{role:"assistant",content:result.reply+archiveMessage,artifactToken,marketingOutput,marketingSaved,marketingMedia:chosenMarketing&&!publishSource&&Array.isArray(result.artifacts)&&result.artifacts.some((f:any)=>/^(image|video)\//i.test(String(f.mime||""))||/\.(png|jpe?g|webp|mp4|mov|m4v)$/i.test(String(f.name||""))),credits:result.drive_lookup?undefined:result.credits??null}]};
+   store(reply);await savingUserTurn;await persist(reply);setInventoryFilesMode(false);
   }catch(cause){setError(cause instanceof Error?cause.message:"Não foi possível enviar a mensagem.");setDraft(text);setSelected(chosen);setFiles(attachments);setConnectorIds(chosenConnectors);setVideoMode(chosenVideo);setMarketingSource(publishSource);setInstagramPromptReady(instagramPublish&&!publishSource);}
   finally{await savingUserTurn;busyRef.current=false;setBusy(false);}
+ }
+ async function saveMarketingAgain(m:Message,index:number){
+  if(!current||!m.artifactToken||shortcutDisabled||!window.confirm("Conferir e arquivar os arquivos de Marketing na pasta institucional?"))return;
+  const target=current;busyRef.current=true;setBusy(true);setError("");
+  try{const result=await request({action:"save_marketing_outputs",artifact_token:m.artifactToken,confirm_save:true});const next={...target,messages:target.messages.map((item,i)=>i===index?{...item,marketingSaved:Array.isArray(result.saved)?result.saved:[]}:item)};store(next);await persist(next);if(result.errors?.length)setError(result.errors.join("; "));}catch(e){setError(e instanceof Error?e.message:"Arquivamento não confirmado.");}finally{busyRef.current=false;setBusy(false);}
  }
  async function confirmResourceWrite(){
   if(!resourceApproval||!current||busyRef.current||locked)return;
@@ -482,7 +505,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
     <div className="solmaria-manus-brand"><span className="solmaria-manus-wordmark"><img src="/assets/solmaria-mark.svg" alt="" width={43} height={30}/><b>SolMar.IA</b></span><button type="button" className="solmaria-chat-icon" title="Buscar conversas" aria-label="Buscar conversas" aria-expanded={historySearchOpen} onClick={()=>{setHistorySearchOpen(v=>!v);setHistorySearch("");}}><Search size={17}/></button><button type="button" className="solmaria-chat-icon" title="Ocultar barra lateral" aria-label="Ocultar barra lateral" onClick={()=>setHistoryOpen(false)}><PanelLeftClose size={17}/></button></div>
     {historySearchOpen&&<input className="solmaria-manus-search" autoFocus placeholder="Buscar conversas" aria-label="Buscar conversas por título" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}/>}
     <div className="solmaria-chat-history-top"><button type="button" onClick={()=>{setMoreToolsOpen(false);newChat();}} disabled={shortcutDisabled}><PenLine size={17}/> Nova tarefa</button></div>
-    <div className="solmaria-chat-drive-tools"><small>Minha SolMar.IA</small><button type="button" disabled={shortcutDisabled} onClick={openIntegrations}><Plug size={17}/> Conectores e habilidades</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}><Package size={17}/> Consultar recursos</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}><Plus size={17}/> Registrar com IA</button><small>Explorar</small><button type="button" disabled={shortcutDisabled} onClick={()=>chooseMarketing()}><Megaphone size={17}/> Marketing</button><button type="button" disabled={shortcutDisabled} onClick={()=>{const s=options.find(item=>item.documentType==="Apresentação PowerPoint");if(s)choose(s);}}><Presentation size={17}/> Apresentações</button><button type="button" disabled={shortcutDisabled} onClick={()=>{setMoreToolsOpen(true);if(messages.length){newChat();}}}><FileText size={17}/> Documentos</button></div>
+    <div className="solmaria-chat-drive-tools"><small>Minha SolMar.IA</small><button type="button" disabled={shortcutDisabled} onClick={openIntegrations}><Plug size={17}/> Conectores e habilidades</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}><Package size={17}/> Consultar recursos</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}><Plus size={17}/> Registrar com IA</button>{isAdmin&&<button type="button" disabled={shortcutDisabled} onClick={chooseInventoryFiles}><Package size={17}/> Gerar planilha e BSC</button>}<small>Explorar</small><button type="button" disabled={shortcutDisabled} onClick={()=>chooseMarketing()}><Megaphone size={17}/> Marketing</button><button type="button" disabled={shortcutDisabled} onClick={()=>{const s=options.find(item=>item.documentType==="Apresentação PowerPoint");if(s)choose(s);}}><Presentation size={17}/> Apresentações</button><button type="button" disabled={shortcutDisabled} onClick={()=>{setMoreToolsOpen(true);if(messages.length){newChat();}}}><FileText size={17}/> Documentos</button></div>
     <div className="solmaria-chat-history-label"><History size={14}/> Recentes</div>
     <div className="solmaria-chat-history-items">{historyLoading&&<small>Carregando histórico…</small>}{!historyLoading&&!conversations.length&&<small>Nenhuma conversa ainda.</small>}{conversations.filter(c=>!historySearch.trim()||c.title.toLocaleLowerCase("pt-BR").includes(historySearch.trim().toLocaleLowerCase("pt-BR"))).map(c=><div className={"solmaria-chat-history-row"+(active===c.id?" is-active":"")} key={c.id}><button type="button" onClick={()=>selectConversation(c.id)} title={c.title} disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)}><MessageSquare size={14}/><span>{c.title}</span></button><button type="button" className="solmaria-chat-icon" title="Excluir conversa" aria-label={"Excluir "+c.title} disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)} onClick={()=>void deleteConversation(c.id)}><Trash2 size={13}/></button></div>)}</div>
     {historyError&&<small className="solmaria-chat-history-error" role="status">{historyError}</small>}
@@ -492,6 +515,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    <section className="solmaria-chat-main">
     <div className="solmaria-chat-topbar">{!historyOpen&&<button type="button" className="solmaria-chat-icon" title="Mostrar barra lateral" aria-label="Mostrar barra lateral" onClick={()=>setHistoryOpen(true)}><PanelLeftOpen size={19}/></button>}<span className="solmaria-manus-topbar-spacer" aria-hidden="true"/>{manusUsage&&<span className="solmaria-credit-label" role="status" title="Consumo real acumulado da última tarefa, em Célis">{manusUsage.credits===null?"Consumo não informado":manusUsage.credits.toLocaleString("pt-BR")+(manusUsage.credits===1?" Céli":" Célis")}{manusUsage.status==="running"?" · em uso":manusUsage.status==="waiting"?" · aguardando aprovação":manusUsage.status==="timeout"?" · última leitura":""}</span>}<div className="solmaria-manus-header-actions">{headerActions}</div></div>
     {creditPanel}
+    {pilotNotice&&<div className="solmaria-marketing-publish"><strong>O piloto automático criou conteúdo.</strong><button type="button" className="solmaria-task-secondary" disabled={shortcutDisabled} onClick={()=>void openPilotConversation(pilotNotice)}>Revisar e decidir se deseja publicar</button></div>}
     <div ref={scroll} className="solmaria-chat-scroll">
      {!messages.length?<div className="solmaria-chat-welcome">
       <h2>O que posso fazer por você?</h2>
@@ -502,7 +526,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
        <button type="button" disabled={shortcutDisabled} onClick={()=>setMoreToolsOpen(v=>!v)} aria-expanded={moreToolsOpen}><MoreHorizontal size={23}/><span>Explore mais</span></button>
       </div>
       {moreToolsOpen&&<div className="solmaria-manus-more-tools"><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}><Package size={16}/> Consultar recursos e sustentabilidade</button><button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources(true)}><Plus size={16}/> Registrar recursos e sustentabilidade</button>{options.filter(s=>s.task==="update_document"||!["POP","Ata de reunião","Apresentação PowerPoint"].includes(s.documentType)).map(s=><button key={s.title} type="button" disabled={shortcutDisabled} onClick={()=>choose(s)}><FileText size={16}/>{s.title}</button>)}<button type="button" disabled={shortcutDisabled} onClick={openIntegrations}><Plug size={16}/> Conectores</button></div>}
-     </div>:<div className="solmaria-chat-thread">{messages.map((m,i)=><article key={i} className={"solmaria-chat-message "+m.role}>{m.role==="assistant"&&<span className="solmaria-chat-avatar"><Bot size={19}/></span>}<div>{m.role==="assistant"?<ChatText content={m.content}/>:<p>{m.content}</p>}{m.role==="assistant"&&m.credits!==undefined&&<small className="solmaria-credit-label">{m.credits===null?"Consumo não informado":m.credits.toLocaleString("pt-BR")+(m.credits===1?" Céli":" Célis")+" · total da tarefa"}</small>}{m.artifactToken&&<SolmariaChatArtifacts key={m.artifactToken} token={m.artifactToken} initial={artifactCache[m.artifactToken]} request={request} canSaveInventory={isAdmin&&connected&&!m.marketingMedia}/>}{m.marketingMedia&&m.artifactToken&&isAdmin&&<div className="solmaria-marketing-publish"><span>Quer publicar este conteúdo?</span><button type="button" className="solmaria-task-secondary" disabled={shortcutDisabled||!connected} onClick={()=>chooseMarketingPublish(m)}><ConnectorIcon name="Instagram" size={17}/> Preparar publicação no Instagram</button><small>Nada será publicado sem a sua aprovação da mídia e da legenda.</small></div>}{localAttachments[(active||"")+":"+i]?.length?localAttachments[(active||"")+":"+i].map((file,j)=><LocalAttachmentPreview key={j} file={file}/>):m.files?.map((f,j)=><small className="solmaria-chat-file" key={j}><FileText size={13}/>{f} · anexo da sessão anterior</small>)}{instagramHistory[(active||"")+":"+i]&&<div className="solmaria-chat-artifacts"><strong>Arte e legenda revisadas</strong>{instagramHistory[(active||"")+":"+i].items.map((item,j)=><AttachmentPreview key={j} name={"Arte "+(j+1)} mime={item.type==="video"?"video/mp4":"image/png"} url={item.url}/>)}<p>{instagramHistory[(active||"")+":"+i].caption}</p></div>}{m.url&&<a href={m.url} target="_blank" rel="noreferrer">Abrir no Google Drive</a>}</div></article>)}{resourceApproval&&<section className="solmaria-chat-proposal" aria-label="Confirmar registro de recursos"><strong>{resourceApproval.title}</strong><small>Revise os dados. Nada foi gravado ainda.</small>{resourceApproval.details.map((field,i)=><div key={i}><b>{field.label}</b><p>{field.value}</p></div>)}<div className="solmaria-chat-proposal-actions"><button type="button" className="solmaria-task-secondary" disabled={busy} onClick={()=>setResourceApproval(null)}>Descartar</button><button type="button" className="solmaria-task-primary" disabled={busy} onClick={()=>void confirmResourceWrite()}>Confirmar registro</button></div></section>}{instagramApproval&&<section className="solmaria-chat-proposal" aria-label="Prévia de publicação Instagram">
+     </div>:<div className="solmaria-chat-thread">{messages.map((m,i)=><article key={i} className={"solmaria-chat-message "+m.role}>{m.role==="assistant"&&<span className="solmaria-chat-avatar"><Bot size={19}/></span>}<div>{m.role==="assistant"?<ChatText content={m.content}/>:<p>{m.content}</p>}{m.role==="assistant"&&m.credits!==undefined&&<small className="solmaria-credit-label">{m.credits===null?"Consumo não informado":m.credits.toLocaleString("pt-BR")+(m.credits===1?" Céli":" Célis")+" · total da tarefa"}</small>}{m.artifactToken&&<SolmariaChatArtifacts key={m.artifactToken} token={m.artifactToken} initial={artifactCache[m.artifactToken]} request={request} canSaveInventory={isAdmin&&connected&&!m.marketingOutput&&!m.marketingMedia}/>}{m.marketingOutput&&m.artifactToken&&<section className="solmaria-marketing-publish">{m.marketingSaved?.map(f=><a key={f.id} href={f.url} target="_blank" rel="noreferrer">{f.name} · Drive</a>)}<button type="button" className="solmaria-task-secondary" disabled={shortcutDisabled||!connected} onClick={()=>void saveMarketingAgain(m,i)}>Conferir / salvar arquivos no Drive</button></section>}{m.marketingMedia&&m.artifactToken&&isAdmin&&<div className="solmaria-marketing-publish"><span>Quer publicar este conteúdo?</span><button type="button" className="solmaria-task-secondary" disabled={shortcutDisabled||!connected} onClick={()=>chooseMarketingPublish(m)}><ConnectorIcon name="Instagram" size={17}/> Preparar publicação no Instagram</button><small>Nada será publicado sem a sua aprovação da mídia e da legenda.</small></div>}{localAttachments[(active||"")+":"+i]?.length?localAttachments[(active||"")+":"+i].map((file,j)=><LocalAttachmentPreview key={j} file={file}/>):m.files?.map((f,j)=><small className="solmaria-chat-file" key={j}><FileText size={13}/>{f} · anexo da sessão anterior</small>)}{instagramHistory[(active||"")+":"+i]&&<div className="solmaria-chat-artifacts"><strong>Arte e legenda revisadas</strong>{instagramHistory[(active||"")+":"+i].items.map((item,j)=><AttachmentPreview key={j} name={"Arte "+(j+1)} mime={item.type==="video"?"video/mp4":"image/png"} url={item.url}/>)}<p>{instagramHistory[(active||"")+":"+i].caption}</p></div>}{m.url&&<a href={m.url} target="_blank" rel="noreferrer">Abrir no Google Drive</a>}</div></article>)}{resourceApproval&&<section className="solmaria-chat-proposal" aria-label="Confirmar registro de recursos"><strong>{resourceApproval.title}</strong><small>Revise os dados. Nada foi gravado ainda.</small>{resourceApproval.details.map((field,i)=><div key={i}><b>{field.label}</b><p>{field.value}</p></div>)}<div className="solmaria-chat-proposal-actions"><button type="button" className="solmaria-task-secondary" disabled={busy} onClick={()=>setResourceApproval(null)}>Descartar</button><button type="button" className="solmaria-task-primary" disabled={busy} onClick={()=>void confirmResourceWrite()}>Confirmar registro</button></div></section>}{instagramApproval&&<section className="solmaria-chat-proposal" aria-label="Prévia de publicação Instagram">
       <strong>Publicação pronta para aprovação</strong><small>@{instagramApproval.username} · {instagramApproval.type}</small>
       {instagramApproval.items.map((item,i)=><div key={i}>{item.type==="video"?<video src={item.url} controls playsInline preload="metadata" style={{maxWidth:"100%",maxHeight:440}}/>:<img src={item.url} alt={"Mídia "+(i+1)} referrerPolicy="no-referrer" style={{maxWidth:"100%",maxHeight:440,objectFit:"contain"}}/>}<a href={item.url} target="_blank" rel="noreferrer">Conferir mídia {i+1}</a></div>)}
       <b>Legenda</b><p style={{whiteSpace:"pre-wrap"}}>{instagramApproval.caption||"(Sem legenda)"}</p>
@@ -529,8 +553,9 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      {!connected&&<small role="status" className="solmaria-chat-history-error">Chat geral disponível. Conecte o Drive para as automações institucionais.</small>}
      {error&&<p className="solmaria-task-error" role="alert">{error}</p>}
      <form className="solmaria-chat-composer" onSubmit={event=>void send(event)}>
-      {marketingMode&&<section className="solmaria-marketing-mode"><div className="solmaria-marketing-header"><Megaphone size={19}/><div><b>{marketingSource?"Preparar publicação":"Modo Marketing"}</b><small>{marketingSource?"Instagram · revisão obrigatória":"Social Media · 32 skills adaptadas"}</small></div><button type="button" className="solmaria-chat-icon" disabled={shortcutDisabled} aria-label="Sair do modo Marketing" onClick={()=>{setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);}}><X size={16}/></button></div>{marketingSource?<label>Formato <select disabled={shortcutDisabled} value={marketingFormat} onChange={e=>setMarketingFormat(e.target.value)}><option value="post">Post</option><option value="carrossel">Carrossel</option><option value="story">Story</option><option value="reel">Reel</option></select></label>:<><div className="solmaria-marketing-options">{marketingOptions.map(x=><button type="button" key={x.id} disabled={shortcutDisabled} aria-pressed={marketingSkill===x.id} onClick={()=>{setMarketingSkill(x.id);setDraft(old=>old.trim()?old:x.prompt);}}><x.icon size={15}/>{x.label}</button>)}</div>{isAdmin&&connectors.some(c=>/^instagram(?:\s|$)/i.test(c.name))&&<label className="solmaria-marketing-check"><input type="checkbox" checked={marketingRead} disabled={shortcutDisabled} onChange={e=>setMarketingRead(e.target.checked)}/> Consultar Instagram institucional (somente leitura)</label>}<small>Crie conteúdo antes de publicar. Outras redes: futuras integrações.</small></>}</section>}
-      {resourcesMode&&<div className="solmaria-chat-selected"><Package size={14}/> Recursos e Sustentabilidade · {resourceWriteMode?"registro":"consulta"}<button type="button" className="solmaria-chat-icon" aria-label="Desativar consulta de recursos" disabled={shortcutDisabled} onClick={()=>setResourcesMode(false)}><X size={14}/></button></div>}
+      {marketingMode&&<section className="solmaria-marketing-mode"><div className="solmaria-marketing-header"><Megaphone size={19}/><div><b>{marketingSource?"Preparar publicação":"Marketing · tarefa preparada"}</b><small>{marketingSource?"Instagram · revisão obrigatória":"Confira o prompt e os anexos antes de executar."}</small></div>{!marketingSource&&<button type="button" className="solmaria-task-secondary" disabled={shortcutDisabled} onClick={chooseMarketing}>Editar briefing</button>}<button type="button" className="solmaria-chat-icon" disabled={shortcutDisabled} aria-label="Sair do modo Marketing" onClick={()=>{setMarketingMode(false);setMarketingSource(null);setMarketingRead(false);}}><X size={16}/></button></div>{marketingSource&&<label>Formato <select disabled={shortcutDisabled} value={marketingFormat} onChange={e=>setMarketingFormat(e.target.value)}><option value="post">Post</option><option value="carrossel">Carrossel</option><option value="story">Story</option><option value="reel">Reel</option></select></label>}</section>}
+      {inventoryFilesMode&&<div className="solmaria-chat-selected"><Package size={14}/> Gerar planilha e BSC<button type="button" className="solmaria-chat-icon" disabled={shortcutDisabled} onClick={()=>setInventoryFilesMode(false)}><X size={14}/></button></div>}
+      {resourcesMode&&<div className="solmaria-chat-selected"><Package size={14}/> Recursos e Sustentabilidade · {resourceWriteMode?"registro":"consulta"}<button type="button" className="solmaria-chat-icon" aria-label="Desativar consulta de recursos" disabled={shortcutDisabled} onClick={()=>{setResourcesMode(false);setInventoryFilesMode(false);}}><X size={14}/></button></div>}
       {videoMode&&<div className="solmaria-chat-selected"><Video size={14}/> {videoMode==="video_edit"?"Edição de vídeo":"Geração de vídeo"} <button type="button" className="solmaria-chat-icon" aria-label="Remover ferramenta de vídeo" onClick={()=>setVideoMode(false)}><X size={14}/></button></div>}
       {connectorIds.map(id=><div key={id} className="solmaria-chat-selected"><ConnectorIcon name={connectors.find(c=>c.id===id)?.name||"Conector"} size={16}/>{connectors.find(c=>c.id===id)?.name||"Conector"}<button type="button" className="solmaria-chat-icon" aria-label="Remover conector" onClick={()=>{setInstagramPromptReady(false);setConnectorIds(old=>old.filter(x=>x!==id));}}><X size={14}/></button></div>)}
       {selected&&<div className="solmaria-chat-selected"><FileText size={14}/>{selected.title}<button type="button" className="solmaria-chat-icon" aria-label="Remover tipo de atividade" onClick={()=>setSelected(null)}><X size={14}/></button></div>}
@@ -547,10 +572,11 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
       {isAdmin&&connectors.map(connector=><button key={connector.id} type="button" title={connector.name} aria-label={connector.name} disabled={shortcutDisabled} aria-pressed={connectorIds.includes(connector.id)} onClick={()=>useConnectorShortcut(connector)}><ConnectorIcon name={connector.name} size={17}/></button>)}
      </div>}<button type="button" className="solmaria-chat-icon solmaria-manus-tools-button" title="Conectores e ferramentas" aria-label="Conectores e ferramentas" disabled={shortcutDisabled} onClick={openIntegrations}><Plug size={17}/></button><span className="solmaria-manus-composer-spacer"/><button type="button" className={"solmaria-chat-icon solmaria-voice-button"+(voicePhase==="recording"?" is-recording":"")} title={voicePhase==="recording"?"Parar e transcrever":"Gravar áudio e transcrever"} aria-label={voicePhase==="recording"?"Parar e transcrever":"Gravar áudio e transcrever"} disabled={busy||locked||Boolean(proposal||instagramApproval||resourceApproval)||voicePhase==="permission"||voicePhase==="transcribing"} onClick={()=>voicePhase==="recording"?stopVoice():void startVoice()}>{voicePhase==="recording"?<Square size={18} fill="currentColor"/>:<Mic size={20}/>}</button><button type="submit" className="solmaria-chat-send" disabled={!draft.trim()||voiceBusy||busy||locked||Boolean(selected&&!connected)||Boolean(proposal||instagramApproval||resourceApproval)} title={selected||videoMode||instagramPromptReady?"Confirmar e enviar prompt":"Enviar mensagem"} aria-label={selected||videoMode||instagramPromptReady?"Confirmar e enviar prompt":"Enviar mensagem"}><ArrowUp size={22}/></button></div>
      </form>
-     {(selected||videoMode||instagramPromptReady)&&<p className="solmaria-prompt-review-hint" role="status">{instagramPromptReady?"Confira e edite o prompt. Envie para gerar a arte e a legenda; a publicação só ocorrerá após aprovação da prévia.":"Confira e edite o prompt gerado. Clique em enviar para confirmar a execução."}</p>}
+     {(selected||videoMode||instagramPromptReady||marketingMode||resourcesMode||inventoryFilesMode)&&<p className="solmaria-prompt-review-hint" role="status">{instagramPromptReady?"Confira e edite o prompt. Envie para gerar a arte e a legenda; a publicação só ocorrerá após aprovação da prévia.":"Confira e edite o prompt gerado. Clique em enviar para confirmar a execução."}</p>}
      <p className="solmaria-chat-disclaimer">Anexos são processados pela Manus. Revise as informações e confirme antes de alterar o Google Drive.</p>
     </div>
    </section>
+   {marketingOpen&&<SolmariaMarketing request={request} isAdmin={isAdmin} connected={connected} hasInstagram={connectors.some(c=>/^instagram(?:\s|$)/i.test(c.name))} initialFiles={files} initialDraft={draft} initialSkill={marketingSkill} onClose={()=>setMarketingOpen(false)} onGenerate={applyMarketingBrief} onOpenPilot={id=>void openPilotConversation(id)}/>}
    {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} request={request} encodeAttachment={encodeManusAttachment} onCancel={()=>setPromptForm(null)} onGenerate={applyPromptForm}/>}
    {integrationsOpen&&<div className="solmaria-connectors-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setIntegrationsOpen(false);}}>
     <section className="solmaria-connectors-dialog" role="dialog" aria-modal="true" aria-label="Conectores da SolMar.IA">

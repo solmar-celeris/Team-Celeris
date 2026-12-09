@@ -35,9 +35,10 @@ export async function prepareMarketingInputs(secret:string,user:string,call:Call
  const excluded=new Set(options.previousSources||[]);
  const eligible=catalog.filter(f=>Number(f.size)>0&&Number(f.size)<=90*1024*1024&&/^(image|video)\//.test(f.mimeType));
  const isVideo=(f:Media)=>f.mimeType.startsWith("video/");
- const needVideo=mode==="edit"||mode==="video";
+ const needVideo=mode==="edit";
+ const preferVideo=needVideo||mode==="video";
  const suppliedVideo=supplied.some(a=>typeof a?.name==="string"&&(/\.(mp4|mov|m4v|avi|mkv|webm|zip)$/i.test(a.name)||String(a.mime_type||"").startsWith("video/")));
- const ranked=eligible.slice().sort((a,b)=>Number(excluded.has(a.id))-Number(excluded.has(b.id))||(needVideo?Number(isVideo(b))-Number(isVideo(a)):Number(isVideo(a))-Number(isVideo(b)))||String(b.modifiedTime||"").localeCompare(String(a.modifiedTime||"")));
+ const ranked=eligible.slice().sort((a,b)=>Number(excluded.has(a.id))-Number(excluded.has(b.id))||(preferVideo?Number(isVideo(b))-Number(isVideo(a)):Number(isVideo(a))-Number(isVideo(b)))||String(b.modifiedTime||"").localeCompare(String(a.modifiedTime||"")));
  const chosen:Media[]=[],dirs=new Set<string>();
  if(mode!=="strategy"&&mode!=="analytics"){
   for(const f of ranked){if(chosen.length>=4)break;if(needVideo&&!suppliedVideo&&!isVideo(f))continue;if(dirs.has(f.source_id))continue;chosen.push(f);dirs.add(f.source_id);}
