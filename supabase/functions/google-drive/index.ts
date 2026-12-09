@@ -153,6 +153,23 @@ async function handleCallback(request: Request, admin: ReturnType<typeof createC
 
 const workflowId=(value:unknown):value is string=>typeof value==="string"&&/^[A-Za-z0-9_-]{20,200}$/.test(value);
 const workflowTable="solmaria_workflow_settings";
+const pilotClock=new Intl.DateTimeFormat("en-GB",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",weekday:"short"});
+const pilotWeekdays=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function localPilotParts(ms:number){const parts=Object.fromEntries(pilotClock.formatToParts(new Date(ms)).map(p=>[p.type,p.value]));return {day:pilotWeekdays.indexOf(parts.weekday),clock:parts.hour+":"+parts.minute,local:Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute))};}
+function validPilotSchedule(cfg:any){return typeof cfg.pilot_time==="string"&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(cfg.pilot_time)&&Array.isArray(cfg.pilot_days)&&cfg.pilot_days.length>0&&cfg.pilot_days.every((d:any)=>Number.isInteger(d)&&d>=0&&d<=6);}
+function pilotMatches(cfg:any,ms:number){const p=localPilotParts(ms);return validPilotSchedule(cfg)&&cfg.pilot_time===p.clock&&cfg.pilot_days.includes(p.day);}
+function nextPilotRun(cfg:any,now:number){
+ if(!validPilotSchedule(cfg))return null;
+ const p=localPilotParts(now),[h,m]=cfg.pilot_time.split(":").map(Number),date=new Date(p.local);
+ for(let i=0;i<=7;i++){
+  const target=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+i,h,m);
+  if(!cfg.pilot_days.includes(new Date(target).getUTCDay()))continue;
+  let utc=target+(Math.floor(now/60000)*60000-p.local);
+  for(let j=0;j<2;j++)utc+=target-localPilotParts(utc).local;
+  if(utc>now&&pilotMatches(cfg,utc))return new Date(utc).toISOString();
+ }
+ return null;
+}
 const workflowMachineActions=new Set(["pilot_claim","pilot_update","marketing_catalog","marketing_source","marketing_upload_session"]);
 async function workflowRow(admin:any){
  const {data,error}=await admin.from(workflowTable).select("*").eq("id",1).single();
@@ -191,8 +208,9 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   if(!data||!workflowId(data.inventory_folder)||!workflowId(data.marketing_folder)||!workflowId(data.history_file)||!workflowId(data.brand_file)||!Array.isArray(data.media_directories)||data.media_directories.length>12)return response(400,{error:"Informe links válidos de pastas e documentos."},origin);
   const dirs=data.media_directories.map((d:any)=>({id:d?.id,label:typeof d?.label==="string"?d.label.trim().slice(0,100):""}));
   if(dirs.some((d:any)=>!workflowId(d.id)||!d.label)||new Set(dirs.map((d:any)=>d.id)).size!==dirs.length||new Set([data.inventory_folder,data.marketing_folder,...dirs.map((d:any)=>d.id)]).size!==dirs.length+2)return response(400,{error:"Os diretórios de mídia devem ser únicos e diferentes das pastas de saída."},origin);
-  const interval=Number(data.pilot_interval_hours),minimum=Number(data.pilot_min_credits),brief=typeof data.pilot_brief==="string"?data.pilot_brief.trim().slice(0,4000):"";
-  if(![24,48,72,168].includes(interval)||!Number.isSafeInteger(minimum)||minimum<0||minimum>100000||!brief)return response(400,{error:"Configure intervalo, saldo mínimo e instruções válidos."},origin);
+  const minimum=Number(data.pilot_min_credits),brief=typeof data.pilot_brief==="string"?data.pilot_brief.trim().slice(0,4000):"";
+  const schedule={pilot_time:data.pilot_time,pilot_days:Array.isArray(data.pilot_days)?[...new Set(data.pilot_days)]:[]};
+  if(!Number.isSafeInteger(minimum)||minimum<0||minimum>100000||!brief||(data.pilot_enabled===true&&!validPilotSchedule(schedule)))return response(400,{error:"Configure dias, horário de Brasília, saldo mínimo e instruções válidos."},origin);
   if(["starting","pending"].includes(row.pilot_status)){
    // Allow emergency pause without altering the active job's sources or lease.
    if(data.pilot_enabled===false&&cfg.pilot_enabled===true){
@@ -211,17 +229,11 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   if(!["application/vnd.google-apps.presentation","application/vnd.openxmlformats-officedocument.presentationml.presentation","application/pdf"].includes(history.mimeType)||!["application/vnd.google-apps.document","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/pdf"].includes(brand.mimeType))return response(400,{error:"História deve ser uma apresentação/PDF e manual um documento/PDF."},origin);
   const enabled=data.pilot_enabled===true;
   if(enabled&&!dirs.length)return response(400,{error:"Adicione pelo menos um diretório de mídia para o piloto."},origin);
-  const next={inventory_folder:data.inventory_folder,marketing_folder:data.marketing_folder,history_file:data.history_file,brand_file:data.brand_file,media_directories:dirs,pilot_enabled:enabled,pilot_interval_hours:interval,pilot_min_credits:minimum,pilot_brief:brief};
-  const saved=await workflowUpdate(admin,row,{config:next,pilot_owner:enabled?userId:row.pilot_owner,next_run_at:enabled?(!cfg.pilot_enabled?new Date(now+interval*3600000).toISOString():row.next_run_at||new Date(now+interval*3600000).toISOString()):null});
+  const next={inventory_folder:data.inventory_folder,marketing_folder:data.marketing_folder,history_file:data.history_file,brand_file:data.brand_file,media_directories:dirs,pilot_enabled:enabled,pilot_time:validPilotSchedule(schedule)?schedule.pilot_time:"",pilot_days:validPilotSchedule(schedule)?schedule.pilot_days:[],pilot_min_credits:minimum,pilot_brief:brief};
+  const saved=await workflowUpdate(admin,row,{config:next,pilot_owner:enabled?userId:row.pilot_owner,next_run_at:enabled?nextPilotRun(next,now):null});
   return saved?response(200,workflowPublic(saved,true,userId),origin):response(409,{error:"Configuração alterada em outra sessão. Recarregue."},origin);
  }
- if(action==="pilot_run_now"){
-  if(machine||!isAdmin||row.pilot_owner!==userId||!cfg.pilot_enabled||body.confirm!==true)return response(403,{error:"Ative o piloto nesta conta e confirme a geração."},origin);
-  if(["starting","pending"].includes(row.pilot_status))return response(409,{error:"Já existe uma tarefa em andamento."},origin);
-  // Manual trigger is still subject to scheduler lease and minimum balance.
-  const saved=await workflowUpdate(admin,row,{next_run_at:new Date().toISOString()});
-  return saved?response(200,{queued:true},origin):response(409,{error:"Outra sessão alterou o piloto."},origin);
- }
+ if(action==="pilot_run_now")return response(409,{error:"O piloto só inicia nos dias e horários configurados. Use a criação manual de conteúdo para outras tarefas."},origin);
  if(action==="pilot_claim"){
   if(!machine)return response(403,{error:"Agendador não autorizado."},origin);
   if(row.lease_until&&Date.parse(row.lease_until)>now)return response(200,{skip:true},origin);
@@ -230,9 +242,9 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
    await workflowUpdate(admin,row,{pilot_status:"error",lease_until:null,last_error:"A inicialização anterior não foi confirmada; não houve repetição automática.",job_token:null});
    return response(200,{skip:true},origin);
   }
-  if(!pending&&(!cfg.pilot_enabled||!row.next_run_at||Date.parse(row.next_run_at)>now))return response(200,{skip:true},origin);
+  if(!pending&&(!cfg.pilot_enabled||!pilotMatches(cfg,now)||!row.next_run_at||Date.parse(row.next_run_at)>now))return response(200,{skip:true},origin);
   const patch:Record<string,unknown>={lease_until:new Date(now+12*60000).toISOString()};
-  if(!pending)Object.assign(patch,{run_id:crypto.randomUUID(),job_token:null,pilot_status:"starting",next_run_at:new Date(now+Number(cfg.pilot_interval_hours)*3600000).toISOString(),last_error:null});
+  if(!pending)Object.assign(patch,{run_id:crypto.randomUUID(),job_token:null,pilot_status:"starting",next_run_at:nextPilotRun(cfg,now),last_error:null});
   const claimed=await workflowUpdate(admin,row,patch);
   return claimed?response(200,{run_id:claimed.run_id,revision:claimed.revision,user_id:userId,job_token:claimed.job_token,config:claimed.config},origin):response(200,{skip:true},origin);
  }
