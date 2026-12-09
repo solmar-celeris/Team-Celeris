@@ -475,6 +475,70 @@ Deno.serve(async (request) => {
     }
     const token = await getToken(admin);
 
+    // Inventory commands are scoped to native spreadsheets immediately inside the configured folder.
+    if (["inventory_list","inventory_snapshot","inventory_patch","inventory_dashboard"].includes(String(body.action))) {
+      const folderId=(await workflowRow(admin)).config.inventory_folder;
+      if(!workflowId(folderId))return response(409,{error:"Configure a pasta de Inventário."},origin);
+      const sheetMime="application/vnd.google-apps.spreadsheet";
+      const q="'"+folderId+"' in parents and trashed=false";
+      const listing=await (await google(token,"https://www.googleapis.com/drive/v3/files?"+new URLSearchParams({q,fields:"nextPageToken,files(id,name,mimeType,webViewLink,version)",pageSize:"100",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json();
+      const files=Array.isArray(listing.files)?listing.files:[];
+      if(body.action==="inventory_list")return response(200,{folder_id:folderId,files,partial:!!listing.nextPageToken},origin);
+      if(listing.nextPageToken)return response(409,{error:"A pasta contém mais de 100 itens; organize os arquivos antes de editar."},origin);
+      const selected=files.find((f:any)=>f.id===body.sheet_id&&f.mimeType===sheetMime);
+      if(!selected)return response(403,{error:"Selecione uma planilha Google existente na pasta configurada. Para XLSX, converta primeiro no Google Sheets."},origin);
+      const sheetId=selected.id;
+      const endpoint="https://sheets.googleapis.com/v4/spreadsheets/"+encodeURIComponent(sheetId);
+      const metadata=await (await google(token,endpoint+"?fields=spreadsheetId,properties(title),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)) )".replace(" )",")"))).json();
+      const tabs=(metadata.sheets||[]).map((s:any)=>s.properties).filter((s:any)=>s?.gridProperties);
+      const tab=tabs.find((s:any)=>String(s.sheetId)===String(body.tab_id));
+      if(!tab)return response(200,{sheet_id:sheetId,title:selected.name,tabs:tabs.map((s:any)=>({id:s.sheetId,title:s.title}))},origin);
+      const rows=Math.min(1000,Number(tab.gridProperties.rowCount)),cols=Math.min(52,Number(tab.gridProperties.columnCount));
+      const colName=(n:number)=>{let v="";while(n>0){n--;v=String.fromCharCode(65+n%26)+v;n=Math.floor(n/26);}return v;};
+      const range="'"+String(tab.title).replaceAll("'","''")+"'!A1:"+colName(cols)+rows;
+      const valuesEndpoint=endpoint+"/values/"+encodeURIComponent(range);
+      const read=async(render:string)=>await (await google(token,valuesEndpoint+"?valueRenderOption="+render)).json();
+      const data=await read("FORMULA"),values=Array.isArray(data.values)?data.values:[];
+      const revision=await hash(JSON.stringify({sheetId,tab:tab.sheetId,values}));
+      const partial=values.length>=rows&&tab.gridProperties.rowCount>rows||values.some((r:any)=>r.length>=cols)&&tab.gridProperties.columnCount>cols;
+      if(body.action==="inventory_snapshot"){
+       const computed=await read("UNFORMATTED_VALUE");
+       return response(200,{sheet_id:sheetId,title:selected.name,tab_id:tab.sheetId,tab_title:tab.title,tabs:tabs.map((s:any)=>({id:s.sheetId,title:s.title})),values,computed:computed.values||[],revision,partial,rows,cols},origin);
+      }
+      if(!isAdmin)return response(403,{error:"Somente administradores podem modificar os arquivos de inventário."},origin);
+      if(body.action==="inventory_patch"){
+       if(body.confirm!==true||body.revision!==revision)return response(409,{error:"A planilha mudou ou a confirmação não corresponde à prévia. Releia e gere nova proposta."},origin);
+       if(partial)return response(409,{error:"A leitura parcial não permite alterações seguras."},origin);
+       const changes=Array.isArray(body.changes)?body.changes:[];
+       if(!changes.length||changes.length>35)return response(400,{error:"Confirme entre 1 e 35 células por operação."},origin);
+       const seen=new Set<string>(),batch:any[]=[];
+       for(const change of changes){
+        const cell=String(change.cell||"").toUpperCase(),match=cell.match(/^([A-Z]{1,2})([1-9]\d{0,3})$/);
+        if(!match||seen.has(cell))return response(400,{error:"Célula inválida ou repetida."},origin);
+        seen.add(cell);
+        const col=[...match[1]].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0),row=Number(match[2]),old=values[row-1]?.[col-1]??"",value=change.value;
+        if(row<2||row>Math.min(rows,Math.max(2,values.length+1))||col>cols||!String(values[0]?.[col-1]??"").trim()||typeof old==="string"&&old.startsWith("=")||JSON.stringify(change.old??"")!==JSON.stringify(old))return response(409,{error:"Célula "+cell+" fora da tabela, fórmula protegida ou valor alterado."},origin);
+        if(!["string","number","boolean"].includes(typeof value)||typeof value==="number"&&!Number.isFinite(value)||typeof value==="string"&&(!value.trim()||value.length>2000||/^\s*=/.test(value)))return response(400,{error:"Valor inválido em "+cell+". Exclusão e fórmulas não são permitidas."},origin);
+        batch.push({range:"'"+String(tab.title).replaceAll("'","''")+"'!"+cell,values:[[value]]});
+       }
+       const result=await (await google(token,endpoint+"/values:batchUpdate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({valueInputOption:"RAW",data:batch})})).json();
+       return response(200,{updated:result.totalUpdatedCells??0,sheet_url:"https://docs.google.com/spreadsheets/d/"+sheetId+"/edit#gid="+tab.sheetId},origin);
+      }
+      if(body.confirm!==true)return response(400,{error:"Confirme a criação do dashboard."},origin);
+      const dashboardName="BSC Sustentável.html";
+      if(files.some((f:any)=>f.mimeType==="text/html"||/\.html?$/i.test(f.name)))return response(409,{error:"Já existe dashboard HTML na pasta. Abra o existente; não será sobrescrito."},origin);
+      if(!/bsc|sustentabilidade|indicadores/i.test(tab.title))return response(400,{error:"Selecione a guia de indicadores BSC/Sustentabilidade para criar o dashboard."},origin);
+      const computed=await read("UNFORMATTED_VALUE"),table=Array.isArray(computed.values)?computed.values:[];
+      const esc=(v:unknown)=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      const headers=table[0]||[],bodyRows=table.slice(1).filter((r:any)=>r.some((v:any)=>v!==""&&v!==null));
+      const html="<!doctype html><html lang='pt-BR'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>BSC Sustentável</title><style>body{font:16px system-ui;background:#f1f5f9;color:#17344b;margin:0;padding:32px}header{display:flex;justify-content:space-between;align-items:center}main{background:white;border-radius:16px;padding:24px;margin-top:24px;overflow:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:12px;border-bottom:1px solid #dbe4eb}th{background:#17344b;color:white}a{color:#126ca1}small{color:#536b7d}</style><header><div><h1>BSC Sustentável — SolMar Celeris</h1><small>Retrato dos indicadores da guia "+esc(tab.title)+"; não é uma conexão ao vivo. Consulte a planilha para os valores atualizados.</small></div><a href='https://docs.google.com/spreadsheets/d/"+sheetId+"/edit#gid="+tab.sheetId+"'>Abrir planilha</a></header><main><h2>Indicadores registrados</h2><p>"+bodyRows.length+" registros disponíveis na leitura"+(partial?" parcial":"")+".</p><table><thead><tr>"+headers.map((v:any)=>"<th>"+esc(v)+"</th>").join("")+"</tr></thead><tbody>"+bodyRows.map((r:any)=>"<tr>"+headers.map((_:any,i:number)=>"<td>"+esc(r[i])+"</td>").join("")+"</tr>").join("")+"</tbody></table></main></html>";
+      const boundary="SolMar_"+crypto.randomUUID().replaceAll("-","");
+      const payload="--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name:dashboardName,mimeType:"text/html",parents:[folderId]})+"\r\n--"+boundary+"\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+html+"\r\n--"+boundary+"--";
+      const saved=await (await google(token,"https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body:payload})).json();
+      if(!saved.id)throw Error("O Drive não confirmou a criação do dashboard.");
+      return response(200,{html_url:saved.webViewLink||"https://drive.google.com/open?id="+saved.id},origin);
+    }
+
     if (body.action === "save_inventory_files") {
       if (!isAdmin || body.confirm_inventory_save !== true) return response(403,{error:"Confirmação de administrador obrigatória."},origin);
       const folderId=(await workflowRow(admin)).config.inventory_folder,sheetName="Inventário Geral — SolMar Celeris",htmlName="BSC Sustentável.html";
