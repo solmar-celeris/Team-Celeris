@@ -312,20 +312,46 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
    }
    if(!allowed)return response(403,{error:"Mídia fora dos diretórios cadastrados."},origin);
   }
+  // Binary Drive files are streamed directly, without the inbound browser
+  // body limit or the Google Workspace export-specific 10 MB limit.
   const exported=["application/vnd.google-apps.presentation","application/vnd.google-apps.document"].includes(meta.mimeType);
-  const mime=exported?"application/pdf":meta.mimeType;
-  const url="https://www.googleapis.com/drive/v3/files/"+id+(exported?"/export?mimeType=application%2Fpdf":"?alt=media&supportsAllDrives=true");
-  const limit=reference?10*1024*1024:90*1024*1024;
-  if(!exported&&Number(meta.size)>limit)return response(413,{error:"Arquivo de referência excede o limite de transferência."},origin);
-  const raw=await google(token,url);
-  if(exported||!Number(meta.size)){
-   const reader=raw.body?.getReader();if(!reader)throw Error("Fonte vazia.");
-   const chunks:Uint8Array[]=[];let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error("Fonte excede o limite de leitura.");}chunks.push(value);}
-   if(!total)throw Error("Fonte vazia.");
-   return new Response(new Blob(chunks.map(x=>new Uint8Array(x))),{headers:{"Content-Type":mime,"X-Source-Size":String(total),"Cache-Control":"no-store"}});
+  const limit=512*1024*1024,bufferLimit=10*1024*1024;
+  const name=String(meta.name||"Referência").slice(0,180);
+  const sizeError=(size:number)=>response(413,{error:name+" ("+(size/1048576).toFixed(1)+" MiB) excede o limite de 512 MiB por arquivo. Divida ou compacte a mídia.",file_name:name,size_bytes:size},origin);
+  const metadataSize=Number(meta.size);
+  if(!exported&&metadataSize>limit)return sizeError(metadataSize);
+  let mime=exported?"application/pdf":meta.mimeType;
+  const urlFor=(format:string)=>"https://www.googleapis.com/drive/v3/files/"+id+(exported?"/export?mimeType="+encodeURIComponent(format):"?alt=media&supportsAllDrives=true");
+  let raw:Response;
+  if(exported){
+   // Native Docs/Slides exports have their own Google limit. Try the original
+   // Office representation if the PDF export fails, preserving the content.
+   raw=await fetch(urlFor(mime),{headers:{Authorization:"Bearer "+token}});
+   if(!raw.ok){
+    const status=raw.status;await raw.body?.cancel();
+    if(status!==400&&status!==403&&status!==413)return response(502,{error:"Não foi possível exportar "+name+" (Google HTTP "+status+")."},origin);
+    mime=meta.mimeType==="application/vnd.google-apps.presentation"?"application/vnd.openxmlformats-officedocument.presentationml.presentation":"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    raw=await fetch(urlFor(mime),{headers:{Authorization:"Bearer "+token}});
+    if(!raw.ok){const code=raw.status;await raw.body?.cancel();return response(413,{error:"O Google não conseguiu exportar "+name+" em PDF nem Office (HTTP "+code+"). A exportação de documentos nativos tem limite de 10 MB. Salve uma cópia PPTX, DOCX ou PDF no Drive e selecione-a nas configurações de Marketing."},origin);}
+   }
+  }else raw=await google(token,urlFor(mime));
+  const declared=Number(raw.headers.get("content-length"));
+  const encoded=Boolean(raw.headers.get("content-encoding")&&raw.headers.get("content-encoding")!=="identity");
+  const size=exported?(encoded?0:declared):(Number.isSafeInteger(metadataSize)&&metadataSize>0?metadataSize:encoded?0:declared);
+  if(size>limit){await raw.body?.cancel();return sizeError(size);}
+  const headers={"Content-Type":mime,"X-Source-Name":encodeURIComponent(name),"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+  if(!raw.body)return response(422,{error:"Fonte vazia: "+name},origin);
+  if(Number.isSafeInteger(size)&&size>0){
+   // Count actual bytes; never buffer a large file in the Edge Function.
+   let received=0;
+   const bounded=raw.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){received+=chunk.byteLength;if(received>size||received>limit){controller.error(Error("Tamanho divergente: "+name));return;}controller.enqueue(chunk);},flush(controller){if(received!==size)controller.error(Error("Transferência incompleta: "+name));}}));
+   return new Response(bounded,{headers:{...headers,"X-Source-Size":String(size)}});
   }
-  if(!raw.body||Number(meta.size)<1)throw Error("Fonte vazia.");
-  return new Response(raw.body,{headers:{"Content-Type":mime,"X-Source-Size":String(meta.size),"Cache-Control":"no-store"}});
+  // Unknown lengths are only buffered up to the small export bound.
+  const reader=raw.body.getReader(),chunks:Uint8Array[]=[];let total=0;
+  while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>bufferLimit){await reader.cancel();return response(413,{error:"O Drive não informou o tamanho de "+name+". Não foi possível transferir com segurança; use uma cópia binária com tamanho conhecido."},origin);}chunks.push(value);}
+  if(!total)return response(422,{error:"Fonte vazia: "+name},origin);
+  return new Response(new Blob(chunks.map(x=>new Uint8Array(x))),{headers:{...headers,"X-Source-Size":String(total)}});
  }
  if(action==="marketing_upload_session"){
   const name=typeof body.name==="string"?body.name.trim().replace(/[\\/\x00-\x1f]/g,"_").slice(0,180):"";

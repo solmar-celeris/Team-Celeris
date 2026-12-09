@@ -72,7 +72,7 @@ export async function authorizedConnectors(secret:string,requested:unknown,avail
  if(ids.some(id=>!available.some((c:any)=>c.id===id)))throw Error("Conector não autorizado. Atualize a lista.");
  return ids;
 }
-const MAX_UPLOAD=512*1024*1024;
+export const MAX_UPLOAD=512*1024*1024;
 export async function createManusUpload(secret:string,user:string,filename:unknown,size:unknown){
  const name=clean(filename,180);
  if(!name||/[\\/\x00-\x1f]/.test(name)||/\.(?:exe|sh|bat|dmg|cmd|msi|ps1|com|scr)$/i.test(name))throw Error("Nome ou formato de arquivo inválido.");
@@ -84,8 +84,9 @@ export async function createManusUpload(secret:string,user:string,filename:unkno
  return {upload_url:url,upload_token:await sign(secret,{id,user,kind:"upload",uploadName:name,uploadSize:size,expires:Date.now()+47*3600000})};
 }
 // Only server-issued URLs are used. No arbitrary URL or credentials from the browser.
-export async function proxyManusUpload(secret:string,user:string,request:Pick<Request,"body"|"headers">,filename:string,size:number){
- if(!Number.isSafeInteger(size)||size<1||size>90*1024*1024||!request.body)throw Error("Envio pelo servidor aceita arquivos de até 90 MiB.");
+export async function proxyManusUpload(secret:string,user:string,request:Pick<Request,"body"|"headers">,filename:string,size:number,source:"browser"|"drive"="browser"){
+ const limit=source==="drive"?MAX_UPLOAD:90*1024*1024;
+ if(!Number.isSafeInteger(size)||size<1||size>limit||!request.body)throw Error("Envio de "+filename+" inválido ou acima de "+(limit/1048576)+" MiB.");
  const declared=request.headers.get("content-length");
  if(declared!==null&&Number(declared)!==size)throw Error("Tamanho do arquivo divergente.");
  const Fixed=(globalThis as unknown as {FixedLengthStream?:new(length:number)=>{readable:ReadableStream<Uint8Array>;writable:WritableStream<Uint8Array>}}).FixedLengthStream;

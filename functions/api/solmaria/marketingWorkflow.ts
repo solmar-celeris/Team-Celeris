@@ -1,4 +1,4 @@
-import { getMarketingOutputs, proxyManusUpload } from "./manus";
+import { getMarketingOutputs, proxyManusUpload, MAX_UPLOAD } from "./manus";
 import { marketingInstructions } from "./marketing";
 type Call=(action:string,extra?:Record<string,unknown>)=>Promise<any>;
 type Source=(id:string)=>Promise<Response>;
@@ -14,11 +14,14 @@ export async function officialMarketingLogo(){
 }
 async function sourceAttachment(secret:string,user:string,source:Source,id:string,name:string){
  const r=await source(id);
- if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||"Não foi possível ler "+name+".");}
+ if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(name+": "+(d.error||"Não foi possível ler a fonte (HTTP "+r.status+")."));}
  const mime=r.headers.get("content-type")?.split(";")[0]||"application/octet-stream",size=Number(r.headers.get("x-source-size"));
- if(!Number.isSafeInteger(size)||size<=0||size>90*1024*1024||!r.body){await r.body?.cancel();throw Error("Tamanho inválido ou superior a 90 MiB: "+name);}
- const outputName=mime==="application/pdf"?cleanName(name.replace(/\.[a-z0-9]+$/i,"")+".pdf"):cleanName(name);
- const upload=await proxyManusUpload(secret,user,{body:r.body,headers:new Headers()},outputName,size);
+ if(!Number.isSafeInteger(size)||size<=0||size>MAX_UPLOAD||!r.body){await r.body?.cancel();throw Error("Tamanho inválido ou superior a 512 MiB: "+name);}
+ const extension=mime==="application/pdf"?".pdf":mime==="application/vnd.openxmlformats-officedocument.presentationml.presentation"?".pptx":mime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"?".docx":"";
+ let originalName=name;
+ try{const value=r.headers.get("x-source-name");if(value)originalName=decodeURIComponent(value);}catch{}
+ const outputName=extension?cleanName(originalName.replace(/\.(?:pdf|pptx|docx)$/i,"")).slice(0,175)+extension:cleanName(originalName);
+ const upload=await proxyManusUpload(secret,user,{body:r.body,headers:new Headers()},outputName,size,"drive");
  return {name:outputName,mime_type:mime,upload_token:upload.upload_token};
 }
 export async function prepareMarketingInputs(secret:string,user:string,call:Call,source:Source,mode:unknown,requested:unknown,attachments:unknown,message:string,options:{pilot?:boolean;previousSources?:string[]}={}){
@@ -33,7 +36,8 @@ export async function prepareMarketingInputs(secret:string,user:string,call:Call
  refs.push(await sourceAttachment(secret,user,source,data.history_file,"História da equipe"));
  refs.push(await sourceAttachment(secret,user,source,data.brand_file,"Manual de Identidade Visual"));
  const excluded=new Set(options.previousSources||[]);
- const eligible=catalog.filter(f=>Number(f.size)>0&&Number(f.size)<=90*1024*1024&&/^(image|video)\//.test(f.mimeType));
+ const eligible=catalog.filter(f=>Number(f.size)>0&&Number(f.size)<=MAX_UPLOAD&&/^(image|video)\//.test(f.mimeType));
+ const oversized=catalog.filter(f=>Number(f.size)>MAX_UPLOAD);if(oversized.length)warnings.push(oversized.length+" arquivo(s) acima de 512 MiB foram excluídos da seleção automática.");
  const isVideo=(f:Media)=>f.mimeType.startsWith("video/");
  const needVideo=mode==="edit";
  const preferVideo=needVideo||mode==="video";
