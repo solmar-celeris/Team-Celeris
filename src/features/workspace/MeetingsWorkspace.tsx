@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type CSSProperties } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { LiveKitRoom, VideoTrack, RoomAudioRenderer, useTracks, useLocalParticipant } from '@livekit/components-react';
-import { Track } from 'livekit-client';
+import { LiveKitRoom, VideoTrack, RoomAudioRenderer, useTracks, useLocalParticipant, useRoomContext } from '@livekit/components-react';
+import { Track, RoomEvent } from 'livekit-client';
 import '@livekit/components-styles';
 import { CalendarClock, Check, Copy, LoaderCircle, Mic, MicOff, MonitorUp, Plus, Radio, Share2, Video, VideoOff, PhoneOff, MoreHorizontal, ChevronUp, Phone } from 'lucide-react';
 import './meetings-workspace.css';
@@ -108,6 +108,20 @@ export function MeetingVideoLayout() {
 
 export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartRecording, onStopRecording, onDownloadRecording, canEndMeeting = false, inviteCopied = false, isRecording = false, recordingBusy = false, recordingReady = false, variant = 'host' }: { onLeave: () => void; onShareInvite?: () => void; onEndMeeting?: () => void; onStartRecording?: () => void; onStopRecording?: () => void; onDownloadRecording?: () => void; canEndMeeting?: boolean; inviteCopied?: boolean; isRecording?: boolean; recordingBusy?: boolean; recordingReady?: boolean; variant?: 'host' | 'guest' }) {
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
+  const mediaRoom = useRoomContext();
+  const [liveRecording, setLiveRecording] = useState(mediaRoom.isRecording);
+  useEffect(() => {
+    const update = () => setLiveRecording(mediaRoom.isRecording);
+    mediaRoom.on(RoomEvent.RecordingStatusChanged, update);
+    mediaRoom.on(RoomEvent.Connected, update);
+    mediaRoom.on(RoomEvent.Reconnected, update);
+    update();
+    return () => {
+      mediaRoom.off(RoomEvent.RecordingStatusChanged, update);
+      mediaRoom.off(RoomEvent.Connected, update);
+      mediaRoom.off(RoomEvent.Reconnected, update);
+    };
+  }, [mediaRoom]);
   const [screenShareBusy, setScreenShareBusy] = useState(false);
   const [screenShareError, setScreenShareError] = useState('');
   const [mobileMenu, setMobileMenu] = useState<'more' | 'leave' | null>(null);
@@ -195,6 +209,7 @@ export function MeetingControls({ onLeave, onShareInvite, onEndMeeting, onStartR
   return (
     <nav className={variant === "host" ? "meetings-call-controls meetings-call-controls-host" : "meetings-call-controls"} aria-label="Controles da reunião">
       <div className="meetings-call-time" title="Tempo nesta chamada"><Radio size={15} aria-hidden="true"/><span>{clock}</span></div>
+      <div role="status" aria-live="polite" style={{ fontSize: 12, fontWeight: 600, color: liveRecording ? '#ef4444' : 'inherit' }}>{liveRecording ? '● Gravando' : 'Gravação automática prevista · aguardando confirmação'}</div>
       <button type="button" className={isMicrophoneEnabled ? 'meetings-control' : 'meetings-control is-off'} aria-label={isMicrophoneEnabled ? 'Desligar microfone' : 'Ligar microfone'} aria-pressed={isMicrophoneEnabled}
         onClick={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}>
         {isMicrophoneEnabled ? <Mic size={22} strokeWidth={1.9} /> : <MicOff size={22} strokeWidth={1.9} />}
@@ -283,6 +298,7 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
   const [activeRoom, setActiveRoom] = useState<MeetingRoom | null>(null);
   const [connection, setConnection] = useState<{ token: string; serverUrl: string } | null>(null);
   const [copiedRoomId, setCopiedRoomId] = useState<string | null>(null);
+  const [automaticRecording, setAutomaticRecording] = useState(false);
   const [recording, setRecording] = useState<{ egressId: string; storagePath: string } | null>(null);
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [recordingReady, setRecordingReady] = useState(false);
@@ -333,6 +349,10 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
         throw invokeError;
       }
       if (!data?.token || !data?.server_url) throw new Error(data?.error || 'Não foi possível obter acesso à reunião.');
+      setAutomaticRecording(Boolean(data.automatic_recording));
+      setRecording(null);
+      setRecordingReady(false);
+      setRecordingPath(null);
       setActiveRoom(room);
       setConnection({ token: data.token, serverUrl: data.server_url });
     } catch (e) {
@@ -387,6 +407,29 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
     } finally { setWorking(false); }
   };
 
+  // The creator can still stop/download the automatic egress once LiveKit reports it.
+  useEffect(() => {
+    if (!connection || !automaticRecording || !activeRoom || activeRoom.created_by !== userId || recording || recordingReady) return;
+    let cancelled = false;
+    let pending = false;
+    const sync = async () => {
+      if (cancelled || pending) return;
+      pending = true;
+      try {
+        const { data, error: invokeError } = await client.functions.invoke('create-meeting-token', {
+          body: { action: 'recording_status', room_id: activeRoom.id },
+        });
+        if (!cancelled && !invokeError && data?.egress_id && data?.storage_path) {
+          setRecording({ egressId: data.egress_id, storagePath: data.storage_path });
+        }
+      } catch { /* The next poll retries. */ }
+      finally { pending = false; }
+    };
+    void sync();
+    const timer = window.setInterval(() => void sync(), 4000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [client, connection, automaticRecording, activeRoom, userId, recording, recordingReady]);
+
   const stopRecording = async () => {
     if (!activeRoom || !recording || recordingBusy) return;
     setRecordingBusy(true);
@@ -440,7 +483,11 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
   };
 
   const leaveRoom = () => {
-    if (recording) void stopRecording();
+    // Leaving must not stop the recording while other participants remain.
+    setRecording(null);
+    setRecordingReady(false);
+    setRecordingPath(null);
+    setAutomaticRecording(false);
     setConnection(null);
     setActiveRoom(null);
     void loadRooms();
@@ -477,7 +524,7 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
         <LiveKitRoom token={connection.token} serverUrl={connection.serverUrl} connect audio video
           options={{ adaptiveStream: true, dynacast: true }}
           onDisconnected={leaveRoom} className="meetings-livekit-room meetings-teams-room">
-          <MeetingControls onLeave={leaveRoom} onShareInvite={() => void copyInvite(activeRoom)} onEndMeeting={() => void endRoom()} onStartRecording={() => void startRecording()} onStopRecording={() => void stopRecording()} onDownloadRecording={() => void downloadRecording()} canEndMeeting={activeRoom.created_by === userId} inviteCopied={copiedRoomId === activeRoom.id} isRecording={Boolean(recording)} recordingBusy={recordingBusy} recordingReady={recordingReady} />
+          <MeetingControls onLeave={leaveRoom} onShareInvite={() => void copyInvite(activeRoom)} onEndMeeting={() => void endRoom()} onStartRecording={automaticRecording ? undefined : () => void startRecording()} onStopRecording={() => void stopRecording()} onDownloadRecording={() => void downloadRecording()} canEndMeeting={activeRoom.created_by === userId} inviteCopied={copiedRoomId === activeRoom.id} isRecording={Boolean(recording)} recordingBusy={recordingBusy} recordingReady={recordingReady} />
           <div className="meetings-video-area">
             <MeetingVideoLayout />
             <MeetingSharingIndicator />
@@ -491,7 +538,7 @@ export default function MeetingsWorkspace({ client, userId, displayName, onRoomA
   return (
     <section className="meetings-workspace" aria-labelledby="meetings-title">
       <header className="meetings-intro">
-        <div><p className="meetings-eyebrow">PLATAFORMA DE VIDEOCONFERÊNCIA</p><h2 id="meetings-title">Reuniões da equipe</h2><p>Crie uma sala e compartilhe o link. Qualquer pessoa com o convite poderá entrar, mesmo sem conta no Team Celeris.</p></div>
+        <div><p className="meetings-eyebrow">PLATAFORMA DE VIDEOCONFERÊNCIA</p><h2 id="meetings-title">Reuniões da equipe</h2><p>Crie uma sala e compartilhe o link. Qualquer pessoa com o convite poderá entrar, mesmo sem conta no Team Celeris. As novas reuniões são gravadas automaticamente; informe os participantes antes de iniciar.</p></div>
         <span className="meetings-provider"><Video size={16}/> LiveKit</span>
       </header>
       <form className="meetings-create-form" onSubmit={createRoom}>

@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { AccessToken, RoomServiceClient } from 'npm:livekit-server-sdk@2.15.0';
+import { AccessToken, RoomServiceClient, EgressClient, EncodedFileOutput, EncodedFileType, S3Upload, RoomEgress, RoomCompositeEgressRequest } from 'npm:livekit-server-sdk@2.15.0';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -106,6 +106,19 @@ Deno.serve(async (request) => {
       return reply(200, { ended: true });
     }
 
+    if (body.action === 'recording_status') {
+      if (!userId || room.created_by !== userId) return reply(403, { error: 'only_room_creator_can_record' });
+      const [mediaRoom] = await roomService.listRooms([room.room_name]);
+      if (!mediaRoom) return reply(200, { recording: false });
+      let path: string | undefined;
+      try { path = JSON.parse(mediaRoom.metadata || '{}').automaticRecordingPath; } catch { /* Legacy room. */ }
+      if (!path || !path.startsWith(`${body.room_id}/`)) return reply(200, { recording: false });
+      const egress = new EgressClient(livekitApiHost, livekitApiKey, livekitApiSecret);
+      const items = await egress.listEgress({ roomName: room.room_name, active: true });
+      const current = items.find(item => Number(item.status) === 0 || Number(item.status) === 1);
+      return reply(200, current ? { recording: true, egress_id: current.egressId, storage_path: path } : { recording: false });
+    }
+
     if (body.action !== undefined && body.action !== 'join_room') {
       return reply(400, { error: 'invalid_action' });
     }
@@ -113,9 +126,41 @@ Deno.serve(async (request) => {
 
     // Ensure the media room exists and enforce the provider-side participant ceiling.
     const existingRooms = await roomService.listRooms([room.room_name]);
-    if (existingRooms.length === 0) {
-      await roomService.createRoom({ name: room.room_name, maxParticipants: room.participant_limit });
+    let mediaRoom = existingRooms[0];
+    if (!mediaRoom) {
+      const s3AccessKey = Deno.env.get('S3_ACCESS_KEY_ID')?.trim();
+      const s3Secret = Deno.env.get('S3_SECRET_ACCESS_KEY')?.trim();
+      if (!s3AccessKey || !s3Secret) {
+        return reply(503, { error: 'recording_service_not_configured' });
+      }
+      const path = `${body.room_id}/${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomUUID()}.mp4`;
+      const file = new EncodedFileOutput({
+        filepath: path,
+        fileType: EncodedFileType.MP4,
+        output: {
+          case: 's3',
+          value: new S3Upload({
+            accessKey: s3AccessKey,
+            secret: s3Secret,
+            bucket: 'meeting-recordings',
+            region: 'sa-east-1',
+            endpoint: 'https://kmiugljweahzfhtmbvwl.storage.supabase.co/storage/v1/s3',
+            forcePathStyle: true,
+          }),
+        },
+      });
+      // Auto egress is tied to the media room, not to any participant's browser.
+      mediaRoom = await roomService.createRoom({
+        name: room.room_name,
+        maxParticipants: room.participant_limit,
+        metadata: JSON.stringify({ automaticRecordingPath: path }),
+        egress: new RoomEgress({
+          room: new RoomCompositeEgressRequest({ layout: 'grid', fileOutputs: [file] }),
+        }),
+      });
     }
+    let automaticRecording = false;
+    try { automaticRecording = Boolean(JSON.parse(mediaRoom.metadata || '{}').automaticRecordingPath); } catch { /* Legacy room. */ }
     const participants = await roomService.listParticipants(room.room_name);
     const identity = userId || `guest-${crypto.randomUUID()}`;
     const alreadyJoined = participants.some((participant) => participant.identity === identity);
@@ -141,6 +186,7 @@ Deno.serve(async (request) => {
       server_url: livekitUrl,
       room_name: room.room_name,
       room_title: room.title,
+      automatic_recording: automaticRecording,
       participant_limit: room.participant_limit,
     });
   } catch (error) {

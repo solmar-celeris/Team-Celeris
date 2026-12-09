@@ -51,7 +51,7 @@ export default function PublicMeetingEntry({ roomId }: { roomId: string }) {
         <div className="public-meeting-mark"><Video size={24}/></div>
         <p className="meetings-eyebrow">TEAM CELERIS</p>
         <h1>Entrar na reunião</h1>
-        <p>Você recebeu um link de acesso. Informe como deseja aparecer para os participantes.</p>
+        <p>Você recebeu um link de acesso. Informe como deseja aparecer para os participantes. Esta reunião poderá ser gravada automaticamente, incluindo áudio, vídeo e compartilhamento de tela.</p>
         <label htmlFor="guest-meeting-name">Seu nome</label>
         <input id="guest-meeting-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={80} autoComplete="name" placeholder="Digite seu nome" required />
         {error && <p className="meetings-error" role="alert">{error}</p>}
