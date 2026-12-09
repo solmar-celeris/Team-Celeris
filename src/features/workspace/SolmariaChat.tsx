@@ -5,7 +5,7 @@ import SolmariaPromptForm from "./SolmariaPromptForm";
 import SolmariaMarketing, {type MarketingBrief} from "./SolmariaMarketing";
 import { prepareResourceWrite, type ResourceWrite } from "./resourceWrites";
 import SolmariaChatArtifacts, { ChatText, AttachmentPreview, LocalAttachmentPreview, type ChatArtifact } from "./SolmariaChatArtifacts";
-import { Plug, Video, ArrowUp, Bot, FileText, History, LoaderCircle, MessageSquare, Mic, Square, Package, PanelLeftClose, PanelLeftOpen, Plus, Trash2, X, Search, MoreHorizontal, Presentation, Megaphone } from "lucide-react";
+import { Plug, Video, ArrowUp, Bot, FileText, History, LoaderCircle, MessageSquare, Mic, Square, Package, PanelLeftClose, PanelLeftOpen, Plus, Trash2, X, Search, MoreHorizontal, Presentation, Megaphone, PenLine } from "lucide-react";
 
 type TaskType = "create_document" | "update_document" | "create_folder" | "rename_file" | "move_file" | "trash_file";
 type Message = { role: "user" | "assistant"; content: string; files?: string[]; url?: string; artifactToken?:string; credits?:number|null; marketingMedia?:boolean; marketingOutput?:boolean; marketingSaved?:{name:string;url:string;id:string}[] };
