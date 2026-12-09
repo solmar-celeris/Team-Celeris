@@ -1,5 +1,5 @@
 import { marketingInstructions } from "./marketing";
-import { getMarketingMedia, ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { getMarketingMedia, ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, proxyManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const INVENTORY_FOLDER="1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi";
@@ -174,7 +174,8 @@ export async function onRequestPost({request,env}:Ctx){
  if(!auth.startsWith("Bearer ")||!key||!url)return out({error:"Entre no Team Celeris."},401);
  let base:URL;try{base=new URL(url);if(base.origin!=="https://kmiugljweahzfhtmbvwl.supabase.co")throw 0;}catch{return out({error:"Configuração Supabase inválida."},400);}
  try{
-  const body=await request.json();
+  const binaryUpload=request.headers.get("x-solmaria-upload")==="1";
+  const body=binaryUpload?{action:"manus_proxy_upload"}:await request.json();
   // Both endpoints verify the session independently; the Drive status also
   // enforces active membership and admin permissions. Keep both checks.
   const [me,drive]=await Promise.all([
@@ -185,6 +186,13 @@ export async function onRequestPost({request,env}:Ctx){
   const identity=await me.json();if(typeof identity.id!=="string"||!identity.id)return out({error:"Sessão inválida."},401);
   if(!drive.ok)throw drive.error;
   const status=drive.value;
+  if(binaryUpload){
+   if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
+   let filename:string;try{filename=decodeURIComponent(request.headers.get("x-file-name")||"");}catch{return out({error:"Nome de arquivo inválido."},400);}
+   const size=Number(request.headers.get("x-file-size"));
+   if(!Number.isSafeInteger(size)||size<1||size>90*1024*1024)return out({error:"O envio pelo servidor aceita arquivos de até 90 MiB."},413);
+   return out(await proxyManusUpload(env.MANUS_API_KEY,identity.id,request,filename,size));
+  }
   if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio","resources_chat","manus_usage"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
   if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE}));
   if(body.action==="inspect_pop"){
@@ -305,7 +313,7 @@ export async function onRequestPost({request,env}:Ctx){
    }
    const video=body.tool==="video";
    const videoEdit=body.tool==="video_edit";
-   if(videoEdit&&(!Array.isArray(body.attachments)||!body.attachments.some((a:any)=>typeof a?.name==="string"&&(/^video\//i.test(String(a.mime_type||""))||/\.(mp4|mov|webm|m4v|avi|mkv|mpeg|mpg|3gp)$/i.test(a.name))&&(typeof a.upload_token==="string"||typeof a.base64==="string"))))return out({error:"Anexe pelo menos um vídeo original para editar."},400);
+   if(videoEdit&&(!Array.isArray(body.attachments)||!body.attachments.some((a:any)=>typeof a?.name==="string"&&(/^video\//i.test(String(a.mime_type||""))||/\.(mp4|mov|webm|m4v|avi|mkv|mpeg|mpg|3gp|zip)$/i.test(a.name))&&(typeof a.upload_token==="string"||typeof a.base64==="string"))))return out({error:"Anexe pelo menos um vídeo original ou um ZIP contendo vídeos para editar."},400);
    if(videoEdit&&(requested.length||body.allow_instagram_publish===true))return out({error:"A edição de vídeo deve ser executada sem conectores de publicação."},400);
    const history=(Array.isArray(body.history)?body.history.slice(-12):[]).filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content.slice(0,2500)}));
    const context=JSON.stringify(history).slice(-7500);

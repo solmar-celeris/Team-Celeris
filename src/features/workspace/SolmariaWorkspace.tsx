@@ -1,3 +1,4 @@
+import { MAX_ATTACHMENTS, ATTACHMENT_ACCEPT, mapAttachments, PROXY_UPLOAD_BYTES, MAX_ATTACHMENT_BYTES, isArchive } from "./solmariaAttachments";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -66,7 +67,7 @@ type Proposal = {
 };
 type EncodedAttachment = { name: string; mime_type: string; base64: string };
 type ManusAttachment = EncodedAttachment | {name:string;mime_type:string;upload_token:string};
-const MANUS_UPLOAD_MAX=512*1024*1024;
+const MANUS_UPLOAD_MAX=MAX_ATTACHMENT_BYTES;
 
 const GOOGLE_DOC = "application/vnd.google-apps.document";
 const DEFAULT_POP_TEMPLATE_ID = "1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
@@ -362,18 +363,30 @@ export default function SolmariaWorkspace({
 
   const uploadCache=useRef(new WeakMap<File,{promise:Promise<ManusAttachment>;expires:number}>());
   async function encodeManusAttachment(file:File):Promise<ManusAttachment>{
-    if(file.size<=5*1024*1024)return encodeAttachment(file);
+    if(!file.size)throw Error(file.name+" está vazio.");
+    if(file.size<=256*1024&&!isArchive(file)&&!/^video\//i.test(file.type))return encodeAttachment(file);
     if(file.size>MANUS_UPLOAD_MAX)throw new Error(file.name+" ultrapassa 512 MB, limite da Manus.");
     const cached=uploadCache.current.get(file);
     if(cached&&cached.expires>Date.now())return cached.promise;
     const promise=(async()=>{
+      const mime=isArchive(file)?"application/zip":file.type||"application/octet-stream";
+      if(file.size<=PROXY_UPLOAD_BYTES){
+        const {data:{session}}=await client.auth.getSession();
+        if(!session?.access_token)throw Error("Sessão expirada. Entre novamente no Team Celeris.");
+        let response:Response;
+        try{response=await fetch("/api/solmaria/agent",{method:"POST",headers:{Authorization:"Bearer "+session.access_token,apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,"x-supabase-url":import.meta.env.VITE_SUPABASE_URL,"Content-Type":"application/octet-stream","x-solmaria-upload":"1","x-file-name":encodeURIComponent(file.name),"x-file-size":String(file.size)},body:file});}
+        catch{throw Error("Não foi possível enviar "+file.name+" ao servidor Team Celeris. Confira a conexão e tente novamente.");}
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok||typeof result.upload_token!=="string")throw Error(result.error||"Falha no envio de "+file.name+" (HTTP "+response.status+").");
+        return {name:file.name,mime_type:mime,upload_token:result.upload_token};
+      }
       const result=await request({action:"manus_upload",filename:file.name,size:file.size});
       if(typeof result.upload_url!=="string"||typeof result.upload_token!=="string")throw Error("A Manus não autorizou o upload.");
       let response:Response;
-      try{response=await fetch(result.upload_url,{method:"PUT",body:file,credentials:"omit",redirect:"error"});}
-      catch{throw Error("Não foi possível transferir "+file.name+" diretamente à Manus. Verifique a conexão e tente novamente.");}
-      if(!response.ok)throw Error("Falha no upload de "+file.name+" (HTTP "+response.status+"). Tente novamente.");
-      return {name:file.name,mime_type:file.type||"application/octet-stream",upload_token:result.upload_token};
+      try{response=await fetch(result.upload_url,{method:"PUT",body:new Blob([file]),credentials:"omit",redirect:"manual"});}
+      catch{throw Error("O envio direto de "+file.name+" falhou (rede, CORS ou URL expirada). Para usar a rota alternativa do servidor, divida os vídeos em arquivos de até 90 MiB.");}
+      if(!response.ok)throw Error("Falha no upload direto de "+file.name+" (HTTP "+response.status+"). Tente novamente ou use arquivos de até 90 MiB.");
+      return {name:file.name,mime_type:mime,upload_token:result.upload_token};
     })();
     uploadCache.current.set(file,{promise,expires:Date.now()+46*3600000});
     try{return await promise;}catch(e){uploadCache.current.delete(file);throw e;}
@@ -581,7 +594,7 @@ export default function SolmariaWorkspace({
     setSourceAnalysis(null);
     setSourceDetection(null);
     try {
-      const encoded = await Promise.all(files.map(encodeManusAttachment));
+      const encoded = await mapAttachments(files,encodeManusAttachment);
       const result = await request({ action: "analyze_source", attachments: encoded });
       if (requestId !== sourceAnalysisRequest.current) return;
       if (!result.source_analysis || !result.detection) throw new Error("A análise não retornou os dados do arquivo.");
@@ -609,9 +622,8 @@ export default function SolmariaWorkspace({
     if (!list) return;
     const incoming = Array.from(list);
     if(incoming.some(f=>f.size>MANUS_UPLOAD_MAX)){setError("O limite da Manus é de 512 MB por arquivo.");return;}
-    const remaining = Math.max(0, 4 - attachments.length);
-    if (incoming.length > remaining) setError("O limite é de quatro anexos por tarefa.");
-    const next = [...attachments, ...incoming.slice(0, remaining)];
+    if(attachments.length+incoming.length>MAX_ATTACHMENTS){setError("Envie até "+MAX_ATTACHMENTS+" anexos por tarefa ou reúna os arquivos em ZIP.");return;}
+    const next = [...attachments,...incoming];
     if (next.length === attachments.length) return;
     setAttachments(next);
     if (attachmentInput.current) attachmentInput.current.value = "";
@@ -641,7 +653,7 @@ export default function SolmariaWorkspace({
     setQuestions([]);
     setProposal(null);
     try {
-      const encoded = await Promise.all(attachments.map(encodeManusAttachment));
+      const encoded = await mapAttachments(attachments,encodeManusAttachment);
       const result = await request({
         action: "prepare_task",
         task_type: taskType,
@@ -781,11 +793,11 @@ export default function SolmariaWorkspace({
                         <small>Envie o material primeiro. A SolMar.IA vai identificar o assunto, título, setor e tipo de documento antes de mostrar as demais opções.</small>
                       </div>
                     </div>
-                    <input ref={attachmentInput} type="file" hidden multiple onChange={event => addAttachments(event.target.files)} accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.ppt,.pptx,image/*,audio/*,video/*" />
-                    <button type="button" className="solmaria-source-upload" onClick={() => attachmentInput.current?.click()} disabled={analyzingSource || attachments.length >= 4}>
+                    <input ref={attachmentInput} type="file" hidden multiple onChange={event => addAttachments(event.target.files)} accept={ATTACHMENT_ACCEPT} />
+                    <button type="button" className="solmaria-source-upload" onClick={() => attachmentInput.current?.click()} disabled={analyzingSource || attachments.length >= MAX_ATTACHMENTS}>
                       <Paperclip size={19} />
                       <span>{attachments.length ? "Adicionar outro arquivo" : "Selecionar arquivo(s)"}</span>
-                      <small>PDF, Word, Excel, PowerPoint, texto, imagem ou áudio · até 4 arquivos de 512 MB (limite da Manus)</small>
+                      <small>PDF, Word, Excel, PowerPoint, imagens, áudio, vídeo e ZIP · até 30 anexos, 512 MB por arquivo no envio direto</small>
                     </button>
                     {attachments.map((file, index) => (
                       <div className="solmaria-task-attachment" key={file.name + index}>
