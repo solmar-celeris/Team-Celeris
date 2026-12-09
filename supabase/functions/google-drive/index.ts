@@ -262,11 +262,11 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
    if(state==="error")patch.last_error=String(body.message||"Falha no piloto.").slice(0,500);
    if(state==="ready"){
     const result=body.result as any;
-    if(!result||typeof result.reply!=="string"||typeof result.artifact_token!=="string"||!Array.isArray(result.saved)||!result.saved.length)return response(400,{error:"Conteúdo ou arquivamento incompleto."},origin);
-    const conversation={id:row.run_id,user_id:userId,title:"Piloto automático · "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo"}).format(new Date()),workflow_type:"marketing",messages:[{role:"user",content:"Piloto automático — criar conteúdo com o acervo institucional."},{role:"assistant",content:result.reply.slice(0,30000),artifactToken:result.artifact_token,marketingMedia:result.marketingMedia===true,marketingOutput:true,marketingSaved:result.saved,credits:typeof result.credits==="number"?result.credits:null}],updated_at:new Date().toISOString()};
+    if(!result||typeof result.reply!=="string"||typeof result.artifact_token!=="string"||!Array.isArray(result.saved)||result.saved.length!==0)return response(400,{error:"Conteúdo do piloto inválido: rascunhos não devem ser arquivados."},origin);
+    const conversation={id:row.run_id,user_id:userId,title:"Piloto automático · "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo"}).format(new Date()),workflow_type:"marketing",messages:[{role:"user",content:"Piloto automático — criar conteúdo com o acervo institucional."},{role:"assistant",content:result.reply.slice(0,30000),artifactToken:result.artifact_token,marketingMedia:result.marketingMedia===true,marketingOutput:true,pilotDraft:true,marketingSaved:[],credits:typeof result.credits==="number"?result.credits:null}],updated_at:new Date().toISOString()};
     const {error}=await admin.from("solmaria_conversations").upsert(conversation,{onConflict:"id",ignoreDuplicates:true});
     if(error)throw Error("Não foi possível registrar o conteúdo do piloto no histórico.");
-    patch.last_result={conversation_id:row.run_id,created_at:new Date().toISOString(),saved_count:result.saved.length};
+    patch.last_result={conversation_id:row.run_id,created_at:new Date().toISOString(),saved_count:0};
     patch.last_error=null;
    }
   }

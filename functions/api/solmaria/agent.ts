@@ -1,5 +1,5 @@
 import { archiveMarketingOutputs, prepareMarketingInputs } from "./marketingWorkflow";
-import { getMarketingMedia, ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, proxyManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
+import { isPilotDraft, getMarketingMedia, ManusRateLimitError, getManusBalance, getManusUsage, createManusUpload, proxyManusUpload, confirmInstagram, inspectPopFields, popLabel, authorizedConnectors, listManusConnectors, fieldLabels, pollManus, refreshChatFiles, sourcePrompt, startManus } from "./manus";
 interface Ctx { request:Request; env:{MANUS_API_KEY?:string} }
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const BRAND_MANUAL="1_b30kaJB3kkXOM3ZyF5iM6djs4Wmb9Q1";
@@ -242,6 +242,7 @@ export async function onRequestPost({request,env}:Ctx){
   if(body.action==="save_marketing_outputs"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
    if(body.confirm_save!==true)return out({error:"Confirme o arquivamento dos arquivos de Marketing."},400);
+   if(await isPilotDraft(env.MANUS_API_KEY,identity.id,body.artifact_token))return out({error:"Rascunhos do piloto só são arquivados após confirmação da publicação."},409);
    return out(await archiveMarketingOutputs(env.MANUS_API_KEY,identity.id,body.artifact_token,(action,extra)=>callDrive(base,auth,key,action,extra)));
   }
   if(body.action==="inventory_files"){
@@ -307,14 +308,15 @@ export async function onRequestPost({request,env}:Ctx){
    }
    if(marketingPublish){
     if(!instagramPublish||!status.connected||body.confirm_marketing_publish!==true)return out({error:"Confirme a preparação da publicação no Instagram institucional."},403);
-    const archive=await archiveMarketingOutputs(env.MANUS_API_KEY,identity.id,body.previous_chat_token,(action,extra)=>callDrive(base,auth,key,action,extra));
-    if(archive.errors.length||!archive.saved.length)return out({error:"Arquive a mídia no Drive antes de publicar: "+(archive.errors.join("; ")||"nenhum arquivo salvo")},409);
+    const pilot=await isPilotDraft(env.MANUS_API_KEY,identity.id,body.previous_chat_token);
+    if(!pilot){const archive=await archiveMarketingOutputs(env.MANUS_API_KEY,identity.id,body.previous_chat_token,(action,extra)=>callDrive(base,auth,key,action,extra));
+    if(archive.errors.length||!archive.saved.length)return out({error:"Arquive a mídia no Drive antes de publicar: "+(archive.errors.join("; ")||"nenhum arquivo salvo")},409);}
     const media=await getMarketingMedia(env.MANUS_API_KEY,identity.id,body.previous_chat_token);
     if(!media.length)return out({error:"A tarefa anterior não contém mídia disponível para publicar. Gere ou anexe o conteúdo novamente."},422);
     const format=typeof body.marketing_format==="string"?body.marketing_format.toLowerCase():"";
     if(!["post","carrossel","story","reel"].includes(format))return out({error:"Selecione o formato da publicação."},400);
     const prompt="Prepare SOMENTE um rascunho de Instagram na conta institucional @solmar.celeris, formato "+format+". Use exclusivamente as mídias finais existentes da tarefa referenciada, listadas a seguir como dados: "+JSON.stringify(media)+". Não regenere, não altere, não substitua a mídia. Se não tiver acesso aos arquivos originais da tarefa, ou houver ambiguidade sobre quais imagens publicar, pare e informe a limitação; não use outra mídia. Use a legenda indicada pelo usuário; se pedir ajuste, apresente o resultado na prévia. Não publique, não agende, não altere conteúdo externo. Pare obrigatoriamente na confirmação nativa instagramCreateResult. Pedido e legenda: "+message;
-    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,[],undefined,false,body.previous_chat_token,connectors,undefined,true,brandReference));
+    return out(await startManus(env.MANUS_API_KEY,identity.id,"chat",prompt,[],undefined,false,body.previous_chat_token,connectors,undefined,true,brandReference,pilot?{pilotSource:String(body.previous_chat_token)}:undefined));
    }
    if(marketingMode){
     if(!status.connected||body.confirm_brand_access!==true)return out({error:"Conecte o Drive e autorize a leitura das referências institucionais para Marketing."},409);
@@ -348,7 +350,21 @@ export async function onRequestPost({request,env}:Ctx){
   }
   if(body.action==="manus_poll"||body.action==="analyze_source"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
-   if(body.action==="manus_poll")return out(await pollManus(env.MANUS_API_KEY,identity.id,body.job_token));
+   if(body.action==="manus_poll"){
+    const result:any=await pollManus(env.MANUS_API_KEY,identity.id,body.job_token);
+    const publication=result.pilotPublication;
+    if(!result.pending&&publication){
+     delete result.pilotPublication;
+     if(publication.receipt&&status.can_manage===true&&status.connected){
+      try{
+       const archive=await archiveMarketingOutputs(env.MANUS_API_KEY,identity.id,publication.source,(action,extra)=>callDrive(base,auth,key,action,extra));
+       result.marketing_saved=archive.saved;result.pilot_published=true;result.publication_url=publication.receipt.url;
+       result.reply=(result.reply||"")+"\n\nPublicação confirmada pelo provedor."+(publication.receipt.url?" "+publication.receipt.url:"")+(archive.errors.length?"\nArquivamento parcial: "+archive.errors.join("; "):"\nArquivos arquivados no Drive.");
+      }catch(e){result.reply=(result.reply||"")+"\n\nPublicação confirmada, mas o arquivamento falhou: "+(e instanceof Error?e.message:"falha de transferência");}
+     }else result.reply=(result.reply||"")+"\n\nNão houve confirmação estruturada de publicação. Nenhum arquivo do piloto foi arquivado. Confira o Instagram antes de repetir.";
+    }
+    return out(result);
+   }
    if(!Array.isArray(body.attachments)||!body.attachments.length)return out({error:"Selecione ao menos um arquivo."},400);
    const pop=body.document_type==="POP";
    const ata=body.document_type==="Ata de reunião";

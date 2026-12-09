@@ -1,5 +1,5 @@
 import { getManusBalance, pollManus, startManus, ManusRateLimitError } from "./manus";
-import { archiveMarketingOutputs, prepareMarketingInputs } from "./marketingWorkflow";
+import { prepareMarketingInputs } from "./marketingWorkflow";
 interface Ctx{request:Request;env:{MANUS_API_KEY?:string}}
 const out=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 const DRIVE="https://kmiugljweahzfhtmbvwl.supabase.co/functions/v1/google-drive";
@@ -22,17 +22,15 @@ export async function onRequestPost({request,env}:Ctx){
    if(result.pending){await call("pilot_update",{state:"pending",job_token:claim.job_token});return out({pending:true});}
    if(result.task_error)throw Error(result.task_error);
    if(typeof result.artifact_token!=="string"||typeof result.reply!=="string")throw Error("O piloto não retornou conteúdo final.");
-   const archive=await archiveMarketingOutputs(secret,user,result.artifact_token,call);
-   const reply=result.reply+(archive.errors.length?"\n\nArquivamento incompleto: "+archive.errors.join("; "):"");
-   const payload={reply,artifact_token:result.artifact_token,marketingMedia:archive.media,credits:result.credits,saved:archive.saved};
-   if(!archive.media||archive.errors.length||!archive.saved.length){await call("pilot_update",{state:"error",message:!archive.media?"Nenhuma mídia foi gerada.":archive.errors.join("; ")||"Arquivamento incompleto.",result:payload});return out({ready:false});}
-   await call("pilot_update",{state:"ready",result:payload});return out({ready:true});
+   const media=Array.isArray(result.artifacts)&&result.artifacts.some((f:any)=>/^(image|video)\//i.test(String(f.mime||""))||/\.(png|jpe?g|webp|mp4|mov|m4v)$/i.test(String(f.name||"")));
+   await call("pilot_update",{state:"ready",result:{reply:result.reply+(media?"\n\nConteúdo pronto para revisão. Somente após a publicação confirmada será arquivado no Drive.":""),artifact_token:result.artifact_token,marketingMedia:media,credits:result.credits,saved:[]}});
+   return out({ready:true});
   }
   const balance=await getManusBalance(secret);
   if(balance.available_credits<Number(claim.config.pilot_min_credits))throw Error("Saldo de Célis abaixo do mínimo configurado. Nenhuma tarefa foi iniciada.");
   const brief=String(claim.config.pilot_brief||"").slice(0,4000);
   const prepared=await prepareMarketingInputs(secret,user,call,id=>raw("marketing_source",{file_id:id}),"design",undefined,[],brief+"\nGere uma publicação de fato, com arte final e legenda em arquivo TXT. Priorize novidade, contexto verdadeiro, identidade visual e mídia original. Nunca publique. É uma única proposta de conteúdo por execução.",{pilot:true});
-  const result=await startManus(secret,user,"chat",prepared.prompt,prepared.attachments,undefined,false,undefined,[],undefined,false,prepared.logo);
+  const result=await startManus(secret,user,"chat",prepared.prompt,prepared.attachments,undefined,false,undefined,[],undefined,false,prepared.logo,{pilotDraft:true});
   await call("pilot_update",{state:"pending",job_token:result.job_token});
   return out({started:true});
  }catch(e){

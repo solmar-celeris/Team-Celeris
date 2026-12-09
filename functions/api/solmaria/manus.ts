@@ -14,7 +14,7 @@ const slidesSchema=object({slides:array(object({title:str,body:str})),notes:arra
 const updateSchema=object({content:str,notes:array(str)});
 const transcriptionSchema=object({transcript:str});
 const resourcePlanSchema=object({reply:str,operation:str,fields:array(object({label:str,value:str}))});
-type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat"|"upload"|"transcription"|"resource_plan";uploadName?:string;uploadSize?:number;labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string};
+type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat"|"upload"|"transcription"|"resource_plan";uploadName?:string;uploadSize?:number;labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string;pilotDraft?:boolean;pilotSource?:string;approvedInstagramEvent?:string};
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));}
 async function signingKey(secret:string){return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
@@ -163,7 +163,7 @@ async function longPromptPart(secret:string,user:string,text:string){
  if(!response.ok)throw Error("Não foi possível transferir as instruções completas à Manus (HTTP "+response.status+"). Nenhuma tarefa foi iniciada.");
  return uploadedPart(secret,user,upload.upload_token);
 }
-export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown){
+export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown,options?:{pilotDraft?:boolean;pilotSource?:string}){
  const [userParts,referenceParts]=await Promise.all([fileParts(secret,user,attachments),fileParts(secret,user,brandReference?(Array.isArray(brandReference)?brandReference:[brandReference]):[],true)]);
  const parts=[...userParts,...referenceParts];
  const schema=kind==="resource_plan"?resourcePlanSchema:kind==="transcription"?transcriptionSchema:kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
@@ -180,7 +180,7 @@ export async function startManus(secret:string,user:string,kind:Job["kind"],prom
  }
  const task=await api(secret,"task.create",{message:{content:[{type:"text",text:taskText},...parts],...(reference?{task_references:[reference]}:{}),...(kind==="chat"&&connectors.length?{connectors}:{})},title:"SolMar.IA – "+(kind==="resource_plan"?"Registro de recursos":kind==="transcription"?"Transcrição de áudio":kind==="analysis"?"Análise de origem":kind==="chat"?"Conversa":"Preparação documental"),locale:"pt-BR",agent_profile:"lite",interactive_mode:instagramPublish,share_visibility:"private",...(kind==="chat"&&connectors.length?{}:{clear_connectors:true}),...(kind==="chat"?{}:{structured_output_schema:schema})});
  if(typeof task.task_id!=="string"||!task.task_id)throw Error("A Manus não retornou o identificador da tarefa.");
- return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,confirmedFields,instagramPublish,expires:Date.now()+3600000})};
+ return {pending:true,job_token:await sign(secret,{id:task.task_id,user,kind,labels,pop,confirmedFields,instagramPublish,pilotDraft:options?.pilotDraft===true,pilotSource:options?.pilotSource,expires:Date.now()+3600000})};
 }
 // Native assistant messages retain the actual generated files. Structured extraction
 // is used only for template workflows; it cannot represent the attachment payloads.
@@ -223,6 +223,7 @@ async function chatResult(secret:string,id:string){
  const reply=readableContent(selected.reverse().map(m=>clean(m.content,30000)).join("\n\n")).slice(0,30000);
  return {reply:reply||(artifacts.length?"Arquivos preparados. Confira os resultados abaixo.":""),artifacts:artifacts.slice(0,40)};
 }
+export async function isPilotDraft(secret:string,user:string,token:unknown){return (await verify(secret,token,user)).pilotDraft===true;}
 export async function getMarketingOutputs(secret:string,user:string,token:unknown){
  const job=await verify(secret,token,user);if(job.kind!=="chat")throw Error("Referência de arquivo inválida.");
  const detail=await api(secret,"task.detail?task_id="+encodeURIComponent(job.id));if(detail.task?.status!=="stopped"||detail.task?.has_running_background_jobs)throw Error("A tarefa de origem ainda não foi concluída.");
@@ -274,7 +275,17 @@ export async function confirmInstagram(secret:string,user:string,token:unknown,a
   const result=await api(secret,"task.confirmAction",{task_id:job.id,event_id:job.eventId,input:{accept:true}});
   if(result.confirmed!==true)throw Error("A Manus não aceitou a confirmação. A publicação não foi confirmada.");
  }
- return {pending:true,job_token:await sign(secret,{...job,eventId:undefined,draftDigest:undefined,instagramPublish:false,expires:Date.now()+3600000})};
+ return {pending:true,job_token:await sign(secret,{...job,eventId:undefined,draftDigest:undefined,instagramPublish:false,approvedInstagramEvent:accept?job.eventId:undefined,pilotSource:accept?job.pilotSource:undefined,expires:Date.now()+3600000})};
+}
+// Trust only structured provider evidence, not the assistant's prose or submission of approval.
+async function instagramReceipt(secret:string,job:Job){
+ if(!job.approvedInstagramEvent||!job.pilotSource)return undefined;
+ const page=await api(secret,"task.listMessages?task_id="+encodeURIComponent(job.id)+"&verbose=true&start_event_id="+encodeURIComponent(job.approvedInstagramEvent)+"&limit=50");
+ const event=(Array.isArray(page.messages)?page.messages:[]).find((m:any)=>m.id===job.approvedInstagramEvent);
+ const tool=event?.tool_used,media=tool?.result?.media;
+ if(tool?.tool!=="instagram"||tool.status!=="success"||!["published","live"].includes(String(media?.status).toLowerCase())||String(media?.author?.username||"").toLowerCase()!=="solmar.celeris"||typeof media.id!=="string"||!media.id)return undefined;
+ const url=safeOutputUrl(media.permalink||media.url||"");
+ return {id:clean(media.id,200),url:url&&/^https:\/\/(?:www\.)?instagram\.com\//i.test(url)?url:undefined,caption:clean(media.caption,10000),confirmed_at:new Date().toISOString()};
 }
 export async function pollManus(secret:string,user:string,token:unknown){
  const job=await verify(secret,token,user);
@@ -296,7 +307,8 @@ export async function pollManus(secret:string,user:string,token:unknown){
  if(job.kind==="chat"){
   const result=await chatResult(secret,job.id);
   if(!result.reply)return {pending:true,...usage};
-  return {pending:false,...result,artifact_token:await sign(secret,{...job,expires:Date.now()+90*86400000}),...usage};
+  const receipt=job.pilotSource&&job.approvedInstagramEvent?await instagramReceipt(secret,job):undefined;
+  return {pending:false,...result,artifact_token:await sign(secret,{...job,expires:Date.now()+90*86400000}),...usage,pilotPublication:job.pilotSource?{source:job.pilotSource,receipt}:undefined};
  }
  let cursor="",result:any=null;
  for(let i=0;i<10&&!result;i++){
