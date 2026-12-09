@@ -185,22 +185,100 @@ async function workflowMeta(token:string,id:string){
 function workflowPublic(row:any,isAdmin:boolean,userId:string){
  return {config:{...row.config,pilot_focus:row.config.pilot_focus||"auto",pilot_tasks:row.config.pilot_tasks||["design","video","strategy","copy","analytics"]},pilot_scan:isAdmin&&row.pilot_status==="starting"&&row.pilot_scan?{started_at:row.pilot_scan.started_at,ends_at:row.pilot_scan.ends_at,round:row.pilot_scan.round,files:row.pilot_scan.files?.length||0,instagram_ready:!!row.pilot_scan.report}:undefined,pilot_status:isAdmin?row.pilot_status:undefined,next_run_at:isAdmin?row.next_run_at:undefined,last_error:isAdmin?row.last_error:undefined,last_result:isAdmin&&row.pilot_owner===userId?row.last_result:undefined};
 }
+
+const pilotTable="solmaria_pilot_jobs";
+const pilotFormats=["auto","post","carousel","reel","video","text","plan","report"];
+const pilotFocuses=["auto","growth","dsb","engineering","backstage","institutional","history","tbt","sustainability","sponsors","store"];
+const pilotTaskTypes=["design","video","strategy","copy","analytics"];
+const formatTask:Record<string,string>={post:"design",carousel:"design",reel:"video",video:"video",text:"copy",plan:"strategy",report:"analytics"};
+function pilotConfig(global:any,job:any){
+ const ids=Array.isArray(job.config.directory_ids)?job.config.directory_ids:[];
+ return {...global.config,...job.config,media_directories:(global.config.media_directories||[]).filter((d:any)=>ids.includes(d.id))};
+}
+function publicPilot(job:any,userId:string){
+ return {id:job.id,name:job.name,revision:job.revision,config:job.config,pilot_status:job.pilot_status,next_run_at:job.next_run_at,last_error:job.last_error,last_result:job.pilot_owner===userId?job.last_result:undefined,pilot_scan:job.pilot_status==="starting"&&job.pilot_scan?{started_at:job.pilot_scan.started_at,ends_at:job.pilot_scan.ends_at,round:job.pilot_scan.round,files:job.pilot_scan.files?.length||0,instagram_ready:!!job.pilot_scan.report}:undefined};
+}
+async function pilotList(admin:any,userId:string){
+ const {data,error}=await admin.from(pilotTable).select("id,name,revision,config,pilot_owner,next_run_at,pilot_status,last_error,last_result,pilot_scan,updated_at").order("updated_at",{ascending:false});
+ if(error)throw Error("Não foi possível consultar os pilotos.");
+ return (data||[]).map((job:any)=>publicPilot(job,userId));
+}
+async function managePilots(admin:any,global:any,userId:string,body:Record<string,unknown>,origin:string){
+ const action=String(body.action),id=typeof body.pilot_id==="string"?body.pilot_id:"";
+ if(action==="pilot_list")return response(200,{pilots:await pilotList(admin,userId)},origin);
+ if(body.confirm!==true)return response(400,{error:"Confirme a alteração da programação."},origin);
+ if(id&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))return response(400,{error:"Piloto inválido."},origin);
+ let previous:any=null;
+ if(id){const {data,error}=await admin.from(pilotTable).select("*").eq("id",id).maybeSingle();if(error||!data)return response(404,{error:"Piloto não encontrado."},origin);previous=data;if(Number(body.revision)!==Number(previous.revision))return response(409,{error:"O piloto mudou. Atualize o status antes de editar."},origin);}
+ const running=previous&&["starting","pending"].includes(previous.pilot_status);
+ if(action==="pilot_delete"){
+  if(!previous||running||previous.config.pilot_enabled===true)return response(409,{error:"Pause o piloto e aguarde a execução terminar antes de excluir."},origin);
+  const {data,error}=await admin.from(pilotTable).delete().eq("id",id).eq("revision",previous.revision).select("id").maybeSingle();
+  if(error||!data)return response(409,{error:"Piloto alterado em outra sessão."},origin);
+  return response(200,{pilots:await pilotList(admin,userId)},origin);
+ }
+ if(action!=="pilot_save")return response(400,{error:"Operação inválida."},origin);
+ const input=body.config as any;
+ if(!input)return response(400,{error:"Informe as configurações do piloto."},origin);
+ const enabled=input.pilot_enabled===true;
+ if(running){
+  if(!enabled&&previous.config.pilot_enabled){
+   const {data,error}=await admin.from(pilotTable).update({config:{...previous.config,pilot_enabled:false},next_run_at:null,updated_at:new Date().toISOString()}).eq("id",id).eq("revision",previous.revision).select("id").maybeSingle();
+   if(error||!data)return response(409,{error:"A execução mudou. Atualize e tente pausar."},origin);
+   return response(200,{pilots:await pilotList(admin,userId),message:"Pausado. A geração já iniciada poderá terminar."},origin);
+  }
+  return response(409,{error:"Aguarde a execução terminar para editar a programação."},origin);
+ }
+ const name=String(body.name||"").trim().slice(0,100),focus=String(input.pilot_focus||"auto"),format=String(input.pilot_format||"auto");
+ const tasks=Array.isArray(input.pilot_tasks)?[...new Set(input.pilot_tasks)]:[];
+ const dirs=Array.isArray(input.directory_ids)?[...new Set(input.directory_ids)]:[];
+ const schedule={pilot_time:input.pilot_time,pilot_days:Array.isArray(input.pilot_days)?[...new Set(input.pilot_days)]:[]};
+ const minimum=Number(input.pilot_min_credits),brief=String(input.pilot_brief||"").trim().slice(0,4000);
+ const sources=(global.config.media_directories||[]).filter((d:any)=>dirs.includes(d.id));
+ if(!name||!pilotFocuses.includes(focus)||!pilotFormats.includes(format)||!tasks.length||tasks.some(t=>!pilotTaskTypes.includes(String(t)))||formatTask[format]&&!tasks.includes(formatTask[format])||!validPilotSchedule(schedule)||!Number.isSafeInteger(minimum)||minimum<0||minimum>100000||!brief||!dirs.length||sources.length!==dirs.length)return response(400,{error:"Preencha nome, foco, formato compatível, dias, horário, fontes, saldo mínimo e instruções."},origin);
+ const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ if(focus==="tbt"&&!sources.some((d:any)=>/eventos.*competic/.test(norm(d.label)))||focus==="history"&&!sources.some((d:any)=>/acervo historico/.test(norm(d.label))))return response(400,{error:"Selecione Eventos e Competições para TBT ou Acervo histórico para História."},origin);
+ if(enabled&&body.confirm_pilot!==true)return response(400,{error:"Autorize o consumo recorrente de Célis e consulta ao Instagram e Drive."},origin);
+ if(!previous){const {count,error}=await admin.from(pilotTable).select("id",{count:"exact",head:true});if(error||Number(count)>=30)return response(409,{error:"Limite de 30 pilotos atingido."},origin);}
+ const config={...schedule,pilot_enabled:enabled,pilot_focus:focus,pilot_tasks:tasks,pilot_format:format,pilot_min_credits:minimum,pilot_brief:brief,directory_ids:dirs};
+ const patch={name,config,next_run_at:enabled?nextPilotRun(config,Date.now()):null,updated_at:new Date().toISOString()};
+ const query=previous?admin.from(pilotTable).update({...patch,revision:Number(previous.revision)+1,pilot_owner:enabled?userId:previous.pilot_owner}).eq("id",id).eq("revision",previous.revision):admin.from(pilotTable).insert({...patch,pilot_owner:userId});
+ const {data,error}=await query.select("id").maybeSingle();
+ if(error||!data)return response(409,{error:"Não foi possível salvar o piloto. Atualize a lista."},origin);
+ return response(200,{pilots:await pilotList(admin,userId),message:"Programação salva."},origin);
+}
+
 async function workflowUpdate(admin:any,row:any,patch:Record<string,unknown>){
- const {data,error}=await admin.from(workflowTable).update({...patch,revision:Number(row.revision)+1,updated_at:new Date().toISOString()}).eq("id",1).eq("revision",row.revision).select("*").maybeSingle();
+ const {data,error}=await admin.from(row._pilot?pilotTable:workflowTable).update({...patch,revision:Number(row.revision)+1,updated_at:new Date().toISOString()}).eq("id",row.id).eq("revision",row.revision).select("*").maybeSingle();
  if(error)throw Error("Não foi possível atualizar a configuração.");
  return data;
 }
-async function workflowPush(userId:string,runId:string,media:boolean){
+async function workflowPush(userId:string,runId:string,media:boolean,name:string){
  const appId=Deno.env.get("ONESIGNAL_APP_ID"),key=Deno.env.get("ONESIGNAL_REST_API_KEY");
  if(!appId||!key)return false;
  const url=new URL("/",Deno.env.get("APP_LOGIN_URL")||FALLBACK_ORIGIN);url.searchParams.set("tab","solmaria");
- try{const r=await fetch("https://api.onesignal.com/notifications",{method:"POST",headers:{Authorization:"Key "+key,"Content-Type":"application/json"},body:JSON.stringify({app_id:appId,target_channel:"push",include_aliases:{external_id:[userId]},headings:{en:"SolMar.IA: content ready",pt:"SolMar.IA: conteúdo pronto"},contents:{en:"Review the draft before posting.",pt:media?"O piloto automático criou conteúdo. Deseja publicar no Instagram? Confira a prévia.":"O piloto automático concluiu uma tarefa de Marketing. Confira o resultado."},web_url:url.toString(),data:{targetUrl:url.toString(),item_id:runId},idempotency_key:runId})});return r.ok;}catch{return false;}
+ try{const r=await fetch("https://api.onesignal.com/notifications",{method:"POST",headers:{Authorization:"Key "+key,"Content-Type":"application/json"},body:JSON.stringify({app_id:appId,target_channel:"push",include_aliases:{external_id:[userId]},headings:{en:"SolMar.IA: content ready",pt:name+" · concluído"},contents:{en:"Review the draft before posting.",pt:media?name+" criou conteúdo. Deseja publicar no Instagram? Confira a prévia.":name+" concluiu uma tarefa de Marketing. Confira o resultado."},web_url:url.toString(),data:{targetUrl:url.toString(),item_id:runId},idempotency_key:runId})});return r.ok;}catch{return false;}
 }
 async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:boolean,body:Record<string,unknown>,origin:string):Promise<Response|null>{
  const action=String(body.action||"");
- if(!["workflow_settings","save_workflow_settings","pilot_run_now","pilot_claim","pilot_update","marketing_catalog","marketing_source","marketing_upload_session","marketing_find_events"].includes(action))return null;
- const row=await workflowRow(admin),cfg=row.config,now=Date.now();
- if(action==="workflow_settings")return response(200,workflowPublic(row,isAdmin,userId),origin);
+ if(!["workflow_settings","save_workflow_settings","pilot_run_now","pilot_claim","pilot_update","marketing_catalog","marketing_source","marketing_upload_session","marketing_find_events","pilot_list","pilot_save","pilot_delete"].includes(action))return null;
+ const global=await workflowRow(admin);
+ if(["pilot_list","pilot_save","pilot_delete"].includes(action)){
+  if(machine||!isAdmin)return response(403,{error:"Somente administradores podem gerenciar pilotos."},origin);
+  return managePilots(admin,global,userId,body,origin);
+ }
+ let row=global;
+ if(machine){
+  const {data,error}=await admin.from(pilotTable).select("*").eq("id",body._pilot_id).eq("pilot_owner",userId).maybeSingle();
+  if(error||!data)return response(403,{error:"Piloto não autorizado."},origin);
+  row={...data,_pilot:true,config:pilotConfig(global,data)};
+ }
+ const cfg=row.config,now=Date.now();
+ if(action==="workflow_settings"){
+  const pilots=isAdmin?await pilotList(admin,userId):[];
+  const results=pilots.filter((p:any)=>p.last_result?.conversation_id).map((p:any)=>({...p.last_result,pilot_name:p.name})).sort((a:any,b:any)=>String(b.created_at).localeCompare(String(a.created_at)));
+  return response(200,{...workflowPublic(row,isAdmin,userId),pilots,pilot_results:results,last_result:results[0]||undefined},origin);
+ }
  if(action==="save_workflow_settings"){
   if(!isAdmin||machine)return response(403,{error:"Somente administradores podem alterar as configurações."},origin);
   if(body.confirm!==true)return response(400,{error:"Confirme as alterações."},origin);
@@ -227,7 +305,7 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   }
   const history=await workflowMeta(token,data.history_file),brand=await workflowMeta(token,data.brand_file);
   if(!["application/vnd.google-apps.presentation","application/vnd.openxmlformats-officedocument.presentationml.presentation","application/pdf"].includes(history.mimeType)||!["application/vnd.google-apps.document","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/pdf"].includes(brand.mimeType))return response(400,{error:"História deve ser uma apresentação/PDF e manual um documento/PDF."},origin);
-  const enabled=data.pilot_enabled===true;
+  const enabled=false; // Pilots are managed independently in solmaria_pilot_jobs.
   if(enabled&&!dirs.length)return response(400,{error:"Adicione pelo menos um diretório de mídia para o piloto."},origin);
   const focus=data.pilot_focus??"auto",tasks=data.pilot_tasks??["design","video","strategy","copy","analytics"];
   if(!["auto","growth","dsb","engineering","backstage","institutional","history","tbt","sustainability","sponsors","store"].includes(focus)||!Array.isArray(tasks)||!tasks.length||tasks.some((t:any)=>!["design","video","strategy","copy","analytics"].includes(t)))return response(400,{error:"Selecione foco e atividades do piloto."},origin);
@@ -251,7 +329,7 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   if(!pending&&!scanning)Object.assign(patch,{run_id:crypto.randomUUID(),job_token:null,pilot_status:"starting",next_run_at:nextPilotRun(cfg,now),last_error:null,pilot_scan:{started_at:new Date(now).toISOString(),ends_at:new Date(now+30*60000).toISOString(),next_at:new Date(now).toISOString(),round:0,files:[],warnings:[],inflight:true}});
   else if(scanning)patch.pilot_scan={...row.pilot_scan,inflight:true};
   const claimed=await workflowUpdate(admin,row,patch);
-  return claimed?response(200,{run_id:claimed.run_id,revision:claimed.revision,user_id:userId,job_token:claimed.job_token,config:claimed.config,pilot_scan:claimed.pilot_scan},origin):response(200,{skip:true},origin);
+  return claimed?response(200,{run_id:claimed.run_id,revision:claimed.revision,user_id:userId,job_token:claimed.job_token,config:pilotConfig(global,claimed),pilot_scan:claimed.pilot_scan},origin):response(200,{skip:true},origin);
  }
  if(machine&&(row.run_id!==body.run_id||Number(row.revision)!==Number(body.revision)||!["starting","pending"].includes(row.pilot_status)))return response(409,{error:"Execução do piloto não está mais autorizada."},origin);
  if(action==="pilot_update"){
@@ -274,7 +352,7 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
    if(state==="ready"){
     const result=body.result as any;
     if(!result||typeof result.reply!=="string"||typeof result.artifact_token!=="string"||!Array.isArray(result.saved)||result.saved.length!==0)return response(400,{error:"Conteúdo do piloto inválido: rascunhos não devem ser arquivados."},origin);
-    const conversation={id:row.run_id,user_id:userId,title:"Piloto automático · "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo"}).format(new Date()),workflow_type:"marketing",messages:[{role:"user",content:"Piloto automático — criar conteúdo com o acervo institucional."},{role:"assistant",content:result.reply.slice(0,30000),artifactToken:result.artifact_token,marketingMedia:result.marketingMedia===true,marketingOutput:true,pilotDraft:true,marketingSaved:[],credits:typeof result.credits==="number"?result.credits:null}],updated_at:new Date().toISOString()};
+    const conversation={id:row.run_id,user_id:userId,title:String(row.name||"Piloto automático")+" · "+new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo"}).format(new Date()),workflow_type:"marketing",messages:[{role:"user",content:String(row.name||"Piloto automático")+" — "+String(cfg.pilot_brief||"Criar conteúdo com o acervo institucional.")},{role:"assistant",content:result.reply.slice(0,30000),artifactToken:result.artifact_token,marketingMedia:result.marketingMedia===true,marketingOutput:true,pilotDraft:true,marketingSaved:[],credits:typeof result.credits==="number"?result.credits:null}],updated_at:new Date().toISOString()};
     const {error}=await admin.from("solmaria_conversations").upsert(conversation,{onConflict:"id",ignoreDuplicates:true});
     if(error)throw Error("Não foi possível registrar o conteúdo do piloto no histórico.");
     patch.last_result={conversation_id:row.run_id,created_at:new Date().toISOString(),saved_count:0};
@@ -283,7 +361,7 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
   }
   const saved=await workflowUpdate(admin,row,patch);
   if(!saved)return response(409,{error:"Execução do piloto alterada."},origin);
-  const push=state==="ready"?await workflowPush(userId,String(row.run_id),(body.result as any)?.marketingMedia===true):false;
+  const push=state==="ready"?await workflowPush(userId,String(row.run_id),(body.result as any)?.marketingMedia===true,String(row.name||"Piloto automático")):false;
   return response(200,{ok:true,push_sent:push},origin);
  }
  const token=await getToken(admin);
@@ -429,10 +507,10 @@ Deno.serve(async (request) => {
   let user:{id:string};
   if(machine){
     if(!workflowMachineActions.has(String(body.action))||!/^Bearer [a-f0-9]{64}$/.test(authorization))return response(403,{error:"scheduler_unauthorized"},origin);
-    const {data:row,error}=await admin.from(workflowTable).select("pilot_owner").eq("id",1).eq("scheduler_secret",authorization.slice(7)).maybeSingle();
+    const {data:row,error}=await admin.from(pilotTable).select("id,pilot_owner").eq("scheduler_secret",authorization.slice(7)).maybeSingle();
     if(error||!row)return response(403,{error:"scheduler_unauthorized"},origin);
     if(!row.pilot_owner)return response(200,{skip:true},origin);
-    user={id:row.pilot_owner};
+    user={id:row.pilot_owner};body._pilot_id=row.id;
   }else{
     const userClient=createClient(projectUrl,anonKey,{global:{headers:{Authorization:authorization}},auth:{persistSession:false}});
     const {data:{user:authenticated}}=await userClient.auth.getUser();

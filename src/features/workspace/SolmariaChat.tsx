@@ -154,7 +154,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   })();
   return ()=>{alive=false;};
  },[client,userId]);
- useEffect(()=>{if(!isAdmin)return;let alive=true;const check=async()=>{try{const r=await connectorRequestRef.current({action:"workflow_settings"});if(alive&&typeof r.last_result?.conversation_id==="string"&&r.last_result.conversation_id!==localStorage.getItem("solmaria-pilot-seen:"+userId))setPilotNotice(r.last_result.conversation_id);}catch{}};void check();const timer=window.setInterval(check,60000);return()=>{alive=false;window.clearInterval(timer);};},[isAdmin,userId]);
+ useEffect(()=>{if(!isAdmin)return;let alive=true;const check=async()=>{try{const r=await connectorRequestRef.current({action:"workflow_settings"});if(alive){const key="solmaria-pilot-seen:"+userId;let seen:string[]=[];try{const raw=localStorage.getItem(key);if(raw){try{const value=JSON.parse(raw);seen=Array.isArray(value)?value:typeof value==="string"?[value]:[raw];}catch{seen=[raw];}}}catch{}const results=Array.isArray(r.pilot_results)?r.pilot_results:[r.last_result];const next=results.find((p:any)=>typeof p?.conversation_id==="string"&&!seen.includes(p.conversation_id));setPilotNotice(next?.conversation_id||null);}}catch{}};void check();const timer=window.setInterval(check,60000);return()=>{alive=false;window.clearInterval(timer);};},[isAdmin,userId]);
  useEffect(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[active,messages.length,busy,proposal,instagramApproval]);
  async function persist(conversation:Conversation){
   try{
@@ -293,7 +293,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if(shortcutDisabled)return;
   const {data,error}=await client.from("solmaria_conversations").select("id,title,messages").eq("id",id).eq("user_id",userId).maybeSingle();
   if(error||!data){setError("Não foi possível abrir o conteúdo do piloto.");return;}
-  store({id:data.id,title:data.title,messages:parseMessages(data.messages)});setMarketingOpen(false);setPilotNotice(null);try{localStorage.setItem("solmaria-pilot-seen:"+userId,id);}catch{}selectConversation(id);
+  store({id:data.id,title:data.title,messages:parseMessages(data.messages)});setMarketingOpen(false);setPilotNotice(null);try{const key="solmaria-pilot-seen:"+userId,raw=localStorage.getItem(key);let seen:string[]=[];if(raw){try{const parsed=JSON.parse(raw);seen=Array.isArray(parsed)?parsed:[raw];}catch{seen=[raw];}}localStorage.setItem(key,JSON.stringify([...new Set([...seen,id])].slice(-100)));}catch{}selectConversation(id);
  }
  function chooseMarketingPublish(m:Message){
   if(shortcutDisabled||!isAdmin||!connected||!m.artifactToken)return;
