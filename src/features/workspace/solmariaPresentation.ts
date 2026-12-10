@@ -16,7 +16,7 @@ const read=(z:Archive,n:string)=>xml(decoder.decode(get(z,n)));
 const put=(z:Archive,n:string,d:Document|string)=>z.set(n,encoder.encode(typeof d==="string"?d:serializer.serializeToString(d)));
 const base64=(data:Uint8Array)=>{let s="";for(let i=0;i<data.length;i+=8192)s+=String.fromCharCode(...data.subarray(i,i+8192));return btoa(s);};
 export async function blobBase64(blob:Blob){return base64(new Uint8Array(await blob.arrayBuffer()));}
-async function unzip(buffer:ArrayBuffer):Promise<Archive>{
+export async function unzip(buffer:ArrayBuffer):Promise<Archive>{
  const d=new DataView(buffer);let end=buffer.byteLength-22;while(end>=Math.max(0,buffer.byteLength-65557)&&d.getUint32(end,true)!==0x06054b50)end--;if(end<0||d.getUint32(end,true)!==0x06054b50)throw Error("Template PPTX inválido.");
  let pos=d.getUint32(end+16,true);const count=d.getUint16(end+10,true),z:Archive=new Map();
  for(let i=0;i<count;i++){if(d.getUint32(pos,true)!==0x02014b50)throw Error("Diretório ZIP inválido.");const method=d.getUint16(pos+10,true),length=d.getUint32(pos+20,true),nameLen=d.getUint16(pos+28,true),extra=d.getUint16(pos+30,true),comment=d.getUint16(pos+32,true),offset=d.getUint32(pos+42,true);const name=decoder.decode(new Uint8Array(buffer,pos+46,nameLen));const start=offset+30+d.getUint16(offset+26,true)+d.getUint16(offset+28,true);const compressed=new Uint8Array(buffer,start,length);

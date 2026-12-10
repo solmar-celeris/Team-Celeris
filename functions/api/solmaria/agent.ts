@@ -200,7 +200,7 @@ export async function onRequestPost({request,env}:Ctx){
    return out(await callDrive(base,auth,key,body.action,{config:body.config,confirm:body.confirm===true,confirm_pilot:body.confirm_pilot===true}));
   }
   if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio","resources_chat","manus_usage"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
-  if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE}));
+  if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE,include_preview:body.include_preview===true}));
   if(body.action==="inspect_pop"){
    const id="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
    const meta=await callDrive(base,auth,key,"get_item",{file_id:id});
@@ -208,8 +208,8 @@ export async function onRequestPost({request,env}:Ctx){
    const mime=meta.item.mimeType;
    const action=mime==="application/vnd.google-apps.document"?"inspect_document_template":mime==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"?"inspect_office_template":"";
    if(!action)return out({error:"O template do POP precisa ser Word ou Google Docs."},415);
-   const inspected=await callDrive(base,auth,key,action,{file_id:id});
-   return out({template_name:meta.item.name,...inspectPopFields(inspected.layout)});
+   const inspected=await callDrive(base,auth,key,action,{file_id:id,include_preview:body.include_preview===true});
+   return out({template_name:meta.item.name,...inspectPopFields(inspected.layout),preview_docx:inspected.preview_docx||null});
   }
   if(body.action==="transcribe_audio"){
    if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
@@ -473,6 +473,21 @@ export async function onRequestPost({request,env}:Ctx){
     template_file_mime_type:template?.mimeType||null,
     template_layout:templateLayout||null
    };
+   if(taskType==="create_document"&&body.reviewed_fields_only===true&&(documentType==="POP"||ata)){
+    if(documentType==="POP"&&template.id!==defaultPopTemplateId)return out({error:"Use o template institucional do POP."},400);
+    const labels:string[]=ata?templateLayout?.ata_labels||[]:fieldLabels(templateLayout,true);
+    if(!labels.length)return out({error:"O modelo não possui campos identificáveis."},422);
+    const supplied=new Map<string,string>();
+    for(const f of Array.isArray(body.confirmed_fields)?body.confirmed_fields.slice(0,120):[]){
+      if(typeof f?.label!=="string"||typeof f?.value!=="string")continue;
+      if(f.value.length>12000)return out({error:"Um campo excede 12.000 caracteres."},400);
+      const label=ata?f.label:popLabel(f.label);if(label)supplied.set(label,f.value.trim());
+    }
+    if(documentType==="POP"&&(!supplied.get("TÍTULO")||!supplied.get("PROCEDIMENTOS")))return out({error:"Preencha o título e os procedimentos do POP."},400);
+    if(ata&&!labels.some(label=>supplied.get(label)))return out({error:"Preencha os campos da ata."},400);
+    const fields=labels.map(label=>({label,value:supplied.get(ata?label:popLabel(label))||"[INFORMAR]"}));
+    return out({needs_input:false,proposal:{...proposal,fields,output_format:"document"},message:"Campos revisados. Confirme o salvamento."});
+   }
    if(taskType==="create_document"||taskType==="update_document"){
     if(!env.MANUS_API_KEY)return out({error:"Configure MANUS_API_KEY no Cloudflare."},503);
     const isPresentation=documentType==="Apresentação PowerPoint"&&taskType==="create_document";

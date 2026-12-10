@@ -707,7 +707,7 @@ Deno.serve(async (request) => {
       const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
       // Recognize ordinary institutional minute labels, even without placeholder tokens.
       const inlineLabels=/^(?:data(?: da reuni[aã]o)?|hor[aá]rio(?: da reuni[aã]o)?|local(?: da reuni[aã]o)?|participantes(?: presenciais| on[- ]line| remotos)?|presentes|ausentes|assunto(?: tratado)?|t[ií]tulo(?: da reuni[aã]o)?|nome da reuni[aã]o|autor(?:\(a\))?|respons[aá]vel|secret[aá]rio(?:\(a\))?|coordenador(?:\(a\))?|setor|n[uú]mero(?: da ata)?|dura[cç][aã]o|modalidade|data de elabora[cç][aã]o|elaborado por|revisado por|revisor(?:\(a\))?)$/i;
-      const sectionLabels=/^(?:pauta(?:s| da reuni[aã]o)?|observa[cç][oõ]es|discuss[oõ]es|delibera[cç][oõ]es|decis[oõ]es|encaminhamentos|pend[eê]ncias|a[cç][oõ]es|pr[oó]ximos passos|resolu[cç][aã]o|resolu[cç][oõ]es|conclus[aã]o|considera[cç][oõ]es finais|objetivo(?:s)?|desenvolvimento|registro da reuni[aã]o|resumo(?: da reuni[aã]o)?|assuntos(?: tratados)?|atividades|plano de a[cç][aã]o|respons[aá]veis e prazos)$/i;
+      const sectionLabels=/^(?:pauta(?:s| da reuni[aã]o)?|observa[cç][oõ]es|discuss[oõ]es|delibera[cç][oõ]es|decis[oõ]es|encaminhamentos(?: e pontos pendentes)?|pend[eê]ncias|a[cç][oõ]es|pr[oó]ximos passos|resolu[cç][aã]o|resolu[cç][oõ]es|conclus[aã]o|considera[cç][oõ]es finais|objetivo(?:s)?|desenvolvimento|registro da reuni[aã]o|resumo(?: da reuni[aã]o)?|assuntos(?: tratados)?|atividades|plano de a[cç][aã]o|respons[aá]veis e prazos)$/i;
       const paragraphLabel=(text:string)=>{
         const t=text.trim();
         const m=t.match(/^([^:\r\n]{1,100}):\s*([\s\S]*)$/);
@@ -753,7 +753,7 @@ Deno.serve(async (request) => {
       const isPhoto=(l:string)=>/(?:IMAGEM|IMAGENS|FOTO|FOTOGRAF|REGISTRO.?FOTOGRAFICO)/i.test(l.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
       const modelLabels=[...new Set([...markers,...labels])].filter(l=>!isPhoto(l)).slice(0,100);
       if(!modelLabels.length)return response(422,{error:"O modelo foi aberto, mas não contém rótulos reconhecíveis de ata. Use títulos como Data:, Participantes:, Pauta: ou Observações:, ou marcadores {{CAMPO}}.",detected_text:paragraphs(xmls.get("word/document.xml")||"").map(p=>p.text).filter(Boolean).slice(0,20)},origin);
-      if(body.action==="inspect_ata_template")return response(200,{template_name:meta.name,labels:modelLabels},origin);
+      if(body.action==="inspect_ata_template")return response(200,{template_name:meta.name,labels:modelLabels,...(body.include_preview===true?{preview_docx:toB64(bytes)}:{})},origin);
       if(body.parent_folder_id!==folderId)return response(400,{error:"Destino da ata deve ser a pasta institucional."},origin);
       const folder=await (await google(token,"https://www.googleapis.com/drive/v3/files/"+folderId+"?fields=id,mimeType,trashed")).json();
       if(folder.trashed||folder.mimeType!=="application/vnd.google-apps.folder")return response(409,{error:"Pasta institucional de atas indisponível."},origin);
@@ -800,6 +800,10 @@ Deno.serve(async (request) => {
       }
       for(const [path,original] of xmls){
         let xml=original;
+        if(path==="word/document.xml"){
+          const examples=/^(?:\d+\)\s*Pauta\s+\d+|\d+\.\s*Observa[cç][aã]o\s+\d+|Encaminhamento|…|\.\.\.)$/i;
+          for(const p of paragraphs(xml).reverse())if(examples.test(p.text)&&!/<w:(?:drawing|pict|object|sectPr|fldChar)\b/.test(xml.slice(p.start,p.end)))xml=xml.slice(0,p.start)+xml.slice(p.end);
+        }
         for(const item of scanRows(xml).sort((a,b)=>b.start-a.start)){
           const value=values.get(item.label);if(!value)continue;
           const cell=xml.slice(item.start,item.end),paragraph=tags(cell,"w:p")[0];if(!paragraph)continue;
@@ -1277,7 +1281,7 @@ Deno.serve(async (request) => {
         }
         tables.push({table_index:tableIndex,rows});
       }
-      return response(200,{document:{id:metadata.id,name:metadata.name},layout:{tables,fillable_fields:slots}},origin);
+      return response(200,{document:{id:metadata.id,name:metadata.name},layout:{tables,fillable_fields:slots},...(body.include_preview===true?{preview_docx:toB64(media)}:{})},origin);
     }
     if (body.action === "fill_office_template") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
