@@ -7,9 +7,9 @@ import "./solmaria-presentation.css";
 type DriveFolder={id:string;name:string};
 type Props={client:SupabaseClient;connected:boolean;request:(body:Record<string,unknown>)=>Promise<any>;encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64?:string;upload_token?:string}>;initialFiles:File[];onClose:()=>void};
 function presentationFileName(purpose:string,date=new Date()){
- const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
+ const day=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(date).replaceAll("/","-");
  const clean=purpose.trim().replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g," ").replace(/\.pptx$/i,"").replace(/\s+/g," ").replace(/^[ ._-]+|[ ._-]+$/g,"").slice(0,110).trim();
- return clean?"APRESENTAÇÃO - "+day+" - "+clean+".pptx":"";
+ return clean?day+" - "+clean+".pptx":"";
 }
 const TEMPLATE_LINK="https://docs.google.com/presentation/d/1Ti7kL9Cz7zwqnTRkezbphiPFCXnDPUsq/edit";
 const box=(t:Template,b:{x:number;y:number;w:number;h:number}):CSSProperties=>({left:100*b.x/t.width+"%",top:100*b.y/t.height+"%",width:100*b.w/t.width+"%",height:100*b.h/t.height+"%"});
