@@ -654,6 +654,22 @@ Deno.serve(async (request) => {
       }
     }
 
+    if (body.action === "save_institutional_presentation") {
+      if(body.confirm!==true)return response(400,{error:"Confirme o salvamento da apresentação."},origin);
+      const folderId=typeof body.folder_id==="string"?body.folder_id:"",name=typeof body.name==="string"?body.name.trim():"",mime="application/vnd.openxmlformats-officedocument.presentationml.presentation";
+      if(!/^[A-Za-z0-9_-]{10,200}$/.test(folderId)||!name||name.length>150||!name.toLowerCase().endsWith(".pptx")||/[\\/:*?"<>|\r\n]/.test(name))return response(400,{error:"Pasta ou nome inválido."},origin);
+      if(typeof body.pptx!=="string"||body.pptx.length>27962028||!/^[A-Za-z0-9+/]+={0,2}$/.test(body.pptx))return response(400,{error:"PPTX inválido ou superior a 20 MB."},origin);
+      const media=fromB64(body.pptx);if(media.length<22||media.length>20*1024*1024||media[0]!==80||media[1]!==75||media[2]!==3||media[3]!==4)return response(415,{error:"Arquivo PowerPoint inválido."},origin);
+      const folder=await (await google(token,"https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(folderId)+"?fields=id,mimeType,trashed&supportsAllDrives=true")).json();
+      if(folder.mimeType!=="application/vnd.google-apps.folder"||folder.trashed)return response(409,{error:"Pasta de destino indisponível."},origin);
+      const boundary="SolMar_"+crypto.randomUUID().replaceAll("-",""),enc=new TextEncoder();
+      const head=enc.encode("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name,mimeType:mime,parents:[folderId]})+"\r\n--"+boundary+"\r\nContent-Type: "+mime+"\r\n\r\n"),tail=enc.encode("\r\n--"+boundary+"--"),payload=new Uint8Array(head.length+media.length+tail.length);
+      payload.set(head);payload.set(media,head.length);payload.set(tail,head.length+media.length);
+      const file=await (await google(token,"https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink,parents",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+boundary},body:payload})).json();
+      if(!file.id)return response(502,{error:"O Drive não confirmou a criação do arquivo."},origin);
+      return response(200,{file},origin);
+    }
+
     if (body.action === "get_item") {
       const id = typeof body.file_id === "string" ? body.file_id : "";
       if (!/^[A-Za-z0-9_-]{5,200}$/.test(id)) return response(400, { error: "invalid_file_id" }, origin);

@@ -2,6 +2,7 @@ import { MAX_ATTACHMENTS, ATTACHMENT_ACCEPT, mapAttachments, isArchive } from ".
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import SolmariaPromptForm from "./SolmariaPromptForm";
+import SolmariaPresentationStudio from "./SolmariaPresentationStudio";
 import SolmariaMarketing, {type MarketingBrief} from "./SolmariaMarketing";
 import SolmariaInventory from "./SolmariaInventory";
 import { prepareResourceWrite, type ResourceWrite } from "./resourceWrites";
@@ -95,6 +96,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const [resourceWriteMode,setResourceWriteMode]=useState(false);
  const [resourceApproval,setResourceApproval]=useState<ResourceWrite|null>(null);
  const [promptForm,setPromptForm]=useState<PromptForm|null>(null);
+ const [presentationOpen,setPresentationOpen]=useState(false);
  const [integrationsOpen,setIntegrationsOpen]=useState(false);
  const [historySearchOpen,setHistorySearchOpen]=useState(false);
  const [historySearch,setHistorySearch]=useState("");
@@ -327,6 +329,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   setPromptForm({kind:"instagram",title:"Publicar no Instagram",prompt:"Prepare uma publicação para o Instagram da SolMar Celeris seguindo integralmente o Manual de Identidade Visual institucional. Crie a arte e a legenda, consulte as publicações anteriores de @solmar.celeris e utilize os anexos como referência. Inclua a logo oficial, preserve o padrão visual e o tom institucional das legendas. Se houver vídeo, prepare um Reel com capa. Apresente todas as mídias no chat. Não publique antes da aprovação nativa.\n\nFormato (post, carrossel, story ou Reel): \nTema: \nObjetivo: \nPúblico: \nMensagem principal: \nLegenda e hashtags: \nOrientações para a arte: \nMaterial de referência: \nManual de Identidade Visual (link): "+INSTAGRAM_MANUAL});
  }
  function choose(s:Suggestion){
+  if(s.documentType==="Apresentação PowerPoint"&&s.task!=="update_document"){setPresentationOpen(true);return;}
   setPromptForm({kind:"document",title:s.title,prompt:promptFor(s),suggestion:s});
  }
  function applyPromptForm(prompt:string,attachments:File[]){
@@ -578,6 +581,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
    </section>
    {inventoryOpen&&<SolmariaInventory request={request} encodeAttachment={encodeManusAttachment} isAdmin={isAdmin} connected={connected} onClose={()=>setInventoryOpen(false)} onCreate={()=>{setInventoryOpen(false);chooseInventoryFiles();}}/>}
    {marketingOpen&&<SolmariaMarketing request={request} isAdmin={isAdmin} connected={connected} hasInstagram={connectors.some(c=>/^instagram(?:\s|$)/i.test(c.name))} initialFiles={files} initialDraft={draft} initialSkill={marketingSkill} onClose={()=>setMarketingOpen(false)} onGenerate={applyMarketingBrief} onOpenPilot={id=>void openPilotConversation(id)}/>}
+   {presentationOpen&&<SolmariaPresentationStudio client={client} connected={connected} request={request} encodeAttachment={encodeManusAttachment} initialFiles={files} onClose={()=>setPresentationOpen(false)}/>}
    {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} request={request} encodeAttachment={encodeManusAttachment} onCancel={()=>setPromptForm(null)} onGenerate={applyPromptForm}/>}
    {integrationsOpen&&<div className="solmaria-connectors-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setIntegrationsOpen(false);}}>
     <section className="solmaria-connectors-dialog" role="dialog" aria-modal="true" aria-label="Conectores da SolMar.IA">
