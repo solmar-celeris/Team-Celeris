@@ -1402,6 +1402,30 @@ Deno.serve(async (request) => {
       const filledLabels: string[] = [];
       for (const path of xmlFiles) {
         let xml = await zip.file(path)!.async("string");
+        if(id==="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl"){
+          const values=new Map(fields.map((f:any)=>[f.label,f.value]));
+          const parse=(key:string)=>{try{const a=JSON.parse(String(values.get(key)||"[]"));return Array.isArray(a)?a:[];}catch{return [];}};
+          const materials=parse("Materiais").filter((m:any)=>typeof m?.name==="string"&&m.name.trim());
+          const steps=parse("PROCEDIMENTOS").filter((s:any)=>typeof s==="string"&&s.trim());
+          if(!steps.length)return response(400,{error:"Preencha as etapas do POP."},origin);
+          const marks:Record<string,string>={POPNUMERO:"NÚMERO",POPTITULO:"TÍTULO",POPDATA:"Data",POPLOCAL:"Local",POPSETOR:"Setor",POPRESPONSAVEL:"Responsável",POPVERSÃO:"Versão do arquivo",POPACOESCORRETIVAS:"Ações corretivas",POPAUTOR:"Elaboração",POPPERIODICIDADE:"Periodicidade da revisão"};
+          const rowText=(r:string)=>textOfCell(r);
+          const replaceTokens=(p:string,lookup:(key:string)=>string)=>{const nodes=[...p.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)];const strings=nodes.map(m=>decodeXml(m[1]));const full=strings.join("");const matches=[...full.matchAll(/\[(POP[A-ZÀ-ÖØ-Þ0-9]+)\]/gi)].reverse();let out=p;
+            for(const match of matches){const start=match.index||0,end=start+match[0].length;let offset=0,inserted=false;const value=lookup(match[1]);out=out.replace(/<w:t\b([^>]*)>([\s\S]*?)<\/w:t>/g,(whole,attrs,raw)=>{const t=decodeXml(raw),a=offset;offset+=t.length;if(offset<=start||a>=end)return whole;const next=t.slice(0,Math.max(0,start-a))+(inserted?"":value)+t.slice(Math.max(0,end-a));inserted=true;return '<w:t'+attrs+'>'+escapeXml(next)+'</w:t>';});totalFilled++;}
+            return out;};
+          if(path==="word/document.xml"){
+            const rows=getElements(xml,"w:tr");const materialRows=rows.filter(r=>/\[POPMATERIAL\d+\]/.test(rowText(xml.slice(r.start,r.end))));const stepRows=rows.filter(r=>/\[POPETAPA\d+\]/.test(rowText(xml.slice(r.start,r.end))));
+            if(!materialRows.length||!stepRows.length)return response(409,{error:"Estrutura do novo POP não identificada."},origin);
+            const rowTemplate=xml.slice(materialRows[0].start,materialRows[0].end),stepTemplate=xml.slice(stepRows[0].start,stepRows[0].end);
+            const count=Math.max(1,Math.ceil(materials.length/2));
+            let materialXml="";for(let i=0;i<count;i++){materialXml+=replaceTokens(rowTemplate,key=>{const right=/05$/.test(key),m=materials[i+(right?count:0)];return String(key.includes("QTD")?m?.quantity||"":m?.name||"");});}
+            let stepXml="";for(let i=0;i<steps.length;i++){const row=stepTemplate.replace(/(<w:t\b[^>]*>)1\s*-\s*/g,"$1"+(i+1)+" - ");stepXml+=replaceTokens(row,()=>String(steps[i]));}
+            const edits=[{start:materialRows[0].start,end:materialRows[materialRows.length-1].end,value:materialXml},{start:stepRows[0].start,end:stepRows[stepRows.length-1].end,value:stepXml}].sort((a,b)=>b.start-a.start);
+            for(const e of edits)xml=xml.slice(0,e.start)+e.value+xml.slice(e.end);
+          }
+          for(const p of getElements(xml,"w:p").reverse()){const old=xml.slice(p.start,p.end);const next=replaceTokens(old,key=>String(values.get(marks[key])||"[INFORMAR]"));xml=xml.slice(0,p.start)+next+xml.slice(p.end);}
+          zip.file(path,xml);filledLabels.push("PROCEDIMENTOS");continue;
+        }
         const rows = getElements(xml, "w:tr").sort((a, b) => b.start - a.start);
         for (const row of rows) {
           let rowXml = xml.slice(row.start, row.end);

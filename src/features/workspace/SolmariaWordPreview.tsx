@@ -12,7 +12,7 @@ const num=(v:string,d=0)=>v&&Number.isFinite(Number(v))?Number(v):d;
 const tw=(v:string,d=0)=>num(v,d)/20;
 const txt=(e:Element)=>all(e,W,"t").map(x=>x.textContent||"").join("");
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
-const aliases:Record<string,string>={popnumero:"numero",poptitulo:"titulo",popobjetivo:"objetivo",popdata:"data",popdestaques:"destaques",popmotivacao:"motivacao",popautor:"autora",poprevisor:"revisora",popdocumento:"documento",poplink:"linkdeacesso",popprocedimentos:"procedimentos"};
+const aliases:Record<string,string>={poplocal:"local",popsetor:"setor",popresponsavel:"responsavel",popversao:"versaodoarquivo",popacoescorretivas:"acoescorretivas",popperiodicidade:"periodicidadedarevisao",popnumero:"numero",poptitulo:"titulo",popobjetivo:"objetivo",popdata:"data",popdestaques:"destaques",popmotivacao:"motivacao",popautor:"elaboracao",poprevisor:"revisora",popdocumento:"documento",poplink:"linkdeacesso",popprocedimentos:"procedimentos"};
 const samples=/^(?:\d+\)\s*Pauta\s+\d+|\d+\.\s*Observa[cç][aã]o\s+\d+|Encaminhamento|…|\.\.\.)$/i;
 const sections=/^(?:pauta|observacoes|encaminhamentosepontospendentes)$/;
 const color=(v:string)=>/^[0-9a-f]{6}$/i.test(v)?"#"+v:undefined;
@@ -38,7 +38,7 @@ export default function SolmariaWordPreview({encoded,fields,ata,photos}:{encoded
  if(!model)return <div className="solmaria-word-preview-empty">{error||"Carregando o modelo Word original do Drive…"}</div>;
  const m=model,unit=(pt:number)=>100*pt/m.width+"cqw";
  const lookup=(label:string)=>{const key=norm(label),alias=aliases[key]||key;return fields.find(f=>norm(f.label.replace(/^Campo do modelo — /,""))===alias)?.value.trim().replace(/^\[identificar pelo material ou informar\]$/i,"")||"";};
- const filled=(label:string)=>lookup(label)||"[INFORMAR]";
+ const filled=(label:string)=>{const key=norm(label);try{if(/^pop(material|qtd)\d+$/.test(key)){const a=JSON.parse(lookup("Materiais")||"[]");const m=a[Number(key.match(/\d+$/)?.[0])-1];return (key.includes("qtd")?m?.quantity:m?.name)||"";}if(/^popetapa\d+$/.test(key))return JSON.parse(lookup("PROCEDIMENTOS")||"[]")[Number(key.match(/\d+$/)?.[0])-1]||"";}catch{return "";}return lookup(label)||"[INFORMAR]";};
  function drawing(e:Element,part:Part,key:number):ReactNode{
   const src=part.media[all(e,A,"blip")[0]?.getAttributeNS(R,"embed")||""],extent=all(e,WP,"extent")[0];if(!src)return null;
   return <img key={key} src={src} alt="" style={{width:unit(num(extent?.getAttribute("cx")||"",914400)/12700),maxWidth:"100%",height:"auto",verticalAlign:"middle"}}/>;
@@ -51,7 +51,7 @@ export default function SolmariaWordPreview({encoded,fields,ata,photos}:{encoded
    const label=text.trim().slice(0,-1),field=fields.find(f=>f.label.startsWith("Campo do modelo — ")&&norm(f.label.slice("Campo do modelo — ".length))===norm(label));
    if(field){const section=sections.test(norm(label));return <div key={key} style={style}><span style={runStyle(one(runs[0],"rPr"))}>{text.trim()}</span>{section?<div style={{fontWeight:400,marginTop:unit(5),whiteSpace:"pre-wrap"}}>{field.value||"[INFORMAR]"}</div>:<span style={{fontWeight:400}}> {field.value||"[INFORMAR]"}</span>}</div>;}
   }
-  const marker=text.match(/\{\{\s*NUMERO\s*\}\}|\[POP[A-Z]+\]/i);
+  const marker=text.match(/\{\{\s*NUMERO\s*\}\}|\[POP[A-ZÀ-ÖØ-Þ0-9]+\]/i);
   if(!ata&&marker){const prefix=text.slice(0,marker.index||0);return <div key={key} style={style}>{prefix&&<div style={runStyle(one(runs[0],"rPr"))}>{prefix}</div>}<span style={runStyle(one(runs.find(r=>txt(r).includes("[POP"))||runs.at(-1),"rPr"))}>{filled(marker[0])}</span></div>;}
   return <div key={key} style={style}>{runs.map((r,i)=><span key={i} style={runStyle(one(r,"rPr"))}>{ch(r).map((x,j)=>x.localName==="t"?<span key={j}>{x.textContent}</span>:x.localName==="br"?<br key={j}/>:x.localName==="drawing"?drawing(x,part,j):null)}</span>)}</div>;
  }

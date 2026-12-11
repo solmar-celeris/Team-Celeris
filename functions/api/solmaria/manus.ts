@@ -7,7 +7,7 @@ const array=(items:unknown)=>({type:"array",items});
 const detectionKeys=["document_type","sector","title","procedure_title","meeting_name","meeting_date","document_title","subject","summary","objective","author","reviewer","document_number","reference_link","confidence","reason"];
 const detectionSchema=object(Object.fromEntries(detectionKeys.map(k=>[k,str])));
 const analyzeSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)})});
-const popAnalysisSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)}),pop_fields:object({date:str,highlights:str,motivation:str,related_document:str,reference_link:str,revision:str})});
+const popAnalysisSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)}),pop_fields:object({date:str,location:str,responsible:str,corrective_actions:str,review_period:str,materials:array(object({name:str,quantity:str}))})});
 const ataAnalysisSchema=object({detection:detectionSchema,source_analysis:object({summary:str,objective:str,procedure_steps:array(str)}),meeting_fields:array(object({label:str,value:str}))});
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
@@ -338,7 +338,7 @@ export async function pollManus(secret:string,user:string,token:unknown){
   const d=Object.fromEntries(detectionKeys.map(k=>[k,clean(v.detection?.[k],k==="summary"?5000:1000)]));
   const source_analysis={summary:clean(v.source_analysis?.summary),objective:clean(v.source_analysis?.objective),procedure_steps:Array.isArray(v.source_analysis?.procedure_steps)?v.source_analysis.procedure_steps.filter((x:unknown)=>typeof x==="string").map((x:string)=>x.slice(0,1500)).slice(0,200):[]};
   if(!d.title&&!source_analysis.summary)throw Error("A Manus não identificou conteúdo no arquivo.");
-  const pop_fields=job.pop?Object.fromEntries(["date","highlights","motivation","related_document","reference_link","revision"].map(k=>[k,clean(v.pop_fields?.[k],3000)])):undefined;
+  const pop_fields=job.pop?{...Object.fromEntries(["date","location","responsible","corrective_actions","review_period"].map(k=>[k,clean(v.pop_fields?.[k],3000)])),materials:Array.isArray(v.pop_fields?.materials)?v.pop_fields.materials.slice(0,100).map((m:any)=>({name:clean(m?.name,500),quantity:clean(m?.quantity,100)})).filter((m:any)=>m.name):[]}:undefined;
   const meeting_fields=job.labels?.length?(Array.isArray(v.meeting_fields)?v.meeting_fields:[]).filter((f:any)=>job.labels?.includes(f?.label)).map((f:any)=>({label:f.label,value:clean(f.value,6000)})):undefined;
   return {pending:false,detection:d,source_analysis,pop_fields,meeting_fields,...usage};
  }

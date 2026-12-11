@@ -388,7 +388,7 @@ export async function onRequestPost({request,env}:Ctx){
    let ataLabels:string[]|undefined;
    if(ata){try{ataLabels=(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE})).labels as string[];}catch(e){if(!(e instanceof Error)||!/google_reauthorization_required|google_drive_not_connected/.test(e.message))throw e;ataLabels=["Data","Horário","Local","Participantes presenciais","Participantes on-line","Assunto tratado","Pauta","Observações","Encaminhamentos e pontos pendentes"];}}
    if(ata&&!ataLabels?.length)return out({error:"O template da ata não possui campos identificáveis."},422);
-   const prompt=sourcePrompt+(pop?"\nO documento a preparar é um POP. Identifique título, número, objetivo e etapas detalhadas em sequência. Em pop_fields, extraia data, destaques, motivação, documento relacionado, link de acesso e revisão apenas quando sustentados pelo material. Não invente número, data, autores, revisor ou documento relacionado. Distinga número do POP de revisão. Use string vazia quando não houver dado.":"");
+   const prompt=sourcePrompt+(pop?"\nO documento a preparar é um POP. Identifique título, número, objetivo e etapas detalhadas em sequência. Em pop_fields, extraia local (location), responsável (responsible), ações corretivas (corrective_actions), periodicidade de revisão (review_period) e todos os materiais (materials: name, quantity, com unidade). Não invente quantidades. Organize todas as etapas em procedure_steps na ordem operacional. Não invente número, data, autores, revisor ou documento relacionado. Distinga número do POP de revisão. Use string vazia quando não houver dado.":"");
    return out(await startManus(env.MANUS_API_KEY,identity.id,"analysis",prompt+(ata?"\nPrepare uma ata de reunião. Identifique nome e data reais, e preencha meeting_fields com os rótulos EXATOS do modelo: "+JSON.stringify(ataLabels)+". Extraia somente fatos documentados; não invente participantes, deliberações ou prazos. Use string vazia quando ausente.":""),body.attachments,ataLabels,pop));
   }
   if(body.action==="prepare_task"){
@@ -476,17 +476,17 @@ export async function onRequestPost({request,env}:Ctx){
    };
    if(taskType==="create_document"&&body.reviewed_fields_only===true&&(documentType==="POP"||ata)){
     if(documentType==="POP"&&template.id!==defaultPopTemplateId)return out({error:"Use o template institucional do POP."},400);
-    const labels:string[]=ata?templateLayout?.ata_labels||[]:fieldLabels(templateLayout,true);
+    const labels:string[]=ata?templateLayout?.ata_labels||[]:["TÍTULO","NÚMERO","Data","Local","Setor","Responsável","Versão do arquivo","Materiais","PROCEDIMENTOS","Ações corretivas","Elaboração","Periodicidade da revisão"];
     if(!labels.length)return out({error:"O modelo não possui campos identificáveis."},422);
     const supplied=new Map<string,string>();
     for(const f of Array.isArray(body.confirmed_fields)?body.confirmed_fields.slice(0,120):[]){
       if(typeof f?.label!=="string"||typeof f?.value!=="string")continue;
       if(f.value.length>12000)return out({error:"Um campo excede 12.000 caracteres."},400);
-      const label=ata?f.label:popLabel(f.label);if(label)supplied.set(label,f.value.trim());
+      const label=labels.includes(f.label)?f.label:"";if(label)supplied.set(label,f.value.trim());
     }
     if(documentType==="POP"&&(!supplied.get("TÍTULO")||!supplied.get("PROCEDIMENTOS")))return out({error:"Preencha o título e os procedimentos do POP."},400);
     if(ata&&!labels.some(label=>supplied.get(label)))return out({error:"Preencha os campos da ata."},400);
-    const fields=labels.map(label=>({label,value:supplied.get(ata?label:popLabel(label))||"[INFORMAR]"}));
+    const fields=labels.map(label=>({label,value:supplied.get(label)||"[INFORMAR]"}));
     return out({needs_input:false,proposal:{...proposal,fields,output_format:"document"},message:"Campos revisados. Confirme o salvamento."});
    }
    if(taskType==="create_document"||taskType==="update_document"){
