@@ -5,10 +5,12 @@ import { ArrowLeft, ChevronRight, FileText, Folder, LoaderCircle, Paperclip, X }
 import { LocalAttachmentPreview } from "./SolmariaChatArtifacts";
 import SolmariaWordPreview from "./SolmariaWordPreview";
 
-type Props={title:string;prompt:string;files:File[];client:SupabaseClient;connected:boolean;request:(payload:Record<string,unknown>)=>Promise<any>;encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64?:string;upload_token?:string}>;onCancel:()=>void;onGenerate:(prompt:string,files:File[])=>void};
+type Props={title:string;prompt:string;files:File[];client:SupabaseClient;connected:boolean;request:(payload:Record<string,unknown>)=>Promise<any>;encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64?:string;upload_token?:string}>;onCancel:()=>void;canReconnect?:boolean;reconnecting?:boolean;onReconnect?:()=>void;onGenerate:(prompt:string,files:File[])=>void};
 type Field={label:string;value:string};
 type DriveItem={id:string;name:string;mimeType:string;webViewLink?:string};
 const sectors=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"];
+const ATA_REFERENCE_LABELS=["Data","Horário","Local","Participantes presenciais","Participantes on-line","Assunto tratado","Pauta","Observações","Encaminhamentos e pontos pendentes"];
+const templateCache=new Map<string,{preview:string;labels:string[]}>();
 const folderMime="application/vnd.google-apps.folder";
 const googleDoc="application/vnd.google-apps.document";
 const googleSlides="application/vnd.google-apps.presentation";
@@ -34,7 +36,7 @@ function validLink(value:string){
  if(/^[A-Za-z0-9_-]{5,200}$/.test(value))return true;
  try{const u=new URL(value);return u.protocol==="https:"&&["drive.google.com","docs.google.com"].includes(u.hostname)&&(/\/(?:folders|d)\/[A-Za-z0-9_-]+/.test(u.pathname)||!!u.searchParams.get("id"));}catch{return false;}
 }
-export default function SolmariaPromptForm({title,prompt,files,client,connected,request,encodeAttachment,onCancel,onGenerate}:Props){
+export default function SolmariaPromptForm({title,prompt,files,client,connected,request,encodeAttachment,onCancel,onGenerate,canReconnect,reconnecting,onReconnect}:Props){
  const initial=useRef(parsePrompt(prompt));
  const [instructions,setInstructions]=useState(initial.current.instructions);
  const [fields,setFields]=useState<Field[]>(()=>initial.current.fields.map(f=>f.label===FORMAT_LABEL&&hasVideo(files)?{...f,value:"Reel"}:f));
@@ -57,6 +59,9 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  const [analysisMessage,setAnalysisMessage]=useState("");
  const [autoLabels,setAutoLabels]=useState<string[]>([]);
  const [templateStatus,setTemplateStatus]=useState("");
+ const [templateVerified,setTemplateVerified]=useState(false);
+ const [templateRetry,setTemplateRetry]=useState(0);
+ const [templateLoading,setTemplateLoading]=useState(false);
  const [previewDocx,setPreviewDocx]=useState("");
  const [saveBusy,setSaveBusy]=useState(false);
  const [savedUrl,setSavedUrl]=useState("");
@@ -83,35 +88,37 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
   return ()=>{version.current++;analysisVersion.current++;if(node?.open)node.close();};
  },[]);
  useEffect(()=>{
-  if(!pop||!connected)return;
+  if(!pop&&!ata)return;
   let live=true;
-  setTemplateStatus("Conferindo os campos do template institucional no Drive…");
-  void requestRef.current({action:"inspect_pop",include_preview:true}).then(result=>{
+  const key=pop?"pop":"ata",cached=templateCache.get(key);
+  setTemplateVerified(false);setTemplateLoading(false);setPreviewDocx(cached?.preview||"");
+  function installAta(labels:string[]){
+   ataLabelsRef.current=labels;setAtaLabels(labels);
+   const added=labels.map(label=>({label:"Campo do modelo — "+label,value:""}));
+   ataFieldsRef.current=added;
+   setFields(old=>[...old.filter(f=>!f.label.startsWith("Campo do modelo — ")),...added.map(f=>old.find(x=>x.label===f.label)||f)]);
+   setAtaReady(true);
+  }
+  function fallback(message:string){
    if(!live)return;
-   setPreviewDocx(typeof result.preview_docx==="string"?result.preview_docx:"");
-   const missing=Array.isArray(result.missing)?result.missing:[];
-   setTemplateStatus(missing.length?"O template foi consultado, mas a leitura não confirmou: "+missing.join(", ")+". Confira esses campos no modelo original.":"Campos conferidos no template do Drive: "+String(result.template_name||"POP institucional")+".");
-   if(result.fixed_revision&&!manualFields.current.has("Rev."))setFields(old=>old.map(f=>f.label==="Rev."?{...f,value:String(result.fixed_revision)}:f));
-  }).catch(()=>{if(live)setTemplateStatus("Não foi possível consultar a versão atual do template. Os campos abaixo seguem a cópia institucional de referência; confira o original.");});
-  return ()=>{live=false;};
- },[pop,connected]);
- useEffect(()=>{
-  if(!ata||!connected)return;
-  let live=true;
-  setTemplateStatus("Lendo o template institucional da ata…");
-  void requestRef.current({action:"inspect_ata",include_preview:true}).then(result=>{
+   if(ata)installAta(cached?.labels.length?cached.labels:ATA_REFERENCE_LABELS);
+   setTemplateStatus(message+(cached?" Prévia da última cópia consultada.":" Prévia estrutural de referência, sem o arquivo original."));
+  }
+  if(!connected){fallback("O Google Drive precisa ser conectado ou reautorizado. Você pode editar os campos, mas não salvar ainda.");return()=>{live=false;};}
+  setTemplateLoading(true);setTemplateStatus("Consultando o template institucional…");
+  void requestRef.current({action:pop?"inspect_pop":"inspect_ata",include_preview:true}).then(result=>{
    if(!live)return;
    const labels=(Array.isArray(result.labels)?result.labels:[]).filter((x:unknown):x is string=>typeof x==="string"&&x.length>0);
-   if(!labels.length)throw Error("Nenhum campo de preenchimento identificado no modelo.");
-   setPreviewDocx(typeof result.preview_docx==="string"?result.preview_docx:"");
-   ataLabelsRef.current=labels;setAtaLabels(labels);
-   const added=labels.map((label:string)=>({label:"Campo do modelo — "+label,value:""}));
-   ataFieldsRef.current=added;
-   setFields(old=>[...old.filter(f=>!f.label.startsWith("Campo do modelo — ")),...added]);
-   setAtaReady(true);setTemplateStatus("Campos carregados diretamente de "+String(result.template_name||"template da ata")+".");
-  }).catch(cause=>{if(live){setAtaReady(false);setTemplateStatus(cause instanceof Error?cause.message:"Não foi possível abrir o template da ata.");}});
-  return ()=>{live=false;};
- },[ata,connected]);
+   const preview=typeof result.preview_docx==="string"?result.preview_docx:"";
+   if(!preview||(ata&&!labels.length))throw Error("O Drive não retornou o template completo.");
+   templateCache.set(key,{preview,labels});
+   setPreviewDocx(preview);setTemplateVerified(true);
+   if(ata)installAta(labels);
+   if(pop&&result.fixed_revision&&!manualFields.current.has("Rev."))setFields(old=>old.map(f=>f.label==="Rev."?{...f,value:String(result.fixed_revision)}:f));
+   setTemplateStatus("Modelo original confirmado no Drive: "+String(result.template_name||"template institucional")+".");
+  }).catch(cause=>fallback(cause instanceof Error&&/google_reauthorization_required|google_drive_not_connected|desconectado/i.test(cause.message)?"Autorização do Google Drive expirada. Reconecte a conta institucional para salvar.":"Não foi possível consultar o modelo original. Tente novamente.")).finally(()=>{if(live)setTemplateLoading(false);});
+  return()=>{live=false;};
+ },[pop,ata,connected,templateRetry]);
  function update(index:number,value:string){
   const label=fields[index]?.label;
   setSavedUrl("");setError("");
@@ -127,7 +134,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
   const run=++analysisVersion.current;
   clearAnalyzed();
   if(!analyzesAttachments||!list.length){setAnalysisState("idle");setAnalysisMessage("");return;}
-  if(!connected){setAnalysisState("error");setAnalysisMessage("Conecte o Drive institucional para analisar os anexos.");return;}
+  if(!connected&&!pop&&!ata){setAnalysisState("error");setAnalysisMessage("Conecte o Drive institucional para analisar os anexos.");return;}
   setAnalysisState("running");setAnalysisMessage("A IA está lendo documentos, transcrevendo áudios e interpretando fotos manuscritas para preencher o modelo…");
   try{
    const encoded=await mapAttachments(list,encodeAttachment);
@@ -207,7 +214,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  const isoMeetingDate=/^\d{2}\/\d{2}\/\d{4}$/.test(meetingDate)?meetingDate.split("/").reverse().join("-"):"";
  const outputName=pop&&sectors.includes(selectedSector)&&validTitle&&cleanName(documentTitle)&&/^\d{1,3}$/.test(versionDigits)?["POP",selectedSector,cleanName(documentTitle),"v"+versionDigits.padStart(2,"0")].join(" - ")+".docx":ata&&sectors.includes(selectedSector)&&validTitle&&isoMeetingDate?["ATA",isoMeetingDate,cleanName(documentTitle),selectedSector].join(" - ")+".docx":"";
  async function saveReviewed(){
-  if(saveBusy||!connected||!previewDocx||analysisState==="running")return;
+  if(saveBusy||!connected||!templateVerified||!previewDocx||analysisState==="running")return;
   if(!outputName){setError("Confira o setor, o título e a data ou versão do documento.");return;}
   const date=fieldValue(pop?"Data":"Data da reunião"),iso=date.split("/").reverse().join("-"),parsed=new Date(iso+"T00:00:00Z");
   if(!/^\d{2}\/\d{2}\/\d{4}$/.test(date)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==iso){setError("Informe uma data válida.");return;}
@@ -259,7 +266,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
  return <dialog ref={dialog} className={"solmaria-prompt-dialog"+(pop||ata?" solmaria-word-dialog":"")} aria-labelledby="solmaria-prompt-title" onCancel={e=>{e.preventDefault();if(saveBusy)return;if(picker!==null)closePicker();else onCancel();}}>
   <header className="solmaria-task-dialog-header"><div><p>FUNÇÃO PREDEFINIDA</p><h2 id="solmaria-prompt-title">{picker===null?title:currentField?.label}</h2></div><button type="button" className="solmaria-task-close" disabled={saveBusy} aria-label="Fechar" onClick={picker===null?onCancel:closePicker}><X size={19}/></button></header>
   {picker===null?<form className={"solmaria-prompt-form"+(pop||ata?" solmaria-word-form":"")} onSubmit={submit}>
-   {(pop||ata)&&<div className="solmaria-word-toolbar"><div><small>NOME AUTOMÁTICO DO ARQUIVO</small><strong>{outputName||"Preencha título, setor e data ou versão"}</strong></div><button type="submit" className="solmaria-task-primary" disabled={!connected||!previewDocx||analysisState==="running"||saveBusy||(ata&&!ataReady)}>{saveBusy?<LoaderCircle size={16} className="solmaria-task-spin"/>:<Folder size={16}/>} Salvar no Drive</button></div>}
+   {(pop||ata)&&<div className="solmaria-word-toolbar"><div><small>NOME AUTOMÁTICO DO ARQUIVO</small><strong>{outputName||"Preencha título, setor e data ou versão"}</strong></div><button type="submit" className="solmaria-task-primary" disabled={!connected||!templateVerified||!previewDocx||analysisState==="running"||saveBusy||(ata&&!ataReady)}>{saveBusy?<LoaderCircle size={16} className="solmaria-task-spin"/>:<Folder size={16}/>} Salvar no Drive</button></div>}
    <div className={(pop||ata)?"solmaria-word-grid":"solmaria-prompt-flow"}><div className={(pop||ata)?"solmaria-word-fields":"solmaria-prompt-flow"}><fieldset disabled={saveBusy} className="solmaria-word-fieldset">
    <p className="solmaria-prompt-explanation">{pop||ata?"Preencha manualmente ou anexe documentos, áudios e fotos manuscritas. A prévia ao lado é atualizada durante a edição.":"Preencha ou confira os dados da tarefa. O formulário será convertido em um prompt editável antes da execução."} {analyzesAttachments?"Ao anexar um arquivo, a análise automática será enviada à Manus e poderá consumir Célis. Nenhum documento será criado ou salvo até sua confirmação.":"Nenhuma solicitação será enviada à Manus até a confirmação no chat."}</p>
    <section className="solmaria-prompt-attachments">
@@ -273,7 +280,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    </section>
    {videoEdit&&<p className="solmaria-prompt-template-status">Anexe o vídeo original e descreva as alterações. A edição será solicitada somente após a confirmação no chat e poderá consumir Célis. O resultado será entregue no chat, sem publicação automática.</p>}
    {instagram&&<p className="solmaria-prompt-template-status">Manual de Identidade Visual e logo oficial vinculados automaticamente. Vídeos são tratados como Reels por padrão. As artes e a legenda serão apresentadas no chat para aprovação; nenhuma publicação será enviada nesta etapa.</p>}
-   {(pop||ata)&&<p className="solmaria-prompt-template-status" role="status">{templateStatus||(ata?"Template e pasta de atas predefinidos.":"Template institucional de POP predefinido.")}</p>}
+   {(pop||ata)&&<div className="solmaria-prompt-template-status" role="status"><p>{templateStatus||(ata?"Template e pasta de atas predefinidos.":"Template institucional de POP predefinido.")}</p>{!templateVerified&&!templateLoading&&<div className="solmaria-documentation-actions">{connected&&<button type="button" className="solmaria-task-secondary" onClick={()=>setTemplateRetry(v=>v+1)}>Consultar novamente</button>}{canReconnect&&onReconnect&&<button type="button" className="solmaria-task-secondary" disabled={reconnecting||saveBusy} onClick={()=>{if(window.confirm("Reconectar a conta institucional? A autorização abre o Google e os campos ainda não salvos podem ser perdidos."))onReconnect();}}>Reconectar Google Drive</button>}{!canReconnect&&<small>Solicite a reconexão ao administrador da equipe.</small>}</div>}</div>}
    <div className="solmaria-prompt-fields">
     {fields.map((f,i)=>(ata&&/^Campo do modelo — Data(?: da reunião)?$/i.test(f.label)?null:<div key={i} className={"solmaria-task-field"+(isLong(f.label)||isDrive(f.label)?" solmaria-prompt-full":"") }>
      {pop&&({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]&&<strong className="solmaria-prompt-group">{({"TÍTULO":"IDENTIFICAÇÃO DO POP","Rev.":"HISTÓRICO DE REVISÕES","Documento":"DOCUMENTOS RELACIONADOS","PROCEDIMENTOS":"PROCEDIMENTOS","Setor":"CONFIGURAÇÃO DA TAREFA"} as Record<string,string>)[f.label]}</strong>}
@@ -289,7 +296,7 @@ export default function SolmariaPromptForm({title,prompt,files,client,connected,
    {error&&<p className="solmaria-task-error" role="alert">{error}</p>}
    {savedUrl&&<p role="status">Documento salvo. <a href={savedUrl} target="_blank" rel="noreferrer">Abrir no Google Drive</a></p>}
    </fieldset></div>
-   {(pop||ata)&&<aside className="solmaria-word-preview"><div className="solmaria-word-preview-title"><small>PRÉVIA DO TEMPLATE INSTITUCIONAL</small><strong>{pop?"Procedimento Operacional Padrão":"Ata de reunião"}</strong><span>Visualização em tempo real · a paginação final pode variar no Word</span></div><div className="solmaria-word-scroll"><SolmariaWordPreview encoded={previewDocx} ata={ata} fields={ata?fields.map(f=>/^Campo do modelo — Data(?: da reunião)?$/i.test(f.label)?{...f,value:meetingDate}:f):fields} photos={photoFiles}/></div></aside>}</div>
+   {(pop||ata)&&<aside className="solmaria-word-preview"><div className="solmaria-word-preview-title"><small>PRÉVIA DO TEMPLATE INSTITUCIONAL</small><strong>{pop?"Procedimento Operacional Padrão":"Ata de reunião"}</strong><span>Visualização em tempo real · a paginação final pode variar no Word</span></div><div className="solmaria-word-scroll">{previewDocx?<SolmariaWordPreview encoded={previewDocx} ata={ata} fields={ata?fields.map(f=>/^Campo do modelo — Data(?: da reunião)?$/i.test(f.label)?{...f,value:meetingDate}:f):fields} photos={photoFiles}/>:<div className="solmaria-word-reference"><small>Prévia estrutural · não reproduz a formatação original</small><h3>{pop?"POP - PROCEDIMENTO OPERACIONAL PADRÃO":"Reunião geral do SolMar Celeris"}</h3>{(pop?["TÍTULO","NÚMERO","OBJETIVO","Rev.","Data","Destaques","Motivação","Autor(a)","Revisor(a)","Documento","Link de acesso","PROCEDIMENTOS"]:ATA_REFERENCE_LABELS).map(label=><section key={label}><strong>{label}</strong><p>{ata?label==="Data"?meetingDate:fieldValue("Campo do modelo — "+label):fieldValue(label)||"[INFORMAR]"}</p></section>)}</div>}</div></aside>}</div>
    {!(pop||ata)&&<footer className="solmaria-task-form-footer"><button type="button" className="solmaria-task-secondary" onClick={onCancel}>Cancelar</button><button type="submit" className="solmaria-task-primary" disabled={analysisState==="running"||(ata&&!ataReady)}>Gerar prompt para conferência <ChevronRight size={16}/></button></footer>}
   </form>:<div className="solmaria-prompt-form">
    <button type="button" className="solmaria-task-secondary" onClick={closePicker}><ArrowLeft size={15}/> Voltar ao formulário</button>

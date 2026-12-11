@@ -199,7 +199,7 @@ export async function onRequestPost({request,env}:Ctx){
    if(status.can_manage!==true)return out({error:"Somente administradores podem alterar as configurações."},403);
    return out(await callDrive(base,auth,key,body.action,{config:body.config,confirm:body.confirm===true,confirm_pilot:body.confirm_pilot===true}));
   }
-  if(!status.connected&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio","resources_chat","manus_usage"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
+  if(!status.connected&&!(body.action==="analyze_source"&&["POP","Ata de reunião"].includes(body.document_type))&&!["chat","manus_poll","chat_files","list_connectors","instagram_confirm","manus_upload","transcribe_audio","resources_chat","manus_usage"].includes(body.action))return out({error:"Drive institucional desconectado."},409);
   if(body.action==="inspect_ata")return out(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE,include_preview:body.include_preview===true}));
   if(body.action==="inspect_pop"){
    const id="1etM_QvF7uC42J1L5LQ0enhnsnUnsAlnl";
@@ -385,7 +385,8 @@ export async function onRequestPost({request,env}:Ctx){
    if(!Array.isArray(body.attachments)||!body.attachments.length)return out({error:"Selecione ao menos um arquivo."},400);
    const pop=body.document_type==="POP";
    const ata=body.document_type==="Ata de reunião";
-   const ataLabels=ata?(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE})).labels as string[]:undefined;
+   let ataLabels:string[]|undefined;
+   if(ata){try{ataLabels=(await callDrive(base,auth,key,"inspect_ata_template",{file_id:ATA_TEMPLATE})).labels as string[];}catch(e){if(!(e instanceof Error)||!/google_reauthorization_required|google_drive_not_connected/.test(e.message))throw e;ataLabels=["Data","Horário","Local","Participantes presenciais","Participantes on-line","Assunto tratado","Pauta","Observações","Encaminhamentos e pontos pendentes"];}}
    if(ata&&!ataLabels?.length)return out({error:"O template da ata não possui campos identificáveis."},422);
    const prompt=sourcePrompt+(pop?"\nO documento a preparar é um POP. Identifique título, número, objetivo e etapas detalhadas em sequência. Em pop_fields, extraia data, destaques, motivação, documento relacionado, link de acesso e revisão apenas quando sustentados pelo material. Não invente número, data, autores, revisor ou documento relacionado. Distinga número do POP de revisão. Use string vazia quando não houver dado.":"");
    return out(await startManus(env.MANUS_API_KEY,identity.id,"analysis",prompt+(ata?"\nPrepare uma ata de reunião. Identifique nome e data reais, e preencha meeting_fields com os rótulos EXATOS do modelo: "+JSON.stringify(ataLabels)+". Extraia somente fatos documentados; não invente participantes, deliberações ou prazos. Use string vazia quando ausente.":""),body.attachments,ataLabels,pop));

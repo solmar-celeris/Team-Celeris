@@ -92,7 +92,10 @@ async function getToken(admin: ReturnType<typeof createClient>) {
     body: new URLSearchParams({ client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"), refresh_token: refresh, grant_type: "refresh_token" }),
   });
   const payload = await refreshed.json();
-  if (!refreshed.ok || !payload.access_token) throw new Error("google_reauthorization_required");
+  if (!refreshed.ok || !payload.access_token) {
+    if(payload.error==="invalid_grant"||payload.error==="invalid_client"||payload.error==="unauthorized_client")throw new Error("google_reauthorization_required");
+    throw new Error("google_token_refresh_failed");
+  }
   await admin.from("google_drive_institutional_connection").update({
     encrypted_access_token: await encrypt(payload.access_token),
     token_expires_at: new Date(Date.now() + Number(payload.expires_in || 3600) * 1000).toISOString(),
@@ -543,6 +546,12 @@ Deno.serve(async (request) => {
     if (body.action === "status") {
       const { data, error } = await admin.from("google_drive_institutional_connection").select("google_email,created_at,updated_at").eq("id", "institutional").maybeSingle();
       if (error) throw new Error("connection_status_failed");
+      if(data&&body.verify_connection===true){
+        try{await getToken(admin);}catch(cause){
+          if(cause instanceof Error&&cause.message==="google_reauthorization_required")return response(200,{connected:false,reauthorization_required:true,connection:null,can_manage:isAdmin},origin);
+          throw cause;
+        }
+      }
       return response(200, { connected: Boolean(data), connection: data || null, can_manage: isAdmin }, origin);
     }
     if (body.action === "disconnect") {

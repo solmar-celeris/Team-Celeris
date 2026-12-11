@@ -408,9 +408,11 @@ export default function SolmariaWorkspace({
   async function refreshDriveStatus() {
     setChecking(true);
     try {
-      const data = await driveAction("status");
+      const data = await driveAction("status",{verify_connection:true});
       setConnected(Boolean(data.connected));
+      if(data.reauthorization_required)setError("A autorização do Google Drive expirou. Reconecte a conta institucional em Conectores e habilidades.");
     } catch (cause) {
+      setConnected(false);
       setError(cause instanceof Error ? cause.message : "Falha ao verificar a conexão com o Drive.");
     } finally {
       setChecking(false);
