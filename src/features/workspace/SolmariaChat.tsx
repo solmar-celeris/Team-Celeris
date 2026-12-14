@@ -75,6 +75,7 @@ type Props = {
  driveSwitching:boolean;
  completion:Completion|null;
  initialResources?:boolean;
+ initialDashboard?:boolean;
  manusUsage?:{credits:number|null;status:string}|null;
  headerActions?:ReactNode;
  creditPanel?:ReactNode;
@@ -83,14 +84,14 @@ function parseMessages(value:unknown):Message[]{
  if(!Array.isArray(value))return [];
  return value.filter((m:any)=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map((m:any)=>({role:m.role,content:m.content,files:Array.isArray(m.files)?m.files.filter((x:unknown)=>typeof x==="string"):undefined,url:typeof m.url==="string"&&/^https:\/\/(?:drive|docs)\.google\.com\//.test(m.url)?m.url:undefined,artifactToken:typeof m.artifactToken==="string"?m.artifactToken:undefined,marketingMedia:m.marketingMedia===true,marketingOutput:m.marketingOutput===true,pilotDraft:m.pilotDraft===true,marketingSaved:Array.isArray(m.marketingSaved)?m.marketingSaved.filter((f:any)=>typeof f?.name==="string"&&typeof f?.id==="string"&&typeof f?.url==="string"&&/^https:\/\/drive\.google\.com\//.test(f.url)):undefined,credits:typeof m.credits==="number"&&Number.isSafeInteger(m.credits)&&m.credits>=0?m.credits:m.credits===null?null:undefined}));
 }
-export default function SolmariaChat({client,userId,connected,locked,isAdmin,request,encodeAttachment,encodeManusAttachment,suggestions,updatePrompt,onSwitchDrive,driveChecking,driveSwitching,completion,initialResources=false,manusUsage,headerActions,creditPanel}:Props){
+export default function SolmariaChat({client,userId,connected,locked,isAdmin,request,encodeAttachment,encodeManusAttachment,suggestions,updatePrompt,onSwitchDrive,driveChecking,driveSwitching,completion,initialResources=false,initialDashboard=false,manusUsage,headerActions,creditPanel}:Props){
  const [conversations,setConversations]=useState<Conversation[]>([]);
  const [active,setActive]=useState<string|null>(null);
  const [draft,setDraft]=useState(initialResources?"Analise a situação atual dos recursos e da sustentabilidade da equipe. Identifique prioridades de estoque, patrimônio, reaproveitamento, compras, perdas e capacitação, com base nos registros disponíveis.":"");
  const [resourcesMode,setResourcesMode]=useState(initialResources);
  const [marketingMode,setMarketingMode]=useState(false),[marketingSkill,setMarketingSkill]=useState("auto"),[marketingRead,setMarketingRead]=useState(false),[marketingSource,setMarketingSource]=useState<string|null>(null),[marketingFormat,setMarketingFormat]=useState("post");
  const [inventoryOpen,setInventoryOpen]=useState(initialResources);
- const [inventoryInitialDashboard,setInventoryInitialDashboard]=useState(initialResources&&new URLSearchParams(window.location.search).get("tab")==="ecoceleris");
+ const [inventoryInitialDashboard,setInventoryInitialDashboard]=useState(initialDashboard);
  const [marketingOpen,setMarketingOpen]=useState(false),[marketingDirs,setMarketingDirs]=useState<string[]|undefined>(undefined);
  const [inventoryFilesMode,setInventoryFilesMode]=useState(false);
  const [pilotNotice,setPilotNotice]=useState<string|null>(null);

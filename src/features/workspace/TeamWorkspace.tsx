@@ -202,7 +202,8 @@ function workspaceRouteKey(tab: WorkspaceTab, agendaSubtab: AgendaSubtab): strin
 function writeWorkspaceRoute(tab: WorkspaceTab, agendaSubtab: AgendaSubtab, replace = false): void {
   const url = new URL(window.location.href);
   url.searchParams.delete('public');
-  url.searchParams.set('tab', workspaceRouteKey(tab, agendaSubtab));
+  const currentRoute=url.searchParams.get('tab');
+  url.searchParams.set('tab', replace&&tab==='solmaria'&&(currentRoute==='inventory'||currentRoute==='ecoceleris')?currentRoute:workspaceRouteKey(tab, agendaSubtab));
   for (const key of ['push', 'item_id', 'message_id', 'conversation_id', 'conversation_type', 'date']) {
     url.searchParams.delete(key);
   }
@@ -427,6 +428,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   });
   const [tab, setTab] = useState<WorkspaceTab>(() => workspaceRouteFromUrl().tab);
   const [resourceAnalysisRequested] = useState(() => ['inventory','ecoceleris'].includes(new URLSearchParams(window.location.search).get('tab') || ''));
+  const [bscDashboardRequested] = useState(() => new URLSearchParams(window.location.search).get('tab')==='ecoceleris');
   const [workspacePopupOpen, setWorkspacePopupOpen] = useState(() => workspaceRouteFromUrl().tab !== 'home');
   const [meetingsOpen, setMeetingsOpen] = useState(() => Boolean(meetingInviteId) || new URLSearchParams(window.location.search).get('tab') === 'meetings');
   const [meetingsFullscreen, setMeetingsFullscreen] = useState(false);
@@ -1875,7 +1877,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
               <SharedContentWorkspace client={client} mode="files" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} />
             </section>
           )}
-          {tab === 'solmaria' && <SolmariaWorkspace client={client} userId={userId} isAdmin={profile.role === 'admin'} initialResources={resourceAnalysisRequested} onClose={() => navigateToTab('home')} />}
+          {tab === 'solmaria' && <SolmariaWorkspace client={client} userId={userId} isAdmin={profile.role === 'admin'} initialResources={resourceAnalysisRequested} initialDashboard={bscDashboardRequested} onClose={() => navigateToTab('home')} />}
           {tab === 'conversations' && (
             <SharedContentWorkspace client={client} mode="announcements" userId={userId} isAdmin={profile.role === 'admin'} areas={activeAreas} members={members} areaId={null} isGeneralChannel={true} channelId={activeChannel?.id ?? ''} targetAnnouncementId={pushTarget?.type === 'announcement' ? pushTarget.itemId : undefined} />
           )}
