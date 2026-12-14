@@ -89,7 +89,8 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const [draft,setDraft]=useState(initialResources?"Analise a situação atual dos recursos e da sustentabilidade da equipe. Identifique prioridades de estoque, patrimônio, reaproveitamento, compras, perdas e capacitação, com base nos registros disponíveis.":"");
  const [resourcesMode,setResourcesMode]=useState(initialResources);
  const [marketingMode,setMarketingMode]=useState(false),[marketingSkill,setMarketingSkill]=useState("auto"),[marketingRead,setMarketingRead]=useState(false),[marketingSource,setMarketingSource]=useState<string|null>(null),[marketingFormat,setMarketingFormat]=useState("post");
- const [inventoryOpen,setInventoryOpen]=useState(false);
+ const [inventoryOpen,setInventoryOpen]=useState(initialResources);
+ const [inventoryInitialDashboard,setInventoryInitialDashboard]=useState(initialResources&&new URLSearchParams(window.location.search).get("tab")==="ecoceleris");
  const [marketingOpen,setMarketingOpen]=useState(false),[marketingDirs,setMarketingDirs]=useState<string[]|undefined>(undefined);
  const [inventoryFilesMode,setInventoryFilesMode]=useState(false);
  const [pilotNotice,setPilotNotice]=useState<string|null>(null);
@@ -306,7 +307,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   if((draft.trim()||files.length)&&!window.confirm("Substituir o texto e os anexos pendentes pelo rascunho de publicação desta mídia?"))return;
   setMarketingMode(true);setMarketingSource(m.artifactToken);setMarketingRead(false);setMarketingFormat("post");setSelected(null);setResourcesMode(false);setVideoMode(false);setInstagramPromptReady(false);setConnectorIds([]);setFiles([]);setDraft("Utilize a mídia final já gerada e a legenda sugerida na tarefa anterior. Não altere a mídia. Legenda ou ajustes opcionais: ");setError("");requestAnimationFrame(()=>input.current?.focus());
  }
- function chooseResources(){if(shortcutDisabled)return;setIntegrationsOpen(false);setInventoryOpen(true);}
+ function chooseResources(){if(shortcutDisabled)return;setIntegrationsOpen(false);setInventoryInitialDashboard(false);setInventoryOpen(true);}
  function chooseInventoryFiles(){
   if(shortcutDisabled||!isAdmin)return;
   setPromptForm({kind:"inventory_files",title:"Gerar planilha e BSC",prompt:"Gere efetivamente a planilha Inventário Geral e o arquivo BSC Sustentável.html. Use as fontes fornecidas. Entregue ambos para conferência e salvamento na pasta configurada.\n\nObjetivo: \nDados e requisitos: \nOrientações adicionais: "});
@@ -583,7 +584,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      <p className="solmaria-chat-disclaimer">Anexos são processados pela Manus. Revise as informações e confirme antes de alterar o Google Drive.</p>
     </div>
    </section>
-   {inventoryOpen&&<SolmariaInventory request={request} encodeAttachment={encodeManusAttachment} isAdmin={isAdmin} connected={connected} onClose={()=>setInventoryOpen(false)} onCreate={()=>{setInventoryOpen(false);chooseInventoryFiles();}}/>}
+   {inventoryOpen&&<SolmariaInventory initialDashboard={inventoryInitialDashboard} request={request} encodeAttachment={encodeManusAttachment} isAdmin={isAdmin} connected={connected} onClose={()=>setInventoryOpen(false)} onCreate={()=>{setInventoryOpen(false);chooseInventoryFiles();}}/>}
    {marketingOpen&&<SolmariaMarketing request={request} isAdmin={isAdmin} connected={connected} hasInstagram={connectors.some(c=>/^instagram(?:\s|$)/i.test(c.name))} initialFiles={files} initialDraft={draft} initialSkill={marketingSkill} onClose={()=>setMarketingOpen(false)} onGenerate={applyMarketingBrief} onOpenPilot={id=>void openPilotConversation(id)}/>}
    {documentationOpen&&<dialog ref={documentationDialog} className="solmaria-prompt-dialog solmaria-documentation-menu" onCancel={e=>{e.preventDefault();setDocumentationOpen(false);}}>
      <header className="solmaria-task-dialog-header"><div><p>SOLMAR.IA</p><h2>Documentação</h2></div><button type="button" className="solmaria-task-close" aria-label="Fechar" onClick={()=>setDocumentationOpen(false)}><X size={19}/></button></header>
