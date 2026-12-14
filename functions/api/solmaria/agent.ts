@@ -247,6 +247,11 @@ export async function onRequestPost({request,env}:Ctx){
    if(await isPilotDraft(env.MANUS_API_KEY,identity.id,body.artifact_token))return out({error:"Rascunhos do piloto só são arquivados após confirmação da publicação."},409);
    return out(await archiveMarketingOutputs(env.MANUS_API_KEY,identity.id,body.artifact_token,(action,extra)=>callDrive(base,auth,key,action,extra)));
   }
+  if(body.action==="bsc_sync_status")return out(await callDrive(base,auth,key,"bsc_sync_status"));
+  if(body.action==="bsc_sync_now"){
+   if(status.can_manage!==true||body.confirm!==true)return out({error:"Confirmação de administrador obrigatória."},403);
+   return out(await callDrive(base,auth,key,"bsc_sync_now",{confirm:true}));
+  }
   if(["inventory_list","inventory_snapshot","inventory_patch","inventory_dashboard","inventory_command"].includes(body.action)){
    if(["inventory_patch","inventory_dashboard","inventory_command"].includes(body.action)&&status.can_manage!==true)return out({error:"Somente administradores podem preparar e gravar alterações na planilha."},403);
    if(body.action!=="inventory_command")return out(await callDrive(base,auth,key,body.action,{sheet_id:body.sheet_id,tab_id:body.tab_id,confirm:body.confirm===true,revision:body.revision,changes:body.changes}));

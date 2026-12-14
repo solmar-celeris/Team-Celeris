@@ -583,7 +583,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      <p className="solmaria-chat-disclaimer">Anexos são processados pela Manus. Revise as informações e confirme antes de alterar o Google Drive.</p>
     </div>
    </section>
-   {inventoryOpen&&<SolmariaInventory client={client} request={request} encodeAttachment={encodeManusAttachment} isAdmin={isAdmin} connected={connected} onClose={()=>setInventoryOpen(false)} onCreate={()=>{setInventoryOpen(false);chooseInventoryFiles();}}/>}
+   {inventoryOpen&&<SolmariaInventory request={request} encodeAttachment={encodeManusAttachment} isAdmin={isAdmin} connected={connected} onClose={()=>setInventoryOpen(false)} onCreate={()=>{setInventoryOpen(false);chooseInventoryFiles();}}/>}
    {marketingOpen&&<SolmariaMarketing request={request} isAdmin={isAdmin} connected={connected} hasInstagram={connectors.some(c=>/^instagram(?:\s|$)/i.test(c.name))} initialFiles={files} initialDraft={draft} initialSkill={marketingSkill} onClose={()=>setMarketingOpen(false)} onGenerate={applyMarketingBrief} onOpenPilot={id=>void openPilotConversation(id)}/>}
    {documentationOpen&&<dialog ref={documentationDialog} className="solmaria-prompt-dialog solmaria-documentation-menu" onCancel={e=>{e.preventDefault();setDocumentationOpen(false);}}>
      <header className="solmaria-task-dialog-header"><div><p>SOLMAR.IA</p><h2>Documentação</h2></div><button type="button" className="solmaria-task-close" aria-label="Fechar" onClick={()=>setDocumentationOpen(false)}><X size={19}/></button></header>

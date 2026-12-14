@@ -486,6 +486,131 @@ async function handleWorkflow(admin:any,userId:string,isAdmin:boolean,machine:bo
  return null;
 }
 
+
+// Permanent institutional BSC. This job is scoped to these verified Drive files.
+const BSC_SOURCE="1qMad74PZrWIleB1KRZoD33IFMIrm9oacCZUAXALqLyU";
+const BSC_REPORT="1izYY8rDsS8tGEV6NodEJyjpjxahPiWFK";
+const BSC_TEMPLATE="1Ti7kL9Cz7zwqnTRkezbphiPFCXnDPUsq";
+const BSC_FOLDER="1cl_OxDNUFCij2LmKpF1vsREosQ6se3fi";
+const BSC_NAME="BSC Sustentável.pptx", BSC_MIME="application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const bscText=(v:unknown)=>String(v??"").trim();
+const bscNorm=(v:unknown)=>bscText(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const bscEsc=(v:unknown)=>String(v??"").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]||c));
+type BscRow={period:string;perspective:string;name:string;unit:string;meta:unknown;result:unknown;direction:string;dimension:string;sector:string;test:boolean;objective:string};
+function bscRows(values:unknown[][]):BscRow[]{
+ const headers=(values[0]||[]).map(bscNorm),keys=["nome_indicador","perspectiva_estrategica","dimensao_sustentabilidade","unidade_medida","meta","resultado","periodo","direcao_meta","identificacao_dados_teste","setor_responsavel","objetivo_estrategico"];
+ if(keys.some(k=>!headers.includes(k)))throw Error("bsc_schema_changed");
+ const rows:BscRow[]=[];
+ for(const r of values.slice(1)){
+  const get=(k:string)=>r[headers.indexOf(k)],name=bscText(get("nome_indicador")),period=bscText(get("periodo"));
+  if(!name&&!period)continue;if(!name||!period)throw Error("bsc_incomplete_indicator");
+  rows.push({name,period,perspective:bscText(get("perspectiva_estrategica"))||"Sem perspectiva",dimension:bscText(get("dimensao_sustentabilidade")),unit:bscText(get("unidade_medida")),meta:get("meta"),result:get("resultado"),direction:bscText(get("direcao_meta")),sector:bscText(get("setor_responsavel")),objective:bscText(get("objetivo_estrategico")),test:/teste|ficticio|demonstracao|demo/.test(bscNorm(get("identificacao_dados_teste")))});
+ }
+ if(!rows.length||rows.length>600)throw Error("bsc_indicator_count_out_of_range");
+ return rows;
+}
+function bscStatus(r:BscRow){
+ if(typeof r.meta!=="number"||typeof r.result!=="number"||!Number.isFinite(r.meta)||!Number.isFinite(r.result))return "Sem comparação";
+ const d=bscNorm(r.direction);
+ return d==="maior e melhor"?(r.result>=r.meta?"Meta atingida":"Abaixo da meta"):d==="menor e melhor"?(r.result<=r.meta?"Meta atingida":"Acima da meta"):"Sem comparação";
+}
+function bscMetric(v:unknown,unit:string){return typeof v==="number"&&Number.isFinite(v)?v.toLocaleString("pt-BR",{maximumFractionDigits:3})+(unit?" "+unit:""):bscText(v)&&!bscText(v).startsWith("#")?bscText(v):"Sem dados";}
+async function renderBscPptx(template:Uint8Array,rows:BscRow[],stamp:string){
+ const zip=await JSZip.loadAsync(template);
+ const get=async(p:string)=>{const f=zip.file(p);if(!f)throw Error("bsc_template_missing_part");return await f.async("string");};
+ const cover=await get("ppt/slideLayouts/slideLayout1.xml"),cards=await get("ppt/slideLayouts/slideLayout13.xml");
+ if(!cover.includes("Capa institucional")||!cards.includes("Três blocos de texto"))throw Error("bsc_template_layout_changed");
+ const P="http://schemas.openxmlformats.org/presentationml/2006/main",A="http://schemas.openxmlformats.org/drawingml/2006/main",R="http://schemas.openxmlformats.org/officeDocument/2006/relationships",REL="http://schemas.openxmlformats.org/package/2006/relationships";
+ const slides:{layout:number;fields:Record<string,string>}[]=[];
+ const add=(layout:number,fields:Record<string,string>)=>slides.push({layout,fields});
+ const groups=new Map<string,BscRow[]>();for(const r of rows){const list=groups.get(r.period)||[];list.push(r);groups.set(r.period,list);}
+ const periods=[...groups.keys()].sort().reverse(),tests=rows.filter(r=>r.test).length;
+ add(1,{"0":"BSC Sustentável","1":"SOLMAR CELERIS","2":"Indicadores • todos os períodos","3":"Atualizado em "+stamp+(tests?" | CONTÉM DADOS DE TESTE":"")});
+ const card=(title:string,blocks:{title:string;body:string}[])=>{const fields:Record<string,string>={"0":title};blocks.forEach((b,i)=>{fields[String(2*i+1)]=b.title;fields[String(2*i+2)]=b.body;});add(13,fields);};
+ for(const period of periods){
+  const list=groups.get(period)!,met=list.filter(x=>bscStatus(x)==="Meta atingida").length,unknown=list.filter(x=>bscStatus(x)==="Sem comparação").length;
+  card("Visão geral • "+period,[{title:"Indicadores",body:list.length+" registros\n"+list.filter(x=>x.test).length+" de teste"},{title:"Metas atingidas",body:met+" de "+(list.length-unknown)+" comparáveis"},{title:"Acompanhamento",body:(list.length-unknown-met)+" fora da meta\n"+unknown+" sem comparação"}]);
+  const perspectives=new Map<string,BscRow[]>();for(const r of list){const a=perspectives.get(r.perspective)||[];a.push(r);perspectives.set(r.perspective,a);}
+  for(const [perspective,items] of perspectives)for(let i=0;i<items.length;i+=3)card(perspective+" • "+period+(items.length>3?" • "+(Math.floor(i/3)+1)+"/"+Math.ceil(items.length/3):""),items.slice(i,i+3).map(r=>({title:bscStatus(r),body:r.name+"\n\nResultado: "+bscMetric(r.result,r.unit)+"\nMeta: "+bscMetric(r.meta,r.unit)+"\n"+[r.sector,r.dimension].filter(Boolean).join(" · ")+(r.test?"\nDADO DE TESTE":"")})));
+ }
+ if(slides.length>400)throw Error("bsc_report_too_large");
+ const shapeList=(layout:string,fields:Record<string,string>,n:number)=>{
+  const shapes=[...layout.matchAll(/<p:sp(?:\s[^>]*)?>[\s\S]*?<\/p:sp>/g)].map(m=>m[0]);
+  const found=new Set<string>();let id=2;
+  const out=shapes.flatMap(s=>{
+   const ph=s.match(/<p:ph\b[^>]*\/>/)?.[0];if(!ph)return [];
+   const idx=ph.match(/\bidx="([^"]+)"/)?.[1]||"0",type=ph.match(/\btype="([^"]+)"/)?.[1]||"body";
+   found.add(idx);
+   const value=type==="sldNum"?String(n):fields[idx]||"";
+   const run=s.match(/<a:defRPr\b[^>]*(?:\/>|>[\s\S]*?<\/a:defRPr>)/)?.[0];
+   if(!run||!s.includes("<p:txBody>"))throw Error("bsc_template_text_style_missing");
+   const rPr=run.replace(/^<a:defRPr/,"<a:rPr").replace(/<\/a:defRPr>$/,"</a:rPr>");
+   const body=s.match(/<a:bodyPr\b[^>]*(?:\/>|>[\s\S]*?<\/a:bodyPr>)/)?.[0]||'<a:bodyPr wrap="square"/>';
+   const fitted=body.endsWith("/>")?body.slice(0,-2)+"><a:normAutofit/></a:bodyPr>":body.replace(/<a:(?:noAutofit|normAutofit|spAutoFit)\b[^>]*\/>/g,"").replace("</a:bodyPr>","<a:normAutofit/></a:bodyPr>");
+   const lines=value.split(/\r?\n/).map(v=>'<a:p><a:pPr><a:buNone/></a:pPr><a:r>'+rPr+'<a:t xml:space="preserve">'+bscEsc(v)+'</a:t></a:r></a:p>').join("");
+   return [s.replace(/(<p:cNvPr\b[^>]*\bid=")[^"]+/,(_m,prefix)=>prefix+id++).replace(/<p:txBody>[\s\S]*?<\/p:txBody>/,"<p:txBody>"+fitted+"<a:lstStyle/>"+lines+"</p:txBody>")];
+  });
+  if(Object.keys(fields).some(idx=>!found.has(idx)))throw Error("bsc_template_fields_changed");
+  return out.join("");
+ };
+ let pres=await get("ppt/presentation.xml"),rels=await get("ppt/_rels/presentation.xml.rels"),ct=await get("[Content_Types].xml");
+ for(const path of Object.keys(zip.files))if(/^ppt\/(?:slides|notesSlides)\//.test(path))zip.remove(path);
+ rels=rels.replace(/<Relationship\b[^>]*\/>/g,m=>/\bType="[^"]*\/slide"/.test(m)? "":m);
+ ct=ct.replace(/<Override\b[^>]*\/>/g,m=>/\bPartName="\/ppt\/(?:slides|notesSlides)\//.test(m)?"":m);
+ let ids="",newRels="",overrides="";
+ for(let i=0;i<slides.length;i++){
+  const s=slides[i],n=i+1,rid="rIdBsc"+n,layout=s.layout===1?cover:cards;
+  const namespaces=layout.match(/<p:sldLayout\b[^>]*>/)?.[0].match(/xmlns(?::[\w.-]+)?="[^"]+"/g)?.join(" ")||'xmlns:p="'+P+'" xmlns:a="'+A+'" xmlns:r="'+R+'"';
+  const xml='<p:sld '+namespaces+'><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'+shapeList(layout,s.fields,n)+'</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
+  zip.file("ppt/slides/slide"+n+".xml",xml);zip.file("ppt/slides/_rels/slide"+n+".xml.rels",'<Relationships xmlns="'+REL+'"><Relationship Id="rId1" Type="'+R+'/slideLayout" Target="../slideLayouts/slideLayout'+s.layout+'.xml"/></Relationships>');
+  ids+='<p:sldId id="'+(255+n)+'" r:id="'+rid+'"/>';newRels+='<Relationship Id="'+rid+'" Type="'+R+'/slide" Target="slides/slide'+n+'.xml"/>';overrides+='<Override PartName="/ppt/slides/slide'+n+'.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>';
+ }
+ if(!/<p:sldIdLst>[\s\S]*?<\/p:sldIdLst>/.test(pres))throw Error("bsc_template_slide_list_missing");
+ pres=pres.replace(/<p:sldIdLst>[\s\S]*?<\/p:sldIdLst>/,"<p:sldIdLst>"+ids+"</p:sldIdLst>");
+ // The template's presentation-level extensions can refer to old slide IDs.
+ pres=pres.replace(/<p:extLst>[\s\S]*?<\/p:extLst>/g,"");
+ zip.file("ppt/presentation.xml",pres);zip.file("ppt/_rels/presentation.xml.rels",rels.replace("</Relationships>",newRels+"</Relationships>"));zip.file("[Content_Types].xml",ct.replace("</Types>",overrides+"</Types>"));
+ if(zip.file("docProps/app.xml"))zip.file("docProps/app.xml",(await get("docProps/app.xml")).replace(/<Slides>\d+<\/Slides>/,"<Slides>"+slides.length+"</Slides>"));
+ return {bytes:await zip.generateAsync({type:"uint8array",compression:"DEFLATE",compressionOptions:{level:3}}),slides:slides.length};
+}
+async function syncInstitutionalBsc(admin:any,token:string){
+ const now=new Date().toISOString(),lease=new Date(Date.now()+180000).toISOString(),table="solmaria_bsc_sync";
+ const claim=await admin.from(table).update({lease_until:lease,last_checked_at:now}).eq("id",1).lt("lease_until",now).select("last_hash").maybeSingle();
+ if(claim.error)throw Error("bsc_sync_state_unavailable");
+ if(!claim.data)return {status:"busy",file_id:BSC_REPORT};
+ try{
+  const config=(await workflowRow(admin)).config;
+  if(config.inventory_folder!==BSC_FOLDER)throw Error("bsc_inventory_folder_changed");
+  const meta=async(id:string)=>await (await google(token,"https://www.googleapis.com/drive/v3/files/"+id+"?supportsAllDrives=true&fields=id,name,mimeType,parents,trashed,version,headRevisionId,webViewLink,appProperties")).json();
+  const [source,target,template]=await Promise.all([meta(BSC_SOURCE),meta(BSC_REPORT),meta(BSC_TEMPLATE)]);
+  if(source.trashed||source.mimeType!=="application/vnd.google-apps.spreadsheet"||!source.parents?.includes(BSC_FOLDER)||target.trashed||!target.parents?.includes(BSC_FOLDER)||!["text/html",BSC_MIME].includes(target.mimeType)||template.trashed||template.mimeType!==BSC_MIME)throw Error("bsc_drive_files_changed");
+  const endpoint="https://sheets.googleapis.com/v4/spreadsheets/"+BSC_SOURCE;
+  const metadata=await (await google(token,endpoint+"?fields=sheets(properties(title,gridProperties(rowCount,columnCount)) )".replace(" )",")"))).json();
+  const tab=(metadata.sheets||[]).find((s:any)=>s.properties?.title==="Dados BSC")?.properties;
+  const count=Number(tab?.gridProperties?.rowCount);if(!Number.isInteger(count)||count<2||count>5000||Number(tab.gridProperties.columnCount)<21)throw Error("bsc_sheet_bounds_invalid");
+  const data=await (await google(token,endpoint+"/values/"+encodeURIComponent("'Dados BSC'!A1:U"+count)+"?valueRenderOption=UNFORMATTED_VALUE")).json();
+  const values=Array.isArray(data.values)?data.values:[],rows=bscRows(values);
+  const digest=await hash(JSON.stringify({template:template.version,values,format:1}));
+  if(target.mimeType===BSC_MIME&&target.name===BSC_NAME&&target.appProperties?.bsc_hash===digest){await admin.from(table).update({last_hash:digest,last_error:null}).eq("id",1).eq("lease_until",lease);return {status:"unchanged",file_id:BSC_REPORT,link:target.webViewLink||"https://drive.google.com/open?id="+BSC_REPORT};}
+  const original=await google(token,"https://www.googleapis.com/drive/v3/files/"+BSC_TEMPLATE+"?alt=media&supportsAllDrives=true");
+  const bytes=new Uint8Array(await original.arrayBuffer());if(bytes.length>10*1024*1024)throw Error("bsc_template_too_large");
+  const stamp=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"}).format(new Date());
+  const deck=await renderBscPptx(bytes,rows,stamp);if(deck.bytes.length>20*1024*1024)throw Error("bsc_report_too_large");
+  // Preserve the old HTML revision on first conversion. Never delete the original file.
+  if(target.mimeType==="text/html"&&target.headRevisionId){
+   await google(token,"https://www.googleapis.com/drive/v3/files/"+BSC_REPORT+"/revisions/"+encodeURIComponent(target.headRevisionId),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({keepForever:true})});
+  }
+  const boundary="Bsc_"+crypto.randomUUID().replaceAll("-",""),enc=new TextEncoder();
+  const start=enc.encode("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name:BSC_NAME,mimeType:BSC_MIME,appProperties:{bsc_hash:digest,bsc_source:BSC_SOURCE}})+"\r\n--"+boundary+"\r\nContent-Type: "+BSC_MIME+"\r\n\r\n"),end=enc.encode("\r\n--"+boundary+"--"),payload=new Uint8Array(start.length+deck.bytes.length+end.length);
+  payload.set(start);payload.set(deck.bytes,start.length);payload.set(end,start.length+deck.bytes.length);
+  const saved=await (await google(token,"https://www.googleapis.com/upload/drive/v3/files/"+BSC_REPORT+"?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink",{method:"PATCH",headers:{"Content-Type":"multipart/related; boundary="+boundary},body:payload})).json();
+  if(saved.id!==BSC_REPORT||saved.name!==BSC_NAME||saved.mimeType!==BSC_MIME)throw Error("bsc_drive_save_not_confirmed");
+  await admin.from(table).update({last_hash:digest,last_synced_at:new Date().toISOString(),last_error:null}).eq("id",1).eq("lease_until",lease);
+  return {status:"updated",file_id:BSC_REPORT,link:saved.webViewLink||"https://drive.google.com/open?id="+BSC_REPORT,indicators:rows.length,slides:deck.slides};
+ }catch(e){const code=e instanceof Error?e.message:"bsc_sync_failed";await admin.from(table).update({last_error:code.slice(0,150)}).eq("id",1).eq("lease_until",lease);throw e;}
+ finally{await admin.from(table).update({lease_until:"1970-01-01T00:00:00Z"}).eq("id",1).eq("lease_until",lease);}
+}
+
 Deno.serve(async (request) => {
   const projectUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -506,6 +631,13 @@ Deno.serve(async (request) => {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return response(400, { error: "invalid_json" }, origin); }
   const admin = createClient(projectUrl, serviceKey, { auth: { persistSession: false } });
+  if(body.action==="bsc_sync_scheduled"){
+    if(!/^Bearer [a-f0-9]{64}$/.test(authorization))return response(403,{error:"scheduler_unauthorized"},origin);
+    const {data,error}=await admin.from("solmaria_bsc_sync").select("scheduler_secret").eq("id",1).maybeSingle();
+    if(error||!data||await hash(authorization.slice(7))!==await hash(data.scheduler_secret))return response(403,{error:"scheduler_unauthorized"},origin);
+    try{return response(200,await syncInstitutionalBsc(admin,await getToken(admin)),origin);}
+    catch(e){const code=e instanceof Error?e.message:"bsc_sync_failed";console.error("bsc_sync_error",code);await admin.from("solmaria_bsc_sync").update({last_error:code.slice(0,150),last_checked_at:new Date().toISOString()}).eq("id",1);return response(502,{error:code},origin);}
+  }
   const machine=body.scheduler===true;
   let user:{id:string};
   if(machine){
@@ -561,6 +693,15 @@ Deno.serve(async (request) => {
       return response(200, { disconnected: true }, origin);
     }
     const token = await getToken(admin);
+    if(body.action==="bsc_sync_now"){
+      if(!isAdmin||body.confirm!==true)return response(403,{error:"admin_confirmation_required"},origin);
+      return response(200,await syncInstitutionalBsc(admin,token),origin);
+    }
+    if(body.action==="bsc_sync_status"){
+      const {data,error}=await admin.from("solmaria_bsc_sync").select("last_checked_at,last_synced_at,last_error").eq("id",1).maybeSingle();
+      if(error)throw Error("bsc_sync_state_unavailable");
+      return response(200,{...data,file_id:BSC_REPORT,link:"https://drive.google.com/open?id="+BSC_REPORT},origin);
+    }
 
     // Inventory commands are scoped to native spreadsheets immediately inside the configured folder.
     if (["inventory_list","inventory_snapshot","inventory_patch","inventory_dashboard"].includes(String(body.action))) {
@@ -609,7 +750,9 @@ Deno.serve(async (request) => {
         batch.push({range:"'"+String(tab.title).replaceAll("'","''")+"'!"+cell,values:[[value]]});
        }
        const result=await (await google(token,endpoint+"/values:batchUpdate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({valueInputOption:"RAW",data:batch})})).json();
-       return response(200,{updated:result.totalUpdatedCells??0,sheet_url:"https://docs.google.com/spreadsheets/d/"+sheetId+"/edit#gid="+tab.sheetId},origin);
+       let bsc_sync="not_applicable";
+       if(sheetId===BSC_SOURCE)try{bsc_sync=(await syncInstitutionalBsc(admin,token)).status;}catch(cause){bsc_sync="failed";console.error("bsc_sync_after_inventory",cause instanceof Error?cause.message:"unknown");}
+       return response(200,{updated:result.totalUpdatedCells??0,bsc_sync,sheet_url:"https://docs.google.com/spreadsheets/d/"+sheetId+"/edit#gid="+tab.sheetId},origin);
       }
       if(body.confirm!==true)return response(400,{error:"Confirme a criação do dashboard."},origin);
       const dashboardName="BSC Sustentável.html";
