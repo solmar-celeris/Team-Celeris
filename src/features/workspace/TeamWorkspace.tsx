@@ -1679,7 +1679,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
 
           {tab === 'home' && <PerformancePanel
             periodLabel={feedAllPeriod ? `Todo o período · ${formatFullDate(cycleStart)} – ${formatFullDate(cycleEnd)}` : selectedWeek ? `Semana ${selectedWeek.number} · ${formatWeekRange(selectedWeek)}` : 'Indicadores do ciclo atual'}
-            items={feedActivities.map((activity) => {
+            items={(feedAllPeriod ? visibleActivities : feedActivities).map((activity) => {
               const weeklyStatus = feedAllPeriod ? generalStatusById.get(activity.id) : updatesForWeek.get(activity.id)?.status;
               const generalStatus = generalStatusById.get(activity.id);
               const status = (weeklyStatus === 'completed' || (feedAllPeriod && activity.flow_status === 'done')) ? 'completed'
@@ -1705,7 +1705,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                 <div>
                   <p className="workspace-kicker">{feedAllPeriod ? 'VISÃO CONSOLIDADA DO PROJETO' : 'REGISTRO DA SEMANA'}</p>
                   <h2 id="selected-week-title">{feedAllPeriod ? 'Todo o período' : selectedWeek ? formatWeekRange(selectedWeek) : 'Ciclo sem semanas'}</h2>
-                  <p>{feedAllPeriod ? `${formatFullDate(cycleStart)} – ${formatFullDate(cycleEnd)} · ${feedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : selectedWeek ? `Semana ${selectedWeek.number} de ${cycleWeeksCount} · ${expectedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : 'Configure o ciclo do time no Supabase.'}</p>
+                  <p>{feedAllPeriod ? `${formatFullDate(cycleStart)} – ${formatFullDate(cycleEnd)} · ${visibleActivities.length} de ${feedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : selectedWeek ? `Semana ${selectedWeek.number} de ${cycleWeeksCount} · ${expectedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : 'Configure o ciclo do time no Supabase.'}</p>
                 </div>
                 <span className="home-week-count">{weekEventsLoading ? 'Carregando agenda…' : `${weekCalendarEvents.length} evento(s) ${feedAllPeriod ? 'no período' : 'na semana'}`}</span>
               </div>
@@ -1724,7 +1724,17 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                         : (feedAllPeriod ? 'Nenhuma atividade neste período com os filtros atuais.' : 'Tente outra semana ou limpe os filtros. Atividades aparecem aqui de acordo com sua frequência e janela de datas.')}
                     </EmptyState>
                   )}
-                  {feedAllPeriod && <div className="feed-period-note"><span>Visão consolidada: cada atividade aparece uma única vez. Selecione uma semana para preencher ou editar seu relato semanal.</span><button type="button" onClick={() => setFeedAllPeriod(false)}>Voltar à semana selecionada</button></div>}
+                  {feedAllPeriod && <div className="feed-period-note feed-period-filter-bar">
+                    <div className="feed-period-filter-fields" role="group" aria-label="Filtros de atividades do período">
+                      <label><span>Setor</span><select value={filters.area} onChange={event => updateFilter('area', event.target.value)}><option value="">Todos os setores</option>{areas.filter(area => area.is_active || periodActivities.some(activity => activity.area_id === area.id) || filters.area === area.id).map(area => <option key={area.id} value={area.id}>{area.name}{area.is_active ? '' : ' · inativo'}</option>)}</select></label>
+                      <label><span>Tipo de atividade</span><select value={filters.type} onChange={event => updateFilter('type', event.target.value)}><option value="">Todos os tipos</option>{(Object.keys(activityTypeLabels) as ActivityType[]).map(type => <option key={type} value={type}>{activityTypeLabels[type]}</option>)}</select></label>
+                      <button type="button" onClick={() => setFilters(defaultFilters)} disabled={!Object.values(filters).some(Boolean)}>Limpar filtros</button>
+                      <span className="feed-period-filter-count" role="status">{visibleActivities.length} de {feedActivities.length} atividades</span>
+                    </div>
+                    <button type="button" onClick={() => setFeedAllPeriod(false)}>Voltar à semana selecionada</button>
+                    <small className="feed-period-filter-hint">Cada atividade aparece uma única vez. Selecione uma semana para preencher ou editar o relato semanal.</small>
+                  </div>}
+                  {feedAllPeriod && visibleActivities.length === 0 && feedActivities.length > 0 && weekCalendarEvents.length > 0 && <p className="workspace-week-events-note">Nenhuma atividade corresponde aos filtros selecionados.</p>}
                   {feedAllPeriod && visibleActivities.length > 0 && <div className="feed-period-list">
                     {visibleActivities.map(activity => <article key={activity.id} className="feed-period-card">
                       <div className="feed-period-card-top"><span className="workspace-code">{activity.code}</span><span>{activityFlowLabels[activity.flow_status]}</span></div>
