@@ -518,6 +518,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const [cycleEndDate, setCycleEndDate] = useState(defaultCycleEnd);
   const [periodMigrationAvailable, setPeriodMigrationAvailable] = useState(true);
   const [weeklyDetailsMigrationAvailable, setWeeklyDetailsMigrationAvailable] = useState(true);
+  const [feedAllPeriod, setFeedAllPeriod] = useState(false);
   const [selectedWeekStart, setSelectedWeekStart] = useState(mondayOfDate(new Date(`${defaultCycleStart}T00:00:00.000Z`)));
   const [filters, setFilters] = useState<FilterState>(defaultFilters);
   const [loading, setLoading] = useState(true);
@@ -816,9 +817,11 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   const cycleWeeksCount = weeks.length;
   const selectedWeek = weeks.find((week) => week.start === selectedWeekStart) ?? weeks[0];
   const cycleEnd = cycleEndDate;
+  const feedRangeStart = feedAllPeriod ? cycleStart : selectedWeek?.start;
+  const feedRangeEnd = feedAllPeriod ? cycleEnd : selectedWeek ? addDays(selectedWeek.start, 6) : undefined;
 
   useEffect(() => {
-    if (!selectedWeek) {
+    if (!feedRangeStart || !feedRangeEnd) {
       setWeekCalendarEvents([]);
       setWeekEventsLoading(false);
       return;
@@ -827,8 +830,8 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     const loadWeekEvents = () => {
       void client.from('calendar_events')
         .select('id,title,event_kind,event_scope,event_date,start_time,location')
-        .gte('event_date', selectedWeek.start)
-        .lte('event_date', addDays(selectedWeek.start, 6))
+        .gte('event_date', feedRangeStart)
+        .lte('event_date', feedRangeEnd)
         .order('event_date', { ascending: true })
         .order('start_time', { ascending: true })
         .then(({ data, error }) => {
@@ -842,14 +845,15 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
         setWeekEventsLoading(false);
       });
     };
+    setWeekCalendarEvents([]);
     setWeekEventsLoading(true);
     setWeekEventsError(false);
     loadWeekEvents();
-    const channel = client.channel(`workspace-week-calendar-${selectedWeek.start}`)
+    const channel = client.channel(`workspace-week-calendar-${feedRangeStart}-${feedRangeEnd}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_events' }, loadWeekEvents)
       .subscribe();
     return () => { active = false; void client.removeChannel(channel); };
-  }, [client, selectedWeek?.start]);
+  }, [client, feedRangeStart, feedRangeEnd]);
 
   const areasById = useMemo(() => new Map(areas.map((area) => [area.id, area])), [areas]);
   const activeAreas = useMemo(() => areas.filter((area) => area.is_active), [areas]);
@@ -925,13 +929,19 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
     ));
   }, [scopedActivities, cycleEnd, cycleStart, selectedWeek, updatesByActivity]);
 
+  // Whole-cycle overview includes each activity once, even recurring or completed tasks.
+  const periodActivities = useMemo(() => scopedActivities.filter(activity =>
+    (activity.start_date ?? cycleStart) <= cycleEnd &&
+    (activity.due_date ?? cycleEnd) >= cycleStart
+  ), [scopedActivities, cycleStart, cycleEnd]);
+  const feedActivities = feedAllPeriod ? periodActivities : expectedActivities;
   const responsibleNames = useMemo(() => [...new Set(scopedActivities.map((activity) => activity.responsible_name.trim() || 'A definir'))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [scopedActivities]);
 
   const visibleActivities = useMemo(() => {
-    const source = tab === 'home' ? expectedActivities : scopedActivities;
+    const source = tab === 'home' ? feedActivities : scopedActivities;
     const search = filters.search.trim().toLocaleLowerCase('pt-BR');
     return source.filter((activity) => {
-      const status = tab === 'home'
+      const status = tab === 'home' && !feedAllPeriod
         ? (updatesForWeek.get(activity.id)?.status ?? 'not_started')
         : generalStatusById.get(activity.id) ?? 'not_started';
       const haystack = [activity.code, activity.name, activity.description, activity.responsible_name, activity.expected_deliverable]
@@ -940,7 +950,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       if (filters.responsible && activity.responsible_name !== filters.responsible) return false;
       if (filters.area && activity.area_id !== filters.area) return false;
       if (filters.type && activity.activity_type !== filters.type) return false;
-      const selectedStatus = tab === 'home' && filters.status === 'overdue' ? '' : filters.status;
+      const selectedStatus = tab === 'home' && !feedAllPeriod && filters.status === 'overdue' ? '' : filters.status;
       if (selectedStatus && status !== selectedStatus) return false;
       const activityStart = activity.start_date ?? '0001-01-01';
       const activityEnd = activity.due_date ?? '9999-12-31';
@@ -948,7 +958,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       if (filters.to && activityStart > filters.to) return false;
       return true;
     });
-  }, [expectedActivities, filters, generalStatusById, scopedActivities, tab, updatesForWeek]);
+  }, [feedActivities, feedAllPeriod, filters, generalStatusById, scopedActivities, tab, updatesForWeek]);
 
   useEffect(() => {
     if (tab !== 'activities' || loading || pushTarget?.type !== 'activity') return;
@@ -1334,7 +1344,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
       setFeedback('Para registrar Pendente, escreva uma justificativa.');
       return;
     }
-    if (!selectedWeek) return;
+    if (!selectedWeek || feedAllPeriod) return;
     setSavingWeeklyId(activity.id);
     setFeedback('');
     try {
@@ -1418,7 +1428,7 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
   }
 
   const pageHeading = tab === 'home'
-    ? { kicker: 'FEED DA EQUIPE', title: 'Início', subtitle: selectedWeek ? `Acompanhe as atividades da semana ${selectedWeek.number} e os próximos compromissos da equipe.` : 'Acompanhe as atividades e os próximos compromissos da equipe.' }
+    ? { kicker: 'FEED DA EQUIPE', title: 'Início', subtitle: feedAllPeriod ? 'Acompanhe todas as atividades e os compromissos do período do projeto.' : selectedWeek ? `Acompanhe as atividades da semana ${selectedWeek.number} e os próximos compromissos da equipe.` : 'Acompanhe as atividades e os próximos compromissos da equipe.' }
     : tab === 'agenda'
       ? { kicker: 'CALENDÁRIO E DISPONIBILIDADES', title: agendaSubtab === 'calendar' ? 'Calendário' : 'Disponibilidades', subtitle: agendaSubtab === 'calendar' ? 'Consulte e organize os eventos e compromissos da equipe.' : 'Consulte e atualize a disponibilidade dos integrantes da equipe.' }
       : tab === 'activities'
@@ -1583,8 +1593,9 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                 </div>
                 <div className="home-workspace-controls">
                   <label className="home-workspace-week">
-                    <span>Semana de acompanhamento</span>
-                    <select value={selectedWeekStart} onChange={(event) => setSelectedWeekStart(event.target.value)} disabled={!weeks.length}>
+                    <span>Período de acompanhamento</span>
+                    <select value={feedAllPeriod ? '__all__' : selectedWeekStart} onChange={(event) => { if (event.target.value === '__all__') setFeedAllPeriod(true); else { setFeedAllPeriod(false); setSelectedWeekStart(event.target.value); } }} disabled={!weeks.length}>
+                      {weeks.length > 0 && <option value="__all__">Todo o período · {formatFullDate(cycleStart)} – {formatFullDate(cycleEnd)}</option>}
                       {weeks.length ? weeks.map(week => <option key={week.start} value={week.start}>Semana {String(week.number).padStart(2, '0')} · {formatWeekRange(week)}</option>) : <option value="">Nenhuma semana cadastrada</option>}
                     </select>
                   </label>
@@ -1667,14 +1678,14 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
 
 
           {tab === 'home' && <PerformancePanel
-            periodLabel={selectedWeek ? `Semana ${selectedWeek.number} · ${formatWeekRange(selectedWeek)}` : 'Indicadores do ciclo atual'}
-            items={expectedActivities.map((activity) => {
-              const weeklyStatus = updatesForWeek.get(activity.id)?.status;
+            periodLabel={feedAllPeriod ? `Todo o período · ${formatFullDate(cycleStart)} – ${formatFullDate(cycleEnd)}` : selectedWeek ? `Semana ${selectedWeek.number} · ${formatWeekRange(selectedWeek)}` : 'Indicadores do ciclo atual'}
+            items={feedActivities.map((activity) => {
+              const weeklyStatus = feedAllPeriod ? generalStatusById.get(activity.id) : updatesForWeek.get(activity.id)?.status;
               const generalStatus = generalStatusById.get(activity.id);
-              const status = weeklyStatus === 'completed' ? 'completed'
+              const status = (weeklyStatus === 'completed' || (feedAllPeriod && activity.flow_status === 'done')) ? 'completed'
                 : activity.flow_status === 'blocked' ? 'blocked'
                 : generalStatus === 'overdue' ? 'overdue'
-                : weeklyStatus === 'in_progress' ? 'in_progress'
+                : (weeklyStatus === 'in_progress' || (feedAllPeriod && activity.flow_status === 'in_progress')) ? 'in_progress'
                 : 'pending';
               return {
                 id: activity.id,
@@ -1692,14 +1703,14 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
             <section className="workspace-week-section workspace-feed-main" aria-labelledby="selected-week-title">
               <div className="workspace-week-heading">
                 <div>
-                  <p className="workspace-kicker">REGISTRO DA SEMANA</p>
-                  <h2 id="selected-week-title">{selectedWeek ? formatWeekRange(selectedWeek) : 'Ciclo sem semanas'}</h2>
-                  <p>{selectedWeek ? `Semana ${selectedWeek.number} de ${cycleWeeksCount} · ${expectedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : 'Configure o ciclo do time no Supabase.'}</p>
+                  <p className="workspace-kicker">{feedAllPeriod ? 'VISÃO CONSOLIDADA DO PROJETO' : 'REGISTRO DA SEMANA'}</p>
+                  <h2 id="selected-week-title">{feedAllPeriod ? 'Todo o período' : selectedWeek ? formatWeekRange(selectedWeek) : 'Ciclo sem semanas'}</h2>
+                  <p>{feedAllPeriod ? `${formatFullDate(cycleStart)} – ${formatFullDate(cycleEnd)} · ${feedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : selectedWeek ? `Semana ${selectedWeek.number} de ${cycleWeeksCount} · ${expectedActivities.length} atividade(s) · ${weekCalendarEvents.length} evento(s)` : 'Configure o ciclo do time no Supabase.'}</p>
                 </div>
-                <span className="home-week-count">{weekEventsLoading ? 'Carregando agenda…' : `${weekCalendarEvents.length} evento(s) na semana`}</span>
+                <span className="home-week-count">{weekEventsLoading ? 'Carregando agenda…' : `${weekCalendarEvents.length} evento(s) ${feedAllPeriod ? 'no período' : 'na semana'}`}</span>
               </div>
 
-              {!weeklyDetailsMigrationAvailable && <div className="workspace-alert" role="status">
+              {!feedAllPeriod && !weeklyDetailsMigrationAvailable && <div className="workspace-alert" role="status">
                 <strong>Relato detalhado e histórico ainda não estão habilitados.</strong>
                 <p>Aplique <code>supabase/migrations/20261108122000_weekly_update_details_history.sql</code> no Supabase para liberar os novos campos. O acompanhamento existente continua disponível.</p>
               </div>}
@@ -1710,10 +1721,21 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                     <EmptyState title={activities.length === 0 ? 'Nenhuma atividade foi encontrada.' : 'Nada previsto com estes filtros.'}>
                       {activities.length === 0
                         ? 'Confirme no SQL Editor se a migração foi aplicada no Supabase que este site está usando.'
-                        : 'Tente outra semana ou limpe os filtros. Atividades aparecem aqui de acordo com sua frequência e janela de datas.'}
+                        : (feedAllPeriod ? 'Nenhuma atividade neste período com os filtros atuais.' : 'Tente outra semana ou limpe os filtros. Atividades aparecem aqui de acordo com sua frequência e janela de datas.')}
                     </EmptyState>
                   )}
-                  {visibleActivities.length > 0 && <div className="workspace-week-list">
+                  {feedAllPeriod && <div className="feed-period-note"><span>Visão consolidada: cada atividade aparece uma única vez. Selecione uma semana para preencher ou editar seu relato semanal.</span><button type="button" onClick={() => setFeedAllPeriod(false)}>Voltar à semana selecionada</button></div>}
+                  {feedAllPeriod && visibleActivities.length > 0 && <div className="feed-period-list">
+                    {visibleActivities.map(activity => <article key={activity.id} className="feed-period-card">
+                      <div className="feed-period-card-top"><span className="workspace-code">{activity.code}</span><span>{activityFlowLabels[activity.flow_status]}</span></div>
+                      <h3>{activity.name}</h3>
+                      <p>{areasById.get(activity.area_id)?.name ?? 'Sem área'} · {activityTypeLabels[activity.activity_type]}</p>
+                      {activity.description && <p>{activity.description}</p>}
+                      <div className="feed-period-facts"><span>Responsável: {activity.responsible_name || 'A definir'}</span><span>Início: {activity.start_date ? formatShortDate(activity.start_date) : 'Início do ciclo'} · Prazo: {activity.due_date ? formatShortDate(activity.due_date) : 'Fim do ciclo'}</span><span>Situação dos registros: {generalStatusLabels[generalStatusById.get(activity.id) ?? 'not_started']}</span></div>
+                      {activity.expected_deliverable && <p><strong>Entrega esperada: </strong>{activity.expected_deliverable}</p>}
+                    </article>)}
+                  </div>}
+                  {!feedAllPeriod && visibleActivities.length > 0 && <div className="workspace-week-list">
                   {visibleActivities.map((activity) => {
                     const saved = updatesForWeek.get(activity.id);
                     const draft = drafts[activity.id] ?? {
@@ -1753,11 +1775,11 @@ export default function TeamWorkspace({ client, userId, profile, theme, onThemeC
                   })}
                   </div>}
                   {weekEventsError && <p className="workspace-week-events-note">Os eventos do calendário não puderam ser carregados. Confira se as migrations do Calendário estão aplicadas no Supabase.</p>}
-                  {weekEventsLoading && <p className="workspace-week-events-note">Carregando eventos da semana…</p>}
+                  {weekEventsLoading && <p className="workspace-week-events-note">{feedAllPeriod ? 'Carregando eventos do período…' : 'Carregando eventos da semana…'}</p>}
                   {weekCalendarEvents.length > 0 && (
                     <section className="workspace-week-events" aria-labelledby="week-events-title">
                       <div className="workspace-week-events-heading">
-                        <div><p className="workspace-kicker">CALENDÁRIO</p><h3 id="week-events-title">Eventos desta semana</h3></div>
+                        <div><p className="workspace-kicker">CALENDÁRIO</p><h3 id="week-events-title">{feedAllPeriod ? "Eventos do período" : "Eventos desta semana"}</h3></div>
                         <span>{weekCalendarEvents.length} evento(s)</span>
                       </div>
                       <div className="workspace-week-events-list">
