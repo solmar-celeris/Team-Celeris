@@ -1,3 +1,4 @@
+import {cellStyle,points,type Grid} from './presentationData';
 // Exact institutional PPTX template; no third-party renderer or network AI required for manual export.
 const P="http://schemas.openxmlformats.org/presentationml/2006/main", A="http://schemas.openxmlformats.org/drawingml/2006/main", R="http://schemas.openxmlformats.org/officeDocument/2006/relationships", REL="http://schemas.openxmlformats.org/package/2006/relationships", CT="http://schemas.openxmlformats.org/package/2006/content-types";
 export const PPTX_MIME="application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -38,7 +39,7 @@ export type Decoration=Box & TextStyle & {kind:"image"|"shape"|"text"|"line";fil
 export type Layout={id:number;name:string;file:string;slots:Slot[];decorations:Decoration[];background:string};
 export type Template={archive:Archive;width:number;height:number;layouts:Layout[]};
 export type SlideImage={file:File;src:string;width:number;height:number};
-export type DraftSlide={id:string;layout:number;text:Record<string,string>;images:Record<string,SlideImage>};
+export type DraftSlide={grid?:Grid;id:string;layout:number;text:Record<string,string>;images:Record<string,SlideImage>};
 const labels:Record<number,Record<string,string>>={1:{"1":"Identificação","0":"Título","2":"Subtítulo","3":"Informação complementar"},3:{"1":"Introdução","2":"Texto esquerdo superior","3":"Texto esquerdo inferior","4":"Item 1","5":"Item 2","6":"Item 3","7":"Item 4"},4:{"1":"Identificação da seção","2":"Subtítulo"},13:{"1":"Título do bloco 1","2":"Texto do bloco 1","3":"Título do bloco 2","4":"Texto do bloco 2","5":"Título do bloco 3","6":"Texto do bloco 3"},14:{"1":"Introdução","2":"Título esquerdo","3":"Ponto esquerdo 1","4":"Ponto esquerdo 2","5":"Ponto esquerdo 3","6":"Título direito","7":"Ponto direito 1","8":"Ponto direito 2","9":"Ponto direito 3"},17:{"1":"Subtítulo","2":"Conteúdo"}};
 function geometry(shape:Element):Box{const t=first(shape,A,"xfrm"),o=t&&first(t,A,"off"),e=t&&first(t,A,"ext");return {x:num(o,"x"),y:num(o,"y"),w:num(e,"cx"),h:num(e,"cy")};}
 function color(n:Element|undefined,fallback="transparent"){const rgb=n&&first(n,A,"srgbClr"),scheme=n&&first(n,A,"schemeClr");return rgb?"#"+attr(rgb,"val"):scheme?({lt1:"#FFFFFF",dk1:"#000000",accent1:"#022C62",accent2:"#07AAE7"} as Record<string,string>)[attr(scheme,"val")]||fallback:fallback;}
@@ -76,6 +77,16 @@ function textShape(slot:Slot,value:string,slideDoc:Document,id:number){
  const r=slideDoc.createElementNS(A,"a:r"),rp=slideDoc.createElementNS(A,"a:rPr");if(rProps){for(const a of Array.from(rProps.attributes))rp.setAttribute(a.name,a.value);for(const c of Array.from(rProps.children))rp.appendChild(c.cloneNode(true));}r.appendChild(rp);const t=slideDoc.createElementNS(A,"a:t");t.textContent=line.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");r.appendChild(t);p.appendChild(r);tx.appendChild(p);}
  return s;
 }
+function nativeTable(data:Grid,slot:Slot,id:number){
+ const w=Math.floor(slot.w/data.rows[0].length),h=Math.floor(slot.h/data.rows.length),size=points(data)*100;
+ const doc=xml(`<p:graphicFrame xmlns:p="${P}" xmlns:a="${A}"><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${data.comparison?'Quadro comparativo':'Tabela'}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${slot.x}" y="${slot.y}"/><a:ext cx="${slot.w}" cy="${slot.h}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" firstCol="${data.comparison?1:0}"/><a:tblGrid>${data.rows[0].map(()=>`<a:gridCol w="${w}"/>`).join('')}</a:tblGrid>${data.rows.map((row,r)=>`<a:tr h="${h}">${row.map((_,c)=>{
+ const s=cellStyle(data,r,c);
+ return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="pt-BR" sz="${size}" b="${s.bold?1:0}"><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill><a:latin typeface="Montserrat"/></a:rPr><a:t/></a:r></a:p></a:txBody><a:tcPr marL="76200" marR="76200" marT="25400" marB="25400" anchor="ctr">${['L','R','T','B'].map(d=>`<a:ln${d} w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln${d}>`).join('')}<a:solidFill><a:srgbClr val="${s.background}"/></a:solidFill></a:tcPr></a:tc>`
+ }).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
+ const cells=data.rows.flat()
+ all(doc,A,'t').forEach((node,i)=>{node.textContent=cells[i]})
+ return doc.documentElement
+}
 export async function exportPresentation(template:Template,slides:DraftSlide[]):Promise<Blob>{
  if(!slides.length||slides.length>80)throw Error("Crie entre 1 e 80 slides.");
  const z=new Map(template.archive),presentation=read(z,"ppt/presentation.xml"),relationships=read(z,"ppt/_rels/presentation.xml.rels"),types=read(z,"[Content_Types].xml"),list=first(presentation,P,"sldIdLst");
@@ -88,6 +99,7 @@ export async function exportPresentation(template:Template,slides:DraftSlide[]):
  let rel='<Relationship Id="rId1" Type="'+R+'/slideLayout" Target="../slideLayouts/slideLayout'+layout.id+'.xml"/>';
  let shapeId=2;
  for(const slot of layout.slots){const value=slot.kind==="number"?String(n):slide.text[slot.idx]||"",image=slide.images[slot.idx];
+ if(slide.grid&&slot.idx==="1"){tree.appendChild(slideDoc.importNode(nativeTable(slide.grid,slot,shapeId++),true));continue;}
  if(slot.kind!=="image"){tree.appendChild(textShape(slot,value,slideDoc,shapeId++));continue;}
  if(!image){const placeholder=slideDoc.importNode(slot.shape,true);first(placeholder,P,"cNvPr").setAttribute("id",String(shapeId++));tree.appendChild(placeholder);continue;}
  const data=new Uint8Array(await image.file.arrayBuffer());total+=data.length;if(total>48*1024*1024)throw Error("Reduza as imagens: limite total de 48 MB.");const ext=image.file.type==="image/png"?"png":"jpg",name="celerisImage"+(++imageCount)+"."+ext,rid="rIdImage"+imageCount;
