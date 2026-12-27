@@ -9,7 +9,8 @@ const first=(n:Document|Element,ns:string,tag:string)=>all(n,ns,tag)[0];
 const child=(n:Element|undefined,ns:string,tag:string)=>n?Array.from(n.children).find(x=>x.namespaceURI===ns&&x.localName===tag):undefined;
 const attr=(n:Element|undefined,k:string,d="")=>n?.getAttribute(k)??d;
 const num=(n:Element|undefined,k:string,d=0)=>Number(attr(n,k,String(d)));
-const escapeXml=(s:string)=>s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]||c));
+const xmlText=(s:string)=>s.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,"");
+const escapeXml=(s:string)=>xmlText(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]||c));
 type Archive=Map<string,Uint8Array>;
 const bytes=(v:Uint8Array)=>new Uint8Array(v);
 const get=(z:Archive,n:string)=>{const v=z.get(n);if(!v)throw Error("Parte ausente: "+n);return v;};
@@ -27,9 +28,10 @@ export async function unzip(buffer:ArrayBuffer):Promise<Archive>{
 const crcTable=Array.from({length:256},(_,i)=>{let x=i;for(let j=0;j<8;j++)x=(x>>>1)^((x&1)?0xedb88320:0);return x>>>0;});
 function crc(data:Uint8Array){let c=0xffffffff;for(const b of data)c=(c>>>8)^crcTable[(c^b)&255];return (c^0xffffffff)>>>0;}
 function zip(z:Archive):Blob{
+ const dosDate=0x21; // 1980-01-01, primeira data válida do formato ZIP.
  const chunks:BlobPart[]=[],directory:BlobPart[]=[];let offset=0,size=0;
- for(const [key,data] of z){const name=encoder.encode(key),sum=crc(data),n=data.length;const local=new Uint8Array(30+name.length),l=new DataView(local.buffer);l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,2048,true);l.setUint32(14,sum,true);l.setUint32(18,n,true);l.setUint32(22,n,true);l.setUint16(26,name.length,true);local.set(name,30);chunks.push(local,bytes(data));
- const central=new Uint8Array(46+name.length),c=new DataView(central.buffer);c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,2048,true);c.setUint32(16,sum,true);c.setUint32(20,n,true);c.setUint32(24,n,true);c.setUint16(28,name.length,true);c.setUint32(42,offset,true);central.set(name,46);directory.push(central);size+=central.length;offset+=local.length+n;}
+ for(const [key,data] of z){const name=encoder.encode(key),sum=crc(data),n=data.length;const local=new Uint8Array(30+name.length),l=new DataView(local.buffer);l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,2048,true);l.setUint16(12,dosDate,true);l.setUint32(14,sum,true);l.setUint32(18,n,true);l.setUint32(22,n,true);l.setUint16(26,name.length,true);local.set(name,30);chunks.push(local,bytes(data));
+ const central=new Uint8Array(46+name.length),c=new DataView(central.buffer);c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,2048,true);c.setUint16(14,dosDate,true);c.setUint32(16,sum,true);c.setUint32(20,n,true);c.setUint32(24,n,true);c.setUint16(28,name.length,true);c.setUint32(42,offset,true);central.set(name,46);directory.push(central);size+=central.length;offset+=local.length+n;}
  const end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,z.size,true);e.setUint16(10,z.size,true);e.setUint32(12,size,true);e.setUint32(16,offset,true);return new Blob([...chunks,...directory,end],{type:PPTX_MIME});
 }
 type Box={x:number;y:number;w:number;h:number};
@@ -74,7 +76,7 @@ function textShape(slot:Slot,value:string,slideDoc:Document,id:number){
  const tx=first(s,P,"txBody");if(!tx)return s;for(const p of Array.from(tx.children).filter(x=>x.namespaceURI===A&&x.localName==="p"))p.remove();
  const defaultProps=first(s,A,"lvl1pPr"),rProps=defaultProps&&first(defaultProps,A,"defRPr");
  for(const line of value.split(/\r?\n/)){const p=slideDoc.createElementNS(A,"a:p");if(defaultProps){const pp=slideDoc.createElementNS(A,"a:pPr");for(const att of Array.from(defaultProps.attributes))pp.setAttribute(att.name,att.value);for(const c of Array.from(defaultProps.children))pp.appendChild(c.cloneNode(true));p.appendChild(pp);}
- const r=slideDoc.createElementNS(A,"a:r"),rp=slideDoc.createElementNS(A,"a:rPr");if(rProps){for(const a of Array.from(rProps.attributes))rp.setAttribute(a.name,a.value);for(const c of Array.from(rProps.children))rp.appendChild(c.cloneNode(true));}r.appendChild(rp);const t=slideDoc.createElementNS(A,"a:t");t.textContent=line.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");r.appendChild(t);p.appendChild(r);tx.appendChild(p);}
+ const r=slideDoc.createElementNS(A,"a:r"),rp=slideDoc.createElementNS(A,"a:rPr");if(rProps){for(const a of Array.from(rProps.attributes))rp.setAttribute(a.name,a.value);for(const c of Array.from(rProps.children))rp.appendChild(c.cloneNode(true));}r.appendChild(rp);const t=slideDoc.createElementNS(A,"a:t");t.textContent=xmlText(line);r.appendChild(t);p.appendChild(r);tx.appendChild(p);}
  return s;
 }
 function nativeTable(data:Grid,slot:Slot,id:number){
@@ -84,13 +86,29 @@ function nativeTable(data:Grid,slot:Slot,id:number){
  return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="pt-BR" sz="${size}" b="${s.bold?1:0}"><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill><a:latin typeface="Montserrat"/></a:rPr><a:t/></a:r></a:p></a:txBody><a:tcPr marL="76200" marR="76200" marT="25400" marB="25400" anchor="ctr">${['L','R','T','B'].map(d=>`<a:ln${d} w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln${d}>`).join('')}<a:solidFill><a:srgbClr val="${s.background}"/></a:solidFill></a:tcPr></a:tc>`
  }).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
  const cells=data.rows.flat()
- all(doc,A,'t').forEach((node,i)=>{node.textContent=cells[i]})
+ all(doc,A,'t').forEach((node,i)=>{node.textContent=xmlText(cells[i])})
  return doc.documentElement
 }
 export async function exportPresentation(template:Template,slides:DraftSlide[]):Promise<Blob>{
  if(!slides.length||slides.length>80)throw Error("Crie entre 1 e 80 slides.");
  const z=new Map(template.archive),presentation=read(z,"ppt/presentation.xml"),relationships=read(z,"ppt/_rels/presentation.xml.rels"),types=read(z,"[Content_Types].xml"),list=first(presentation,P,"sldIdLst");
- list.replaceChildren();for(const r of all(relationships,REL,"Relationship"))if(attr(r,"Type").endsWith("/slide")||attr(r,"Type").includes("customschemas.google.com"))r.remove();
+ // O mapa de slides do Google vale apenas para a apresentação original.
+ for(const ext of all(presentation,P,"ext")){
+   if(!first(ext,"http://customooxmlschemas.google.com/","slidesCustomData"))continue;
+   const parent=ext.parentElement;
+   ext.remove();
+   if(parent?.localName==="extLst"&&!parent.childElementCount)parent.remove();
+ }
+ list.replaceChildren();
+ for(const r of all(relationships,REL,"Relationship")){
+   if(attr(r,"Type").endsWith("/slide"))r.remove();
+   else if(attr(r,"Type")==="http://customschemas.google.com/relationships/presentationmetadata"){
+     const file=resolve("ppt/presentation.xml",attr(r,"Target"));
+     z.delete(file);
+     for(const o of all(types,CT,"Override"))if(attr(o,"PartName")==="/"+file)o.remove();
+     r.remove();
+   }
+ }
  for(const o of all(types,CT,"Override"))if(/^\/ppt\/(?:slides|notesSlides)\//.test(attr(o,"PartName")))o.remove();
  for(const key of Array.from(z.keys()))if(/^ppt\/(?:slides|notesSlides)\//.test(key))z.delete(key);
  let imageCount=0,total=0;
@@ -112,6 +130,11 @@ export async function exportPresentation(template:Template,slides:DraftSlide[]):
  const override=types.createElementNS(CT,"Override");override.setAttribute("PartName","/"+part);override.setAttribute("ContentType","application/vnd.openxmlformats-officedocument.presentationml.slide+xml");types.documentElement.appendChild(override);
  }
  for(const [extension,mime] of [["png","image/png"],["jpg","image/jpeg"]])if(!all(types,CT,"Default").some(x=>attr(x,"Extension")===extension)){const d=types.createElementNS(CT,"Default");d.setAttribute("Extension",extension);d.setAttribute("ContentType",mime);types.documentElement.appendChild(d);}
+ const ids=new Set(all(relationships,REL,"Relationship").map(r=>attr(r,"Id")));
+ for(const el of all(presentation,"*","*")){
+   const id=el.getAttributeNS(R,"id");
+   if(id&&!ids.has(id))throw Error("Referência inválida no modelo da apresentação: "+id);
+ }
  put(z,"ppt/presentation.xml",presentation);put(z,"ppt/_rels/presentation.xml.rels",relationships);put(z,"[Content_Types].xml",types);
  if(z.has("docProps/app.xml")){const app=read(z,"docProps/app.xml"),count=app.getElementsByTagNameNS("*","Slides")[0];if(count)count.textContent=String(slides.length);put(z,"docProps/app.xml",app);}
  return zip(z);
