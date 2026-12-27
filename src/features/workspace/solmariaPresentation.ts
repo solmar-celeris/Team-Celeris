@@ -18,10 +18,13 @@ const read=(z:Archive,n:string)=>xml(decoder.decode(get(z,n)));
 const put=(z:Archive,n:string,d:Document|string)=>z.set(n,encoder.encode(typeof d==="string"?d:serializer.serializeToString(d)));
 const base64=(data:Uint8Array)=>{let s="";for(let i=0;i<data.length;i+=8192)s+=String.fromCharCode(...data.subarray(i,i+8192));return btoa(s);};
 export async function blobBase64(blob:Blob){return base64(new Uint8Array(await blob.arrayBuffer()));}
-export async function unzip(buffer:ArrayBuffer):Promise<Archive>{
+export async function unzip(buffer:ArrayBuffer,maxBytes=Infinity):Promise<Archive>{
  const d=new DataView(buffer);let end=buffer.byteLength-22;while(end>=Math.max(0,buffer.byteLength-65557)&&d.getUint32(end,true)!==0x06054b50)end--;if(end<0||d.getUint32(end,true)!==0x06054b50)throw Error("Template PPTX inválido.");
+ let expanded=0;
  let pos=d.getUint32(end+16,true);const count=d.getUint16(end+10,true),z:Archive=new Map();
  for(let i=0;i<count;i++){if(d.getUint32(pos,true)!==0x02014b50)throw Error("Diretório ZIP inválido.");const method=d.getUint16(pos+10,true),length=d.getUint32(pos+20,true),nameLen=d.getUint16(pos+28,true),extra=d.getUint16(pos+30,true),comment=d.getUint16(pos+32,true),offset=d.getUint32(pos+42,true);const name=decoder.decode(new Uint8Array(buffer,pos+46,nameLen));const start=offset+30+d.getUint16(offset+26,true)+d.getUint16(offset+28,true);const compressed=new Uint8Array(buffer,start,length);
+ expanded+=d.getUint32(pos+24,true);
+ if(expanded>maxBytes)throw Error("PowerPoint descompactado muito grande.");
  if(!name.endsWith("/")){if(method===0)z.set(name,bytes(compressed));else if(method===8){const stream=new Blob([bytes(compressed)]).stream().pipeThrough(new DecompressionStream("deflate-raw" as CompressionFormat));z.set(name,new Uint8Array(await new Response(stream).arrayBuffer()));}else throw Error("Compressão ZIP não suportada.");}pos+=46+nameLen+extra+comment;}
  return z;
 }
@@ -41,7 +44,7 @@ export type Decoration=Box & TextStyle & {kind:"image"|"shape"|"text"|"line";fil
 export type Layout={id:number;name:string;file:string;slots:Slot[];decorations:Decoration[];background:string};
 export type Template={archive:Archive;width:number;height:number;layouts:Layout[]};
 export type SlideImage={file:File;src:string;width:number;height:number};
-export type DraftSlide={grid?:Grid;id:string;layout:number;text:Record<string,string>;images:Record<string,SlideImage>};
+export type DraftSlide={cefet?:boolean;grid?:Grid;id:string;layout:number;text:Record<string,string>;images:Record<string,SlideImage>};
 const labels:Record<number,Record<string,string>>={1:{"1":"Identificação","0":"Título","2":"Subtítulo","3":"Informação complementar"},3:{"1":"Introdução","2":"Texto esquerdo superior","3":"Texto esquerdo inferior","4":"Item 1","5":"Item 2","6":"Item 3","7":"Item 4"},4:{"1":"Identificação da seção","2":"Subtítulo"},13:{"1":"Título do bloco 1","2":"Texto do bloco 1","3":"Título do bloco 2","4":"Texto do bloco 2","5":"Título do bloco 3","6":"Texto do bloco 3"},14:{"1":"Introdução","2":"Título esquerdo","3":"Ponto esquerdo 1","4":"Ponto esquerdo 2","5":"Ponto esquerdo 3","6":"Título direito","7":"Ponto direito 1","8":"Ponto direito 2","9":"Ponto direito 3"},17:{"1":"Subtítulo","2":"Conteúdo"}};
 function geometry(shape:Element):Box{const t=first(shape,A,"xfrm"),o=t&&first(t,A,"off"),e=t&&first(t,A,"ext");return {x:num(o,"x"),y:num(o,"y"),w:num(e,"cx"),h:num(e,"cy")};}
 function color(n:Element|undefined,fallback="transparent"){const rgb=n&&first(n,A,"srgbClr"),scheme=n&&first(n,A,"schemeClr");return rgb?"#"+attr(rgb,"val"):scheme?({lt1:"#FFFFFF",dk1:"#000000",accent1:"#022C62",accent2:"#07AAE7"} as Record<string,string>)[attr(scheme,"val")]||fallback:fallback;}
@@ -65,6 +68,22 @@ export async function loadTemplate():Promise<Template>{
  const layouts=Array.from(archive.keys()).filter(x=>/^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(x)).map(file=>{
  const id=Number(file.match(/(\d+)\.xml$/)?.[1]),doc=read(archive,file),root=doc.documentElement;
  const slots:Slot[]=shapeTree(doc).filter(s=>first(s,P,"ph")).map(s=>{const ph=first(s,P,"ph"),idx=attr(ph,"idx","0"),type=attr(ph,"type","body"),kind:Slot["kind"]=type==="pic"?"image":type==="sldNum"?"number":"text";return {...geometry(s),...style(s),idx,kind,label:labels[id]?.[idx]||(type==="title"||type==="ctrTitle"?"Título":type==="subTitle"?"Subtítulo":kind==="number"?"Número":kind==="image"?"Imagem "+idx:"Texto "+idx),shape:s};});
+ // Espaços adicionais para fotos em layouts institucionais sem moldura.
+ const frame:Record<number,number[]>={1:[74,333,216,160],4:[38,178,144,219],16:[56,351,280,162]};
+ if(frame[id]&&slots.length){
+ const [x,y,w,h]=frame[id].map(v=>v*12700);
+ slots.push({...slots[0],idx:"91",kind:"image",label:"Fotografia complementar",x,y,w,h});
+ }
+ function caption(idx:string,label:string,x:number,y:number,w:number,h:number,size:number){
+ const shape=xml(`<p:sp xmlns:p="${P}" xmlns:a="${A}"><p:nvSpPr><p:cNvPr id="1" name="${label}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x*12700}" y="${y*12700}"/><a:ext cx="${w*12700}" cy="${h*12700}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr lIns="0" rIns="0" tIns="0" bIns="0" anchor="ctr"/><a:lstStyle><a:lvl1pPr><a:buNone/><a:defRPr sz="${size*100}"><a:solidFill><a:srgbClr val="062F5C"/></a:solidFill><a:latin typeface="Montserrat"/></a:defRPr></a:lvl1pPr></a:lstStyle><a:p/></p:txBody></p:sp>`).documentElement;
+ slots.push({...geometry(shape),...style(shape),idx,kind:"text",label,shape});
+ }
+ if(id===2)caption("92","Apresentação da equipe",50,244,850,180,21);
+ if(id===10){
+ caption("92","Legenda esquerda",50,414,415,72,15);
+ caption("93","Legenda direita",492,414,415,72,15);
+ }
+ if(id===16)caption("92","E-mail de contato",380,370,555,45,18);
  return {id,file,name:attr(root,"matchingName",attr(first(doc,P,"cSld"),"name","Layout "+id)),slots,decorations:[...(attr(root,"showMasterSp","1")==="0"?[]:masterDecor),...decorations(archive,doc,file)],background:"#FFFFFF"};
  }).sort((a,b)=>a.id-b.id);if(!width||!height||!layouts.length)throw Error("O template não contém layouts válidos.");return {archive,width,height,layouts};
 }
@@ -92,6 +111,14 @@ function nativeTable(data:Grid,slot:Slot,id:number){
 export async function exportPresentation(template:Template,slides:DraftSlide[]):Promise<Blob>{
  if(!slides.length||slides.length>80)throw Error("Crie entre 1 e 80 slides.");
  const z=new Map(template.archive),presentation=read(z,"ppt/presentation.xml"),relationships=read(z,"ppt/_rels/presentation.xml.rels"),types=read(z,"[Content_Types].xml"),list=first(presentation,P,"sldIdLst");
+ if(slides.some(slide=>slide.cefet)){
+ for(const path of ["ppt/slideMasters/slideMaster1.xml","ppt/slideLayouts/slideLayout4.xml","ppt/slideLayouts/slideLayout16.xml"]){
+ if(!z.has(path))continue;
+ const doc=read(z,path);
+ for(const t of all(doc,A,"t"))t.textContent=(t.textContent||"").replaceAll("do UFCIRJ","do CEFET/RJ").replaceAll("UFCIRJ","CEFET/RJ");
+ put(z,path,doc);
+ }
+ }
  // O mapa de slides do Google vale apenas para a apresentação original.
  for(const ext of all(presentation,P,"ext")){
    if(!first(ext,"http://customooxmlschemas.google.com/","slidesCustomData"))continue;
@@ -119,10 +146,12 @@ export async function exportPresentation(template:Template,slides:DraftSlide[]):
  for(const slot of layout.slots){const value=slot.kind==="number"?String(n):slide.text[slot.idx]||"",image=slide.images[slot.idx];
  if(slide.grid&&slot.idx==="1"){tree.appendChild(slideDoc.importNode(nativeTable(slide.grid,slot,shapeId++),true));continue;}
  if(slot.kind!=="image"){tree.appendChild(textShape(slot,value,slideDoc,shapeId++));continue;}
+ if(!image&&slot.idx==="91")continue;
  if(!image){const placeholder=slideDoc.importNode(slot.shape,true);first(placeholder,P,"cNvPr").setAttribute("id",String(shapeId++));tree.appendChild(placeholder);continue;}
  const data=new Uint8Array(await image.file.arrayBuffer());total+=data.length;if(total>48*1024*1024)throw Error("Reduza as imagens: limite total de 48 MB.");const ext=image.file.type==="image/png"?"png":"jpg",name="celerisImage"+(++imageCount)+"."+ext,rid="rIdImage"+imageCount;
  z.set("ppt/media/"+name,data);rel+='<Relationship Id="'+rid+'" Type="'+R+'/image" Target="../media/'+name+'"/>';
- const b=fitImage(slot,image),pic=xml('<p:pic xmlns:p="'+P+'" xmlns:a="'+A+'" xmlns:r="'+R+'"><p:nvPicPr><p:cNvPr id="'+shapeId+++'" name="'+escapeXml(image.file.name)+'"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><p:ph type="pic" idx="'+slot.idx+'"/></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="'+b.x+'" y="'+b.y+'"/><a:ext cx="'+b.w+'" cy="'+b.h+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>');tree.appendChild(slideDoc.importNode(pic.documentElement,true));
+ const frame=layout.id===10&&slide.text[slot.idx==="2"?"92":"93"]?{...slot,h:265*12700}:slot;
+ const b=fitImage(frame,image),pic=xml('<p:pic xmlns:p="'+P+'" xmlns:a="'+A+'" xmlns:r="'+R+'"><p:nvPicPr><p:cNvPr id="'+shapeId+++'" name="'+escapeXml(image.file.name)+'"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><p:ph type="pic" idx="'+slot.idx+'"/></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="'+rid+'"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="'+b.x+'" y="'+b.y+'"/><a:ext cx="'+b.w+'" cy="'+b.h+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>');if(slot.idx==="91")first(pic,P,"ph").remove();tree.appendChild(slideDoc.importNode(pic.documentElement,true));
  }
  const part="ppt/slides/slide"+n+".xml";put(z,part,slideDoc);put(z,"ppt/slides/_rels/slide"+n+".xml.rels",'<Relationships xmlns="'+REL+'">'+rel+'</Relationships>');
  const entry=presentation.createElementNS(P,"p:sldId");entry.setAttribute("id",String(255+n));entry.setAttributeNS(R,"r:id",relId);list.appendChild(entry);
