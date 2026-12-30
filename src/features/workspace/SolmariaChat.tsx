@@ -1,3 +1,6 @@
+import SolmariaDiary from "./SolmariaDiary";
+import {isAudioFile} from "./solmariaAudio";
+import {BookOpen} from "lucide-react";
 import { MAX_ATTACHMENTS, ATTACHMENT_ACCEPT, mapAttachments, isArchive } from "./solmariaAttachments";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -98,6 +101,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
  const [resourceWriteMode,setResourceWriteMode]=useState(false);
  const [resourceApproval,setResourceApproval]=useState<ResourceWrite|null>(null);
  const [promptForm,setPromptForm]=useState<PromptForm|null>(null);
+ const [diaryOpen,setDiaryOpen]=useState(false);
  const [presentationOpen,setPresentationOpen]=useState(false);
  const [documentationOpen,setDocumentationOpen]=useState(false);
  const documentationDialog=useRef<HTMLDialogElement>(null);
@@ -201,6 +205,25 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
   try{recorder.stop();if(voiceTimer.current!==null){clearInterval(voiceTimer.current);voiceTimer.current=null;}updateVoicePhase("transcribing");}
   catch{cancelVoice();setError("Não foi possível finalizar a gravação.");}
  }
+ async function transcribe(file:File){
+ const audio=await encodeManusAttachment(file);
+ const r=await request({action:"transcribe_audio",audio});
+ if(typeof r.transcript!=="string"||!r.transcript.trim())throw Error("Não foi possível identificar fala.");
+ return r.transcript.trim();
+ }
+ async function transcribeFile(file:File){
+ if(voicePhaseRef.current!=="idle")return;
+ const run=++voiceRun.current;
+ setError("");updateVoicePhase("transcribing");
+ try{
+ const text=await transcribe(file);
+ if(run!==voiceRun.current)return;
+ setDraft(old=>[old,text].filter(Boolean).join("\n"));
+ setFiles(old=>old.filter(f=>f!==file));
+ requestAnimationFrame(()=>input.current?.focus());
+ }catch(e){if(run===voiceRun.current)setError(e instanceof Error?e.message:"Falha na transcrição.")}
+ finally{if(run===voiceRun.current)updateVoicePhase("idle")}
+ }
  async function startVoice(){
   if(voicePhaseRef.current!=="idle"||busyRef.current||locked||proposal||instagramApproval||resourceApproval)return;
   if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Este navegador não oferece gravação de áudio. Use o Chrome, Edge ou Safari atualizado em HTTPS.");return;}
@@ -231,7 +254,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
       if(!blob.size)throw Error("Nenhum áudio foi gravado.");
       const ext=mime==="audio/mp4"?"m4a":mime==="audio/ogg"?"ogg":mime==="audio/mpeg"?"mp3":mime==="audio/wav"?"wav":"webm";
       const file=new File([blob],"ditado-"+Date.now()+"."+ext,{type:mime});
-      const encoded=await encodeAttachment(file);
+      const encoded=await encodeManusAttachment(file);
       if(run!==voiceRun.current)return;
       const result=await request({action:"transcribe_audio",audio:encoded});
       if(run!==voiceRun.current)return;
@@ -530,6 +553,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
       <h2>O que posso fazer por você?</h2>
       <div className="solmaria-chat-suggestions">
        <button type="button" disabled={shortcutDisabled} onClick={()=>setDocumentationOpen(true)}><FileText size={23}/><span>Documentação</span></button>
+       <button type="button" disabled={shortcutDisabled} onClick={()=>setDiaryOpen(true)}><BookOpen size={23}/><span>Diário de atividades</span></button>
        <button type="button" disabled={shortcutDisabled} onClick={()=>chooseMarketing()}><Megaphone size={23}/><span>Marketing · Social Media</span></button>
        <button type="button" disabled={shortcutDisabled} onClick={()=>chooseResources()}><Package size={23}/><span>Controle de inventário e sustentabilidade</span></button>
        <button type="button" disabled={shortcutDisabled} onClick={()=>setMoreToolsOpen(v=>!v)} aria-expanded={moreToolsOpen}><MoreHorizontal size={23}/><span>Explore mais</span></button>
@@ -558,7 +582,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
      </section>}{busy&&<div className="solmaria-chat-thinking" role="status"><LoaderCircle className="solmaria-task-spin" size={18}/> SolMar.IA está processando…</div>}</div>}
     </div>
     <div className="solmaria-chat-bottom">
-     {messages.length>0&&<div className="solmaria-chat-shortcuts" aria-label="Sugestões de prompts"><button type="button" disabled={shortcutDisabled} onClick={()=>chooseMarketing()}>Marketing</button><button type="button" disabled={shortcutDisabled} onClick={()=>setDocumentationOpen(true)}>Documentação</button></div>}
+     {messages.length>0&&<div className="solmaria-chat-shortcuts" aria-label="Sugestões de prompts"><button type="button" disabled={shortcutDisabled} onClick={()=>chooseMarketing()}>Marketing</button><button type="button" disabled={shortcutDisabled} onClick={()=>setDocumentationOpen(true)}>Documentação</button><button type="button" disabled={shortcutDisabled} onClick={()=>setDiaryOpen(true)}>Diário de atividades</button></div>}
      {!connected&&<small role="status" className="solmaria-chat-history-error">Chat geral disponível. Conecte o Drive para as automações institucionais.</small>}
      {error&&<p className="solmaria-task-error" role="alert">{error}</p>}
      <form className="solmaria-chat-composer" onSubmit={event=>void send(event)}>
@@ -568,7 +592,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
       {videoMode&&<div className="solmaria-chat-selected"><Video size={14}/> {videoMode==="video_edit"?"Edição de vídeo":"Geração de vídeo"} <button type="button" className="solmaria-chat-icon" aria-label="Remover ferramenta de vídeo" onClick={()=>setVideoMode(false)}><X size={14}/></button></div>}
       {connectorIds.map(id=><div key={id} className="solmaria-chat-selected"><ConnectorIcon name={connectors.find(c=>c.id===id)?.name||"Conector"} size={16}/>{connectors.find(c=>c.id===id)?.name||"Conector"}<button type="button" className="solmaria-chat-icon" aria-label="Remover conector" onClick={()=>{setInstagramPromptReady(false);setConnectorIds(old=>old.filter(x=>x!==id));}}><X size={14}/></button></div>)}
       {selected&&<div className="solmaria-chat-selected"><FileText size={14}/>{selected.title}<button type="button" className="solmaria-chat-icon" aria-label="Remover tipo de atividade" onClick={()=>setSelected(null)}><X size={14}/></button></div>}
-      {files.length>0&&<div className="solmaria-chat-files" aria-label="Anexos para enviar" tabIndex={0}>{files.map((f,i)=><div className="solmaria-chat-pending-file" key={i}><LocalAttachmentPreview file={f}/><button type="button" className="solmaria-chat-icon" disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)} aria-label={"Remover "+f.name} onClick={()=>setFiles(old=>old.filter((_,j)=>i!==j))}><X size={14}/></button></div>)}</div>}
+      {files.length>0&&<div className="solmaria-chat-files" aria-label="Anexos para enviar" tabIndex={0}>{files.map((f,i)=><div className="solmaria-chat-pending-file" key={i}><LocalAttachmentPreview file={f}/>{isAudioFile(f)&&<button className="sm-transcribe" type="button" disabled={shortcutDisabled} onClick={()=>void transcribeFile(f)}>Transcrever</button>}<button type="button" className="solmaria-chat-icon" disabled={voiceBusy||busy||locked||Boolean(proposal||instagramApproval||resourceApproval)} aria-label={"Remover "+f.name} onClick={()=>setFiles(old=>old.filter((_,j)=>i!==j))}><X size={14}/></button></div>)}</div>}
       {voiceBusy&&<div className={"solmaria-voice-status"+(voicePhase==="recording"?" is-recording":"")} role="status">
        {voicePhase==="recording"?<><span className="solmaria-voice-dot"/><span>Gravando · {Math.floor(voiceSeconds/60)}:{String(voiceSeconds%60).padStart(2,"0")}</span></>:<><LoaderCircle size={15} className="solmaria-task-spin"/><span>{voicePhase==="permission"?"Aguardando acesso ao microfone…":"Transcrevendo áudio com a Manus…"}</span></>}
        <button type="button" className="solmaria-chat-icon" title={voicePhase==="transcribing"?"Descartar resultado da transcrição":"Cancelar gravação"} aria-label={voicePhase==="transcribing"?"Descartar resultado da transcrição":"Cancelar gravação"} onClick={cancelVoice}><X size={16}/></button>
@@ -594,6 +618,7 @@ export default function SolmariaChat({client,userId,connected,locked,isAdmin,req
       {options.map(s=><button key={s.title} type="button" className="solmaria-documentation-option" disabled={shortcutDisabled} onClick={()=>choose(s)}>{s.documentType==="Apresentação PowerPoint"?<Presentation size={24}/>:<FileText size={24}/>}<span><strong>{s.documentType==="POP"?"POP":s.documentType==="Ata de reunião"?"Ata de reunião":s.documentType==="Apresentação PowerPoint"?"Apresentações":s.title}</strong><small>{s.documentType==="POP"?"Procedimento Operacional Padrão":s.documentType==="Ata de reunião"?"Registro e organização de reuniões":s.documentType==="Apresentação PowerPoint"?"Editor de slides e geração automática":"Editar um documento existente"}</small></span></button>)}
      </div>
    </dialog>}
+   {diaryOpen&&<SolmariaDiary connected={connected} request={request} transcribe={transcribe} initial={draft} close={()=>setDiaryOpen(false)}/>}
    {presentationOpen&&<SolmariaPresentationStudio client={client} connected={connected} request={request} encodeAttachment={encodeManusAttachment} initialFiles={files} onClose={()=>{setPresentationOpen(false);setDocumentationOpen(true);}}/>}
    {promptForm&&<SolmariaPromptForm title={promptForm.title} prompt={promptForm.prompt} files={files} client={client} connected={connected} request={request} encodeAttachment={encodeManusAttachment} onCancel={()=>{if(promptForm.kind==="document")setDocumentationOpen(true);setPromptForm(null);}} canReconnect={isAdmin} reconnecting={driveSwitching} onReconnect={onSwitchDrive} onGenerate={applyPromptForm}/>}
    {integrationsOpen&&<div className="solmaria-connectors-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setIntegrationsOpen(false);}}>

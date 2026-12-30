@@ -12,9 +12,10 @@ const ataAnalysisSchema=object({detection:detectionSchema,source_analysis:object
 const fieldsSchema=object({fields:array(object({label:str,value:str})),notes:array(str)});
 const slidesSchema=object({slides:array(object({title:str,body:str})),notes:array(str)});
 const updateSchema=object({content:str,notes:array(str)});
+const diarySchema=object({date:str,title:str,sector:str,responsible:str,location:str,participants:str,description:str,next:str});
 const transcriptionSchema=object({transcript:str});
 const resourcePlanSchema=object({reply:str,operation:str,fields:array(object({label:str,value:str}))});
-type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat"|"upload"|"transcription"|"resource_plan";uploadName?:string;uploadSize?:number;labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string;pilotDraft?:boolean;pilotSource?:string;approvedInstagramEvent?:string};
+type Job={id:string;user:string;expires:number;kind:"analysis"|"fields"|"slides"|"update"|"chat"|"upload"|"transcription"|"diary"|"resource_plan";uploadName?:string;uploadSize?:number;labels?:string[];pop?:boolean;confirmedFields?:Record<string,string>;instagramPublish?:boolean;eventId?:string;draftDigest?:string;pilotDraft?:boolean;pilotSource?:string;approvedInstagramEvent?:string};
 function b64(bytes:Uint8Array){let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function unb64(value:string){return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));}
 async function signingKey(secret:string){return crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
@@ -169,7 +170,7 @@ async function longPromptPart(secret:string,user:string,text:string){
 export async function startManus(secret:string,user:string,kind:Job["kind"],prompt:string,attachments:unknown,labels?:string[],pop=false,previousChat?:unknown,connectors:string[]=[],confirmedFields?:Record<string,string>,instagramPublish=false,brandReference?:unknown,options?:{pilotDraft?:boolean;pilotSource?:string}){
  const [userParts,referenceParts]=await Promise.all([fileParts(secret,user,attachments),fileParts(secret,user,brandReference?(Array.isArray(brandReference)?brandReference:[brandReference]):[],true)]);
  const parts=[...userParts,...referenceParts];
- const schema=kind==="resource_plan"?resourcePlanSchema:kind==="transcription"?transcriptionSchema:kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
+ const schema=kind==="diary"?diarySchema:kind==="resource_plan"?resourcePlanSchema:kind==="transcription"?transcriptionSchema:kind==="analysis"?(pop?popAnalysisSchema:labels?.length?ataAnalysisSchema:analyzeSchema):kind==="fields"?fieldsSchema:kind==="slides"?slidesSchema:updateSchema;
  let reference:string|undefined;
  if(kind==="chat"&&previousChat){const previous=await verify(secret,previousChat,user);if(previous.kind!=="chat")throw Error("Referência de conversa inválida.");reference=previous.id;}
  const archive=Array.isArray(attachments)&&attachments.some(a=>typeof a?.name==="string"&&/\.zip$/i.test(a.name));
@@ -328,6 +329,10 @@ export async function pollManus(secret:string,user:string,token:unknown){
   if(!reply)throw Error("A IA não retornou uma orientação de registro.");
   const fields=Array.isArray(v.fields)?v.fields.slice(0,35).filter((f:any)=>typeof f?.label==="string"&&typeof f?.value==="string").map((f:any)=>({label:clean(f.label,60),value:clean(f.value,2000)})):[];
   return {pending:false,reply,resource_plan:operation&&operation!=="none"?{operation,fields}:undefined,...usage};
+ }
+ if(job.kind==="diary"){
+  const entry=Object.fromEntries(Object.keys(diarySchema.properties).map(k=>[k,clean(v[k],14000)]));
+  return {pending:false,entry,...usage};
  }
  if(job.kind==="transcription"){
   const transcript=clean(v.transcript,30000);

@@ -1,3 +1,4 @@
+import { diaryAction } from "./diary.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import JSZip from "https://esm.sh/jszip@3.10.1?target=deno";
 
@@ -693,6 +694,13 @@ Deno.serve(async (request) => {
       return response(200, { disconnected: true }, origin);
     }
     const token = await getToken(admin);
+    if(body.action==="diary_status"||body.action==="diary_append"){
+      try{
+        return response(200,await diaryAction(body,(url,init)=>google(token,url,init)),origin);
+      }catch(e){
+        return response(409,{error:e instanceof Error?e.message:"Falha ao atualizar o diário."},origin);
+      }
+    }
     if(body.action==="bsc_sync_now"){
       if(!isAdmin||body.confirm!==true)return response(403,{error:"admin_confirmation_required"},origin);
       return response(200,await syncInstitutionalBsc(admin,token),origin);

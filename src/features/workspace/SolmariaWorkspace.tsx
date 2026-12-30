@@ -1,3 +1,4 @@
+import {prepareAudio} from "./solmariaAudio";
 import { MAX_ATTACHMENTS, ATTACHMENT_ACCEPT, mapAttachments, PROXY_UPLOAD_BYTES, MAX_ATTACHMENT_BYTES, isArchive } from "./solmariaAttachments";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -377,6 +378,7 @@ export default function SolmariaWorkspace({
 
   const uploadCache=useRef(new WeakMap<File,{promise:Promise<ManusAttachment>;expires:number}>());
   async function encodeManusAttachment(file:File):Promise<ManusAttachment>{
+    file=await prepareAudio(file);
     if(!file.size)throw Error(file.name+" está vazio.");
     if(file.size<=256*1024&&!isArchive(file)&&!/^video\//i.test(file.type))return encodeAttachment(file);
     if(file.size>MANUS_UPLOAD_MAX)throw new Error(file.name+" ultrapassa 512 MB, limite da Manus.");
