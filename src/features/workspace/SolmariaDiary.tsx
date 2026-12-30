@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {audioAccept} from "./solmariaAudio";
+import {audioAccept,isAudioFile} from "./solmariaAudio";
 import {mapAttachments,MAX_ATTACHMENTS,MAX_ATTACHMENT_BYTES} from "./solmariaAttachments";
 import "./solmaria-diary.css";
 
@@ -25,10 +25,10 @@ export default function SolmariaDiary({encodeAttachment,connected,request,transc
   const batch=[...files];
   for(const file of incoming){
    const mime=formats[file.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()||""];
-   if(!mime)return setError("Formato não aceito. Use uma foto, DOCX, PPTX ou TXT.");
+   if(!mime&&!isAudioFile(file))return setError("Use áudio, foto, DOCX, PPTX ou TXT.");
    if(!file.size||file.size>MAX_ATTACHMENT_BYTES)return setError(file.name+" está vazio ou excede 512 MB.");
    if(batch.some(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified))continue;
-   batch.push(file.type===mime?file:new File([file],file.name,{type:mime,lastModified:file.lastModified}));
+   batch.push(!mime||file.type===mime?file:new File([file],file.name,{type:mime,lastModified:file.lastModified}));
   }
   if(batch.length>MAX_ATTACHMENTS)return setError("Selecione até "+MAX_ATTACHMENTS+" anexos.");
   setFiles(batch);
@@ -45,8 +45,20 @@ export default function SolmariaDiary({encodeAttachment,connected,request,transc
  }
  async function organize(){
  if(Object.values(entry).some(Boolean)&&!confirm("Substituir o rascunho pelas informações das notas?"))return;
- const attachments=await mapAttachments(files,encodeAttachment);
- const r=await request({action:"diary_draft",notes,attachments});
+ let combined=notes;
+ const audios=files.filter(isAudioFile);
+ for(const [i,file] of audios.entries()){
+  setBusy("Transcrevendo áudio "+(i+1)+" de "+audios.length+"…");
+  const text=await transcribe(file);
+  if(!text.trim())throw Error("Não foi possível transcrever "+file.name+".");
+  combined=[combined,text].filter(Boolean).join("\n");
+  setNotes(combined);
+  setFiles(current=>current.filter(f=>f!==file));
+ }
+ if(combined.length>30000)throw Error("Reduza as notas e transcrições para até 30 mil caracteres.");
+ setBusy("Organizando relato…");
+ const attachments=await mapAttachments(files.filter(f=>!isAudioFile(f)),encodeAttachment);
+ const r=await request({action:"diary_draft",notes:combined,attachments});
  if(!r.entry||!keys.every(k=>typeof r.entry[k]==="string"))throw Error("Resposta incompleta. Preencha os campos manualmente.");
  const sector=sectors.find(s=>s.localeCompare(r.entry.sector.trim(),"pt-BR",{sensitivity:"base"})===0);
  setEntry({...r.entry,sector:entry.sector||sector||""})
@@ -87,11 +99,10 @@ export default function SolmariaDiary({encodeAttachment,connected,request,transc
  </section>:<fieldset disabled={!!busy}>
  <p>O envio adiciona a atividade ao diário original no Drive. Você poderá revisar os dados antes de confirmar.</p>
  <label>Notas ou transcrição<textarea rows={4} value={notes} maxLength={30000} placeholder="Cole seu relato ou selecione um áudio do WhatsApp." onChange={e=>setNotes(e.target.value)}/></label>
- <label>Transcrever áudio, inclusive OGG e Opus<input type="file" accept={audioAccept} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void run("Transcrevendo áudio…",async()=>{const text=await transcribe(f);setNotes(old=>[old,text].filter(Boolean).join("\n"))})}}/></label>
- <label>Fotos de anotações, DOCX, PPTX ou TXT
- <input type="file" multiple accept={accept} onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value="";attach(selected)}}/></label>
+ <label>Áudios (incluindo OGG e Opus), fotos, DOCX, PPTX e TXT
+ <input type="file" multiple accept={audioAccept+","+accept} onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value="";attach(selected)}}/></label>
  {files.map((file,i)=><div className="sm-diary-file" key={i}><span>{file.name}</span><button type="button" aria-label={"Remover "+file.name} onClick={()=>{setFiles(files.filter((_,j)=>j!==i));setError("")}}>Remover</button></div>)}
- <small>Você pode combinar arquivos da mesma atividade ou enviar só os anexos. Confira a leitura das anotações antes de salvar.</small>
+ <small>Selecione vários arquivos de uma vez. Ao organizar as notas, a IA transcreve os áudios e combina o texto com os demais anexos.</small>
  <small>A transcrição e a organização usam a Manus e podem consumir Célis. Você também pode preencher os campos manualmente.</small>
  <button type="button" disabled={!notes.trim()&&!files.length} onClick={()=>void run("Organizando relato…",organize)}>Organizar notas com IA</button>
  <div className="sm-diary-fields">{keys.map(k=>{
