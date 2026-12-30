@@ -16,3 +16,4 @@ dialog.sm-diary{width:min(760px,95vw);max-height:92dvh;background:var(--surface,
 @media(max-width:580px){.sm-diary-fields{grid-template-columns:1fr}.sm-diary footer{padding:10px}}
 .solmaria-chat-pending-file .sm-transcribe{display:block;background:#075883;color:white;width:100%;font-size:13px;border:none;border-radius:7px;cursor:pointer;min-height:32px;margin-top:4px}
 .solmaria-chat-pending-file .sm-transcribe:disabled{opacity:.5}
+.sm-diary-file{display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:14px}.sm-diary-file span{min-width:0}.sm-diary-file button{padding:6px 10px}

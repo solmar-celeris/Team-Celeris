@@ -1,6 +1,14 @@
 import {useEffect,useRef,useState} from "react";
 import {audioAccept} from "./solmariaAudio";
+import {mapAttachments,MAX_ATTACHMENTS,MAX_ATTACHMENT_BYTES} from "./solmariaAttachments";
 import "./solmaria-diary.css";
+
+const formats:Record<string,string>={
+ docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+ pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+ txt:"text/plain",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",heic:"image/heic",heif:"image/heif"
+};
+const accept=Object.keys(formats).map(ext=>"."+ext).concat([...new Set(Object.values(formats))]).join(",");
 
 const url="https://docs.google.com/document/d/1Dj-dV5iBSpKGK9jtaGBNK2nliiPWdtJE/edit";
 const labels={date:"Data da atividade",title:"Título",sector:"Setor",responsible:"Responsável",location:"Local",participants:"Participantes",description:"O que foi realizado",next:"Próximos passos"};
@@ -8,13 +16,27 @@ type Key=keyof typeof labels;
 const keys=Object.keys(labels) as Key[];
 const limits={date:10,title:150,sector:120,responsible:250,location:250,participants:1500,description:14000,next:4000};
 const empty={date:"",title:"",sector:"",responsible:"",location:"",participants:"",description:"",next:""};
-type Props={connected:boolean;request:(payload:Record<string,unknown>)=>Promise<any>;transcribe:(file:File)=>Promise<string>;close:()=>void;initial:string};
-export default function SolmariaDiary({connected,request,transcribe,close,initial}:Props){
+type Props={encodeAttachment:(file:File)=>Promise<{name:string;mime_type:string;base64?:string;upload_token?:string}>;connected:boolean;request:(payload:Record<string,unknown>)=>Promise<any>;transcribe:(file:File)=>Promise<string>;close:()=>void;initial:string};
+export default function SolmariaDiary({encodeAttachment,connected,request,transcribe,close,initial}:Props){
+ const [files,setFiles]=useState<File[]>([]);
+ function attach(incoming:File[]){
+  setError("");
+  const batch=[...files];
+  for(const file of incoming){
+   const mime=formats[file.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()||""];
+   if(!mime)return setError("Formato não aceito. Use uma foto, DOCX, PPTX ou TXT.");
+   if(!file.size||file.size>MAX_ATTACHMENT_BYTES)return setError(file.name+" está vazio ou excede 512 MB.");
+   if(batch.some(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified))continue;
+   batch.push(file.type===mime?file:new File([file],file.name,{type:mime,lastModified:file.lastModified}));
+  }
+  if(batch.length>MAX_ATTACHMENTS)return setError("Selecione até "+MAX_ATTACHMENTS+" anexos.");
+  setFiles(batch);
+ }
  const ref=useRef<HTMLDialogElement>(null);
  const [notes,setNotes]=useState(initial),[entry,setEntry]=useState(empty),[version,setVersion]=useState(""),[saved,setSaved]=useState(false);
  const [busy,setBusy]=useState(""),[error,setError]=useState("");
  useEffect(()=>{ref.current?.showModal()},[]);
- function exit(){if(!busy&&(saved||(!Object.values(entry).some(Boolean)&&notes===initial)||confirm("Descartar o rascunho do diário?")))close()}
+ function exit(){if(!busy&&(saved||(!Object.values(entry).some(Boolean)&&!files.length&&notes===initial)||confirm("Descartar o rascunho do diário?")))close()}
  async function run(label:string,work:()=>Promise<void>){
  if(busy)return;
  setBusy(label);setError("");
@@ -22,7 +44,8 @@ export default function SolmariaDiary({connected,request,transcribe,close,initia
  }
  async function organize(){
  if(Object.values(entry).some(Boolean)&&!confirm("Substituir o rascunho pelas informações das notas?"))return;
- const r=await request({action:"diary_draft",notes});
+ const attachments=await mapAttachments(files,encodeAttachment);
+ const r=await request({action:"diary_draft",notes,attachments});
  if(!r.entry||!keys.every(k=>typeof r.entry[k]==="string"))throw Error("Resposta incompleta. Preencha os campos manualmente.");
  setEntry(r.entry)
  }
@@ -49,8 +72,12 @@ export default function SolmariaDiary({connected,request,transcribe,close,initia
  </section>:<fieldset disabled={!!busy}>
  <label>Notas ou transcrição<textarea rows={4} value={notes} maxLength={30000} placeholder="Cole seu relato ou selecione um áudio do WhatsApp." onChange={e=>setNotes(e.target.value)}/></label>
  <label>Transcrever áudio, inclusive OGG e Opus<input type="file" accept={audioAccept} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void run("Transcrevendo áudio…",async()=>{const text=await transcribe(f);setNotes(old=>[old,text].filter(Boolean).join("\n"))})}}/></label>
+ <label>Fotos de anotações, DOCX, PPTX ou TXT
+ <input type="file" multiple accept={accept} onChange={e=>{const selected=Array.from(e.target.files||[]);e.target.value="";attach(selected)}}/></label>
+ {files.map((file,i)=><div className="sm-diary-file" key={i}><span>{file.name}</span><button type="button" aria-label={"Remover "+file.name} onClick={()=>{setFiles(files.filter((_,j)=>j!==i));setError("")}}>Remover</button></div>)}
+ <small>Você pode combinar arquivos da mesma atividade ou enviar só os anexos. Confira a leitura das anotações antes de salvar.</small>
  <small>A transcrição e a organização usam a Manus e podem consumir Célis. Você também pode preencher os campos manualmente.</small>
- <button type="button" disabled={!notes.trim()} onClick={()=>void run("Organizando relato…",organize)}>Organizar notas com IA</button>
+ <button type="button" disabled={!notes.trim()&&!files.length} onClick={()=>void run("Organizando relato…",organize)}>Organizar notas com IA</button>
  <div className="sm-diary-fields">{keys.map(k=>{
  const props={required:true,value:entry[k],maxLength:limits[k],onChange:(e:{target:{value:string}})=>setEntry({...entry,[k]:e.target.value})};
  return <label key={k}>{labels[k]}{k==="description"||k==="next"?<textarea {...props} rows={k==="description"?5:3} placeholder={k==="next"?"Uma ação por linha":""}/>:<input {...props} type={k==="date"?"date":"text"}/>}</label>
@@ -58,6 +85,6 @@ export default function SolmariaDiary({connected,request,transcribe,close,initia
  {!connected&&<p>Conecte o Drive institucional para salvar.</p>}
  </fieldset>}</div>
  <footer>{error&&<span role="alert">{error}</span>}{busy&&<span role="status">{busy}</span>}
- {saved?<button type="button" onClick={()=>{setEntry(empty);setNotes("");setSaved(false);setVersion("")}}>Novo registro</button>:version?<><button type="button" disabled={!!busy} onClick={()=>setVersion("")}>Voltar e editar</button><button type="button" disabled={!!busy} onClick={()=>void run("Salvando no Drive…",save)}>Confirmar e atualizar diário</button></>:<button type="button" disabled={!connected||!!busy||keys.some(k=>!entry[k].trim()||entry[k].length>limits[k])} onClick={()=>void run("Conferindo o arquivo…",review)}>Revisar registro</button>}
+ {saved?<button type="button" onClick={()=>{setEntry(empty);setFiles([]);setNotes("");setSaved(false);setVersion("")}}>Novo registro</button>:version?<><button type="button" disabled={!!busy} onClick={()=>setVersion("")}>Voltar e editar</button><button type="button" disabled={!!busy} onClick={()=>void run("Salvando no Drive…",save)}>Confirmar e atualizar diário</button></>:<button type="button" disabled={!connected||!!busy||keys.some(k=>!entry[k].trim()||entry[k].length>limits[k])} onClick={()=>void run("Conferindo o arquivo…",review)}>Revisar registro</button>}
  </footer></dialog>
 }
