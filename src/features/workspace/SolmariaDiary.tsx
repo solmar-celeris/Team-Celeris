@@ -11,6 +11,7 @@ const formats:Record<string,string>={
 const accept=Object.keys(formats).map(ext=>"."+ext).concat([...new Set(Object.values(formats))]).join(",");
 
 const url="https://docs.google.com/document/d/1Dj-dV5iBSpKGK9jtaGBNK2nliiPWdtJE/edit";
+const sectors=["Gestão","Financeiro","Marketing","Mecânica Naval","Elétrica","Telemetria"];
 const labels={date:"Data da atividade",title:"Título",sector:"Setor",responsible:"Responsável",location:"Local",participants:"Participantes",description:"O que foi realizado",next:"Próximos passos"};
 type Key=keyof typeof labels;
 const keys=Object.keys(labels) as Key[];
@@ -47,29 +48,44 @@ export default function SolmariaDiary({encodeAttachment,connected,request,transc
  const attachments=await mapAttachments(files,encodeAttachment);
  const r=await request({action:"diary_draft",notes,attachments});
  if(!r.entry||!keys.every(k=>typeof r.entry[k]==="string"))throw Error("Resposta incompleta. Preencha os campos manualmente.");
- setEntry(r.entry)
+ const sector=sectors.find(s=>s.localeCompare(r.entry.sector.trim(),"pt-BR",{sensitivity:"base"})===0);
+ setEntry({...r.entry,sector:entry.sector||sector||""})
+ }
+ function send(){
+  if(!connected){setError("Conecte o Drive institucional para enviar.");return}
+  const invalid=keys.find(k=>!entry[k].trim()||entry[k].length>limits[k]);
+  if(invalid){
+   setError("Revise o campo “"+labels[invalid]+"” antes de enviar.");
+   ref.current?.querySelector<HTMLElement>('[name="'+invalid+'"]')?.focus();
+   return;
+  }
+  void run("Conferindo o arquivo…",review)
  }
  async function review(){
  const r=await request({action:"diary_status"});
  if(!r.version)throw Error("Não foi possível conferir o diário.");
  setVersion(r.version);
+ ref.current?.querySelector(".sm-diary-body")?.scrollTo(0,0);
  }
  async function save(){
  try{
  const r=await request({action:"diary_append",entry,version,confirm:true});
  if(!r.saved)throw Error("Confira o documento antes de repetir.");
  setSaved(true);
+ ref.current?.querySelector(".sm-diary-body")?.scrollTo(0,0);
  }catch(e){setVersion("");throw e}
  }
  return <dialog className="sm-diary" ref={ref} onCancel={e=>{e.preventDefault();exit()}}>
  <header><div><small>SolMar.IA</small><h2>Diário de atividades</h2></div><button type="button" onClick={exit} disabled={!!busy}>Fechar</button></header>
  <div className="sm-diary-body">
  <a href={url} target="_blank" rel="noreferrer">Abrir diário institucional no Drive ↗</a>
- {saved?<h3>Atividade registrada no diário.</h3>:version?<section>
+ {saved?<h3>Atividade adicionada ao diário no Drive.</h3>:version?<section>
+ <p>Confira os dados. Ao confirmar, você atualizará o próprio documento da equipe no Drive.</p>
  <h3>{entry.date.split("-").reverse().join("/")} — {entry.title}</h3>
  {keys.slice(2).map(k=><div key={k}><strong>{labels[k]}</strong><p>{entry[k]}</p></div>)}
  <p>O registro entrará em ordem cronológica no documento Word da equipe.</p>
  </section>:<fieldset disabled={!!busy}>
+ <p>O envio adiciona a atividade ao diário original no Drive. Você poderá revisar os dados antes de confirmar.</p>
  <label>Notas ou transcrição<textarea rows={4} value={notes} maxLength={30000} placeholder="Cole seu relato ou selecione um áudio do WhatsApp." onChange={e=>setNotes(e.target.value)}/></label>
  <label>Transcrever áudio, inclusive OGG e Opus<input type="file" accept={audioAccept} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void run("Transcrevendo áudio…",async()=>{const text=await transcribe(f);setNotes(old=>[old,text].filter(Boolean).join("\n"))})}}/></label>
  <label>Fotos de anotações, DOCX, PPTX ou TXT
@@ -79,12 +95,16 @@ export default function SolmariaDiary({encodeAttachment,connected,request,transc
  <small>A transcrição e a organização usam a Manus e podem consumir Célis. Você também pode preencher os campos manualmente.</small>
  <button type="button" disabled={!notes.trim()&&!files.length} onClick={()=>void run("Organizando relato…",organize)}>Organizar notas com IA</button>
  <div className="sm-diary-fields">{keys.map(k=>{
- const props={required:true,value:entry[k],maxLength:limits[k],onChange:(e:{target:{value:string}})=>setEntry({...entry,[k]:e.target.value})};
+ if(k==="sector")return <label key={k}>Setor<select required name={k} value={entry.sector} onChange={e=>{setEntry({...entry,sector:e.target.value});setError("")}}>
+ <option value="">Selecione o setor</option>
+ {sectors.map(s=><option key={s} value={s}>{s}</option>)}
+ </select></label>;
+ const props={name:k,required:true,value:entry[k],maxLength:limits[k],onChange:(e:{target:{value:string}})=>{setEntry({...entry,[k]:e.target.value});setError("")}};
  return <label key={k}>{labels[k]}{k==="description"||k==="next"?<textarea {...props} rows={k==="description"?5:3} placeholder={k==="next"?"Uma ação por linha":""}/>:<input {...props} type={k==="date"?"date":"text"}/>}</label>
  })}</div>
  {!connected&&<p>Conecte o Drive institucional para salvar.</p>}
  </fieldset>}</div>
  <footer>{error&&<span role="alert">{error}</span>}{busy&&<span role="status">{busy}</span>}
- {saved?<button type="button" onClick={()=>{setEntry(empty);setFiles([]);setNotes("");setSaved(false);setVersion("")}}>Novo registro</button>:version?<><button type="button" disabled={!!busy} onClick={()=>setVersion("")}>Voltar e editar</button><button type="button" disabled={!!busy} onClick={()=>void run("Salvando no Drive…",save)}>Confirmar e atualizar diário</button></>:<button type="button" disabled={!connected||!!busy||keys.some(k=>!entry[k].trim()||entry[k].length>limits[k])} onClick={()=>void run("Conferindo o arquivo…",review)}>Revisar registro</button>}
+ {saved?<button type="button" onClick={()=>{setEntry(empty);setFiles([]);setNotes("");setSaved(false);setVersion("")}}>Novo registro</button>:version?<><button type="button" disabled={!!busy} onClick={()=>setVersion("")}>Voltar e editar</button><button type="button" disabled={!!busy} onClick={()=>void run("Salvando no Drive…",save)}>Confirmar envio</button></>:<button type="button" disabled={!!busy} onClick={send}>Enviar para o diário</button>}
  </footer></dialog>
 }

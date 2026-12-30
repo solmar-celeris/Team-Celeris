@@ -3,12 +3,12 @@ dialog.sm-diary{width:min(760px,95vw);max-height:92dvh;background:var(--surface,
 .sm-diary::backdrop{background:#001e38a8}
 .sm-diary header,.sm-diary footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px;flex-wrap:wrap;border-block:1px solid #879baa45}
 .sm-diary h2{font-size:20px;margin:0}
-.sm-diary-body{padding:16px 20px;overflow:auto;overflow-wrap:anywhere}
+.sm-diary-body{min-height:0;padding:16px 20px;overflow:auto;overflow-wrap:anywhere}
 .sm-diary fieldset,.sm-diary label{border:0;display:flex;flex-direction:column;gap:8px;padding:0;min-width:0;margin:12px 0;font-size:14px}
 .sm-diary a{color:inherit;text-decoration:underline}
 .sm-diary button{padding:10px 14px;background:#075883;color:white;border:0;border-radius:8px;cursor:pointer}
 .sm-diary button:disabled{opacity:.5;cursor:default}
-.sm-diary textarea,.sm-diary input{background:transparent;color:inherit;width:100%;box-sizing:border-box;border:1px solid #889baa88;padding:10px;border-radius:8px;font:inherit}
+.sm-diary textarea,.sm-diary input,.sm-diary select{background:transparent;color:inherit;width:100%;box-sizing:border-box;border:1px solid #889baa88;padding:10px;border-radius:8px;font:inherit}
 .sm-diary-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
 .sm-diary-fields label:nth-last-child(-n+2){grid-column:1/-1}
 .sm-diary section p{white-space:pre-wrap;margin:6px 0 15px}
@@ -17,3 +17,7 @@ dialog.sm-diary{width:min(760px,95vw);max-height:92dvh;background:var(--surface,
 .solmaria-chat-pending-file .sm-transcribe{display:block;background:#075883;color:white;width:100%;font-size:13px;border:none;border-radius:7px;cursor:pointer;min-height:32px;margin-top:4px}
 .solmaria-chat-pending-file .sm-transcribe:disabled{opacity:.5}
 .sm-diary-file{display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:14px}.sm-diary-file span{min-width:0}.sm-diary-file button{padding:6px 10px}
+.sm-diary select option{background:var(--surface,#fff);color:var(--text,#143850)}
+dialog.sm-diary>footer{position:static;display:flex;flex:0 0 auto;justify-content:flex-end;background:var(--surface,#fff);margin:0}
+.sm-diary footer button:last-child{font-weight:700;font-size:16px;background:#00674f}
+@media(max-width:580px){.sm-diary footer button{flex:1 0 auto}}
